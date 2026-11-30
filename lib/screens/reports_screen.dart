@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+import 'package:pdf_text_shaper/pdf_text_shaper.dart';
 
 import '../database/app_database.dart';
 import '../models/athlete.dart';

@@ -110,6 +110,10 @@ class _ProgressScreenState extends State<ProgressScreen> {
         date: latest['recorded_at']?.toString(),
         count: rows.length,
         isSkill: isSkill,
+        history: rows.reversed
+            .map((row) => (row['result_value'] as num?)?.toDouble())
+            .whereType<double>()
+            .toList(),
       ));
     }
     items.sort((a, b) => a.name.compareTo(b.name));
@@ -201,6 +205,25 @@ class _ProgressScreenState extends State<ProgressScreen> {
                                   Text('أحدث نتيجة: ${item.current == null ? 'غير متاحة' : '${_number(item.current!)} ${item.unit}'}'),
                                   Text('تاريخ القياس: ${_date(item.date)}'),
                                   Text('عدد مرات القياس: ${item.count}'),
+                                  if (item.history.length >= 2) ...[
+                                    const SizedBox(height: 12),
+                                    const Text('منحنى تطور النتائج',
+                                        style: TextStyle(fontWeight: FontWeight.w600)),
+                                    const SizedBox(height: 6),
+                                    SizedBox(
+                                      height: 132,
+                                      width: double.infinity,
+                                      child: CustomPaint(
+                                        painter: _TrendPainter(item.history),
+                                      ),
+                                    ),
+                                    Text(
+                                      item.isSkill
+                                          ? 'ارتفاع الدرجة يعكس تحسن التقدير الوصفي.'
+                                          : 'يعرض المنحنى القيم المسجلة زمنيًا؛ في اختبارات الزمن تكون القيمة الأقل أفضل.',
+                                      style: const TextStyle(fontSize: 11, color: Colors.blueGrey),
+                                    ),
+                                  ],
                                   const Divider(),
                                   if (item.previous == null || item.current == null)
                                     const Text('لا تتوافر نتيجتان صالحتان للمقارنة؛ أعد الاختبار لاحقًا لاحتساب التغير.')
@@ -258,6 +281,7 @@ class _ProgressItem {
   final String? date;
   final int count;
   final bool isSkill;
+  final List<double> history;
 
   const _ProgressItem({
     required this.name,
@@ -270,5 +294,74 @@ class _ProgressItem {
     required this.date,
     required this.count,
     required this.isSkill,
+    required this.history,
   });
+}
+
+class _TrendPainter extends CustomPainter {
+  final List<double> values;
+  _TrendPainter(this.values);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (values.length < 2 || size.width <= 0 || size.height <= 0) return;
+    const left = 8.0;
+    const right = 8.0;
+    const top = 12.0;
+    const bottom = 18.0;
+    final chartWidth = size.width - left - right;
+    final chartHeight = size.height - top - bottom;
+    final minValue = values.reduce((a, b) => a < b ? a : b);
+    final maxValue = values.reduce((a, b) => a > b ? a : b);
+    final range = maxValue - minValue;
+    final effectiveRange = range == 0 ? 1.0 : range;
+    final gridPaint = Paint()
+      ..color = Colors.blueGrey.withValues(alpha: 0.18)
+      ..strokeWidth = 1;
+    for (var i = 0; i < 4; i++) {
+      final y = top + chartHeight * i / 3;
+      canvas.drawLine(Offset(left, y), Offset(size.width - right, y), gridPaint);
+    }
+    final points = <Offset>[];
+    for (var i = 0; i < values.length; i++) {
+      final x = left + chartWidth * i / (values.length - 1);
+      final normalized = (values[i] - minValue) / effectiveRange;
+      final y = top + chartHeight * (1 - normalized);
+      points.add(Offset(x, y));
+    }
+    final linePaint = Paint()
+      ..color = const Color(0xFF1565C0)
+      ..strokeWidth = 2.5
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final path = Path()..moveTo(points.first.dx, points.first.dy);
+    for (final point in points.skip(1)) {
+      path.lineTo(point.dx, point.dy);
+    }
+    canvas.drawPath(path, linePaint);
+    final dotPaint = Paint()..color = const Color(0xFF1565C0);
+    for (final point in points) {
+      canvas.drawCircle(point, 3.5, dotPaint);
+    }
+    final labelStyle = const TextStyle(fontSize: 9, color: Colors.blueGrey);
+    _drawLabel(canvas, _format(minValue), Offset(left, size.height - 14), labelStyle);
+    _drawLabel(canvas, _format(maxValue), Offset(left, 0), labelStyle);
+    _drawLabel(canvas, 'الأقدم', Offset(left, size.height - 2), labelStyle);
+    _drawLabel(canvas, 'الأحدث', Offset(size.width - 42, size.height - 2), labelStyle);
+  }
+
+  String _format(double value) => value.toStringAsFixed(value == value.roundToDouble() ? 0 : 2);
+
+  void _drawLabel(Canvas canvas, String text, Offset offset, TextStyle style) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.rtl,
+    )..layout();
+    painter.paint(canvas, offset);
+  }
+
+  @override
+  bool shouldRepaint(covariant _TrendPainter oldDelegate) =>
+      oldDelegate.values != values;
 }

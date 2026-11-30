@@ -165,6 +165,71 @@ class _AthletesScreenState extends State<AthletesScreen> {
     }
   }
 
+  Future<void> editAthlete(Athlete athlete) async {
+    final teams = await AppDatabase.instance.getTeams();
+    if (!mounted) return;
+    final formKey = GlobalKey<FormState>();
+    final name = TextEditingController(text: athlete.name);
+    final birth = TextEditingController(text: athlete.birthDate ?? '');
+    final height = TextEditingController(text: athlete.heightCm?.toString() ?? '');
+    final maturity = TextEditingController(text: athlete.biologicalMaturity ?? '');
+    final notes = TextEditingController(text: athlete.notes ?? '');
+    int? selectedTeamId = athlete.teamId;
+    String style = athlete.wrestlingStyle;
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('تعديل بيانات المصارع'),
+          content: Form(
+            key: formKey,
+            child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextFormField(controller: name, decoration: const InputDecoration(labelText: 'اسم المصارع *'), validator: (v) => v == null || v.trim().isEmpty ? 'أدخل الاسم' : null),
+              DropdownButtonFormField<int?>(
+                value: selectedTeamId,
+                decoration: const InputDecoration(labelText: 'الفريق'),
+                items: [const DropdownMenuItem<int?>(value: null, child: Text('بدون فريق')), ...teams.map((x) => DropdownMenuItem<int?>(value: x['id'] as int, child: Text(x['name'] as String)))],
+                onChanged: (v) => setDialogState(() => selectedTeamId = v),
+              ),
+              DropdownButtonFormField<String>(
+                value: style,
+                decoration: const InputDecoration(labelText: 'نوع المصارعة'),
+                items: const [DropdownMenuItem(value: 'حرة', child: Text('مصارعة حرة')), DropdownMenuItem(value: 'رومانية', child: Text('مصارعة رومانية'))],
+                onChanged: (v) => setDialogState(() => style = v ?? 'حرة'),
+              ),
+              TextFormField(controller: birth, decoration: const InputDecoration(labelText: 'تاريخ الميلاد YYYY-MM-DD')),
+              TextFormField(controller: height, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'الطول (سم)')),
+              TextFormField(controller: maturity, decoration: const InputDecoration(labelText: 'النضج البيولوجي')),
+              TextFormField(controller: notes, decoration: const InputDecoration(labelText: 'ملاحظات')),
+            ])),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
+            FilledButton(onPressed: () async {
+              if (!formKey.currentState!.validate()) return;
+              final h = height.text.trim().isEmpty ? null : double.tryParse(height.text.trim().replaceAll(',', '.'));
+              if (height.text.trim().isNotEmpty && (h == null || h <= 0)) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('أدخل طولاً صحيحاً')));
+                return;
+              }
+              await AppDatabase.instance.updateAthlete(Athlete(
+                id: athlete.id, name: name.text.trim(),
+                birthDate: birth.text.trim().isEmpty ? null : birth.text.trim(),
+                heightCm: h,
+                biologicalMaturity: maturity.text.trim().isEmpty ? null : maturity.text.trim(),
+                notes: notes.text.trim().isEmpty ? null : notes.text.trim(),
+                createdAt: athlete.createdAt, teamId: selectedTeamId, wrestlingStyle: style,
+              ));
+              if (dialogContext.mounted) Navigator.pop(dialogContext, true);
+            }, child: const Text('حفظ التعديلات')),
+          ],
+        ),
+      ),
+    );
+    name.dispose(); birth.dispose(); height.dispose(); maturity.dispose(); notes.dispose();
+    if (saved == true && mounted) setState(load);
+  }
+
   Future<void> deleteAthlete(Athlete athlete) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -247,6 +312,11 @@ class _AthletesScreenState extends State<AthletesScreen> {
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      IconButton(
+                        tooltip: 'تعديل بيانات المصارع',
+                        icon: const Icon(Icons.edit_outlined),
+                        onPressed: () => editAthlete(athlete),
+                      ),
                       IconButton(
                         tooltip: 'سجل الاختبارات',
                         icon: const Icon(Icons.history),

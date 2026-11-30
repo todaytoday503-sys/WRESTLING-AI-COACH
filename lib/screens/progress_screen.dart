@@ -202,8 +202,8 @@ class _ProgressScreenState extends State<ProgressScreen> {
                                   Text('تاريخ القياس: ${_date(item.date)}'),
                                   Text('عدد مرات القياس: ${item.count}'),
                                   const Divider(),
-                                  if (item.previous == null)
-                                    const Text('هذه نقطة القياس الأساسية؛ أعد الاختبار لاحقًا لاحتساب التغير.')
+                                  if (item.previous == null || item.current == null)
+                                    const Text('لا تتوافر نتيجتان صالحتان للمقارنة؛ أعد الاختبار لاحقًا لاحتساب التغير.')
                                   else ...[
                                     Text('القياس السابق: ${_number(item.previous!)} ${item.unit}'),
                                     Text('التغير: ${item.change! > 0 ? '+' : ''}${_number(item.change!)} ${item.unit}'),

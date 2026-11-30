@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -96,6 +98,68 @@ class AppDatabase {
         "ALTER TABLE athletes ADD COLUMN wrestling_style TEXT NOT NULL DEFAULT 'حرة'",
       );
     }
+  }
+
+
+  Future<String> exportBackupJson() async {
+    final db = await database;
+    final teams = await db.query('teams', orderBy: 'id');
+    final athletes = await db.query('athletes', orderBy: 'id');
+    final weights = await db.query('weight_records', orderBy: 'id');
+    final tests = await db.query('test_records', orderBy: 'id');
+    return jsonEncode({
+      'format': 'WRESTLING_AI_COACH_BACKUP',
+      'version': 1,
+      'created_at': DateTime.now().toIso8601String(),
+      'teams': teams,
+      'athletes': athletes,
+      'weight_records': weights,
+      'test_records': tests,
+    });
+  }
+
+  Future<void> importBackupJson(String source) async {
+    final decoded = jsonDecode(source);
+    if (decoded is! Map<String, dynamic> ||
+        decoded['format'] != 'WRESTLING_AI_COACH_BACKUP' ||
+        decoded['version'] != 1) {
+      throw const FormatException('ملف النسخة الاحتياطية غير معروف أو غير مدعوم');
+    }
+
+    List<Map<String, Object?>> rows(String key) {
+      final value = decoded[key];
+      if (value is! List) throw FormatException('بيانات $key غير صالحة');
+      return value.map((item) {
+        if (item is! Map) throw FormatException('سجل غير صالح داخل $key');
+        return Map<String, Object?>.from(item);
+      }).toList();
+    }
+
+    final teams = rows('teams');
+    final athletes = rows('athletes');
+    final weights = rows('weight_records');
+    final tests = rows('test_records');
+
+    final db = await database;
+    await db.transaction((txn) async {
+      await txn.delete('test_records');
+      await txn.delete('weight_records');
+      await txn.delete('athletes');
+      await txn.delete('teams');
+
+      for (final row in teams) {
+        await txn.insert('teams', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final row in athletes) {
+        await txn.insert('athletes', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final row in weights) {
+        await txn.insert('weight_records', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final row in tests) {
+        await txn.insert('test_records', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+    });
   }
 
   Future<int> addAthlete(Athlete athlete) async {

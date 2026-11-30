@@ -3,6 +3,7 @@ import 'athletes_screen.dart';
 import 'tests_screen.dart';
 import 'teams_screen.dart';
 import 'reports_screen.dart';
+import 'team_reports_screen.dart';
 import 'backup_screen.dart';
 import 'skills_screen.dart';
 import 'progress_screen.dart';
@@ -18,6 +19,7 @@ class HomeScreen extends StatelessWidget{
  _Menu(icon:Icons.sports_martial_arts,title:'تقييم المهارات الفنية',sub:'تقييم مهارات الوقوف والأرضي والهجوم والدفاع حسب أسلوب المصارعة',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const SkillsScreen()))),
  _Menu(icon:Icons.show_chart,title:'متابعة تطور المصارع',sub:'مقارنة أحدث القياسات بالقياسات السابقة',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const ProgressScreen()))),
  _Menu(icon:Icons.picture_as_pdf,title:'التقارير PDF',sub:'تقرير المصارع وسجل الوزن والاختبارات',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const ReportsScreen()))),
+ _Menu(icon:Icons.summarize,title:'تقارير الفرق PDF',sub:'ملخص المصارعين والاختبارات والمهارات لكل فريق',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const TeamReportsScreen()))),
  _Menu(icon:Icons.backup_outlined,title:'النسخ الاحتياطي والاستعادة',sub:'تصدير بيانات التطبيق واستعادتها',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const BackupScreen()))),
  const _Menu(icon:Icons.video_camera_back,title:'تحليل الفيديو بالذكاء الاصطناعي',sub:'مرحلة لاحقة',locked:true),
  const SizedBox(height:12),const Text('الإصدار 1.1.0',textAlign:TextAlign.center,style:TextStyle(color:Colors.blueGrey))

@@ -7,10 +7,10 @@ import 'package:printing/printing.dart';
 
 import '../database/app_database.dart';
 import '../models/athlete.dart';
+import '../utils/arabic_pdf_text.dart';
 
 class ReportsScreen extends StatefulWidget {
   const ReportsScreen({super.key});
-
   @override
   State<ReportsScreen> createState() => _ReportsScreenState();
 }
@@ -33,14 +33,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
     return '${parsed.day.toString().padLeft(2, '0')}/${parsed.month.toString().padLeft(2, '0')}/${parsed.year}';
   }
 
-
   String _trendSvg(List<double> values) {
-    const width = 640.0;
-    const height = 180.0;
-    const left = 18.0;
-    const right = 18.0;
-    const top = 14.0;
-    const bottom = 14.0;
+    const width = 640.0, height = 180.0, left = 18.0, right = 18.0, top = 14.0, bottom = 14.0;
     if (values.length < 2) return '';
     final minValue = values.reduce((a, b) => a < b ? a : b);
     final maxValue = values.reduce((a, b) => a > b ? a : b);
@@ -61,102 +55,85 @@ class _ReportsScreenState extends State<ReportsScreen> {
   }
 
   Future<Uint8List> _buildPdf(Athlete athlete) async {
-    final weights = await AppDatabase.instance.getWeights(athlete.id!);
-    final tests = await AppDatabase.instance.getTests(athlete.id!);
-    final physicalTests = <Map<String, Object?>>[];
-    final skillAssessments = <Map<String, Object?>>[];
-    for (final row in tests) {
-      var isSkillAssessment = false;
-      try {
-        final decoded = jsonDecode(row['values_json'] as String);
-        isSkillAssessment = decoded is Map &&
-            decoded['record_type'] == 'skill_assessment';
-      } catch (_) {}
-      (isSkillAssessment ? skillAssessments : physicalTests).add(row);
-    }
+    final font = await ArabicPdfText.loadFont();
+    try {
+      final weights = await AppDatabase.instance.getWeights(athlete.id!);
+      final tests = await AppDatabase.instance.getTests(athlete.id!);
+      final physicalTests = <Map<String, Object?>>[];
+      final skillAssessments = <Map<String, Object?>>[];
+      for (final row in tests) {
+        var isSkillAssessment = false;
+        try {
+          final decoded = jsonDecode(row['values_json'] as String);
+          isSkillAssessment = decoded is Map && decoded['record_type'] == 'skill_assessment';
+        } catch (_) {}
+        (isSkillAssessment ? skillAssessments : physicalTests).add(row);
+      }
 
-    final trendGroups = <String, List<Map<String, Object?>>>{};
-    for (final row in tests) {
-      final name = row['test_name']?.toString() ?? 'اختبار غير معروف';
-      trendGroups.putIfAbsent(name, () => []).add(row);
-    }
-    final trendEntries = trendGroups.entries
-        .where((entry) => entry.value.length >= 2)
-        .toList()
-      ..sort((a, b) => a.key.compareTo(b.key));
+      final trendGroups = <String, List<Map<String, Object?>>>{};
+      for (final row in tests) {
+        final name = row['test_name']?.toString() ?? 'اختبار غير معروف';
+        trendGroups.putIfAbsent(name, () => []).add(row);
+      }
+      final trendEntries = trendGroups.entries.where((entry) => entry.value.length >= 2).toList()
+        ..sort((a, b) => a.key.compareTo(b.key));
 
-    final regular = await PdfGoogleFonts.notoSansArabicRegular();
-    final bold = await PdfGoogleFonts.notoSansArabicBold();
-
-    final pdf = pw.Document();
-    pdf.addPage(
-      pw.MultiPage(
+      final pdf = pw.Document();
+      pdf.addPage(pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
-        theme: pw.ThemeData.withFont(base: regular, bold: bold),
         textDirection: pw.TextDirection.rtl,
         margin: const pw.EdgeInsets.all(32),
-        header: (context) => pw.Container(
-          alignment: pw.Alignment.center,
-          padding: const pw.EdgeInsets.only(bottom: 12),
-          child: pw.Text(
-            'WRESTLING AI COACH',
-            style: pw.TextStyle(font: bold, fontSize: 16, color: PdfColors.blue900),
+        header: (_) => pw.Center(
+          child: pw.Text('WRESTLING AI COACH',
+              style: pw.TextStyle(fontSize: 16, color: PdfColors.blue900)),
+        ),
+        footer: (context) => pw.Center(
+          child: ArabicPdfText.text(
+            'صفحة ${context.pageNumber} من ${context.pagesCount}', font,
+            size: 9, color: PdfColors.grey700, align: ShapedTextAlign.center,
           ),
         ),
-        footer: (context) => pw.Container(
-          alignment: pw.Alignment.center,
-          margin: const pw.EdgeInsets.only(top: 12),
-          child: pw.Text(
-            'صفحة ${context.pageNumber} من ${context.pagesCount}',
-            style: pw.TextStyle(font: regular, fontSize: 9, color: PdfColors.grey700),
-          ),
-        ),
-        build: (context) => [
-          pw.Text('تقرير ملف المصارع', style: pw.TextStyle(font: bold, fontSize: 20)),
+        build: (_) => [
+          ArabicPdfText.text('تقرير ملف المصارع', font, size: 20),
           pw.SizedBox(height: 16),
-          _sectionTitle('البيانات الأساسية', bold),
-          _line('اسم المصارع', athlete.name, regular),
-          _line('نوع المصارعة', athlete.wrestlingStyle, regular),
-          _line('الفريق', athlete.teamName ?? 'بدون فريق', regular),
-          _line('تاريخ الميلاد', _date(athlete.birthDate), regular),
-          _line('الطول', athlete.heightCm == null ? 'غير مسجل' : '${athlete.heightCm} سم', regular),
-          _line('النضج البيولوجي', athlete.biologicalMaturity ?? 'غير مسجل', regular),
-          _line('ملاحظات', athlete.notes ?? 'لا توجد', regular),
+          _sectionTitle('البيانات الأساسية', font),
+          _line('اسم المصارع', athlete.name, font),
+          _line('نوع المصارعة', athlete.wrestlingStyle, font),
+          _line('الفريق', athlete.teamName ?? 'بدون فريق', font),
+          _line('تاريخ الميلاد', _date(athlete.birthDate), font),
+          _line('الطول', athlete.heightCm == null ? 'غير مسجل' : '${athlete.heightCm} سم', font),
+          _line('النضج البيولوجي', athlete.biologicalMaturity ?? 'غير مسجل', font),
+          _line('ملاحظات', athlete.notes ?? 'لا توجد', font),
           pw.SizedBox(height: 16),
-          _sectionTitle('السجل التاريخي للوزن', bold),
+          _sectionTitle('السجل التاريخي للوزن', font),
           if (weights.isEmpty)
-            pw.Text('لا توجد قياسات وزن مسجلة', style: pw.TextStyle(font: regular))
+            ArabicPdfText.text('لا توجد قياسات وزن مسجلة', font)
           else
-            pw.TableHelper.fromTextArray(
-              headers: ['التاريخ', 'الوزن (كجم)', 'ملاحظات'],
-              data: weights.map((r) => [
+            ArabicPdfText.table(
+              ['التاريخ', 'الوزن (كجم)', 'ملاحظات'],
+              weights.map((r) => [
                 _date(r['measured_at'] as String?),
                 (r['weight_kg'] as num).toString(),
                 (r['notes'] as String?) ?? '-',
               ]).toList(),
-              headerStyle: pw.TextStyle(font: bold, color: PdfColors.white, fontSize: 10),
-              headerDecoration: const pw.BoxDecoration(color: PdfColors.blue900),
-              cellStyle: pw.TextStyle(font: regular, fontSize: 9),
-              cellAlignment: pw.Alignment.center,
-              border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.5),
+              font,
+              fontSize: 9,
             ),
           pw.SizedBox(height: 16),
-          _sectionTitle('سجل الاختبارات البدنية', bold),
+          _sectionTitle('سجل الاختبارات البدنية', font),
           if (physicalTests.isEmpty)
-            pw.Text('لا توجد اختبارات بدنية مسجلة', style: pw.TextStyle(font: regular))
+            ArabicPdfText.text('لا توجد اختبارات بدنية مسجلة', font)
           else
-            pw.TableHelper.fromTextArray(
-              headers: ['التاريخ', 'الاختبار', 'النتيجة', 'المحاولات'],
-              data: physicalTests.map((r) {
+            ArabicPdfText.table(
+              ['التاريخ', 'الاختبار', 'النتيجة', 'المحاولات'],
+              physicalTests.map((r) {
                 var attempts = '-';
                 try {
                   final decoded = jsonDecode(r['values_json'] as String) as Map<String, dynamic>;
                   final values = decoded['attempts'] as List?;
                   if (values != null) attempts = values.join('، ');
                 } catch (_) {}
-                final result = r['result_value'] == null
-                    ? '-'
-                    : '${r['result_value']} ${(r['unit'] as String?) ?? ''}';
+                final result = r['result_value'] == null ? '-' : '${r['result_value']} ${(r['unit'] as String?) ?? ''}';
                 return [
                   _date(r['recorded_at'] as String?),
                   r['test_name'] as String,
@@ -164,142 +141,111 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   attempts,
                 ];
               }).toList(),
-              headerStyle: pw.TextStyle(font: bold, color: PdfColors.white, fontSize: 9),
-              headerDecoration: const pw.BoxDecoration(color: PdfColors.blue900),
-              cellStyle: pw.TextStyle(font: regular, fontSize: 8),
-              cellAlignment: pw.Alignment.center,
-              border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.5),
+              font,
+              fontSize: 8,
             ),
           pw.SizedBox(height: 16),
-          _sectionTitle('سجل تقييم المهارات الفنية', bold),
+          _sectionTitle('سجل تقييم المهارات الفنية', font),
           if (skillAssessments.isEmpty)
-            pw.Text('لا توجد تقييمات مهارية مسجلة', style: pw.TextStyle(font: regular))
-          else
-            pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-              children: [
-                pw.Text(
-                  'الدرجات من 1 إلى 5 هي تقديرات وصفية للمدرب وليست مستويات معيارية مقننة.',
-                  style: pw.TextStyle(font: regular, fontSize: 8, color: PdfColors.grey700),
-                ),
-                pw.SizedBox(height: 6),
-                pw.TableHelper.fromTextArray(
-                  headers: ['التاريخ', 'المجال', 'المهارة', 'الصحة الفنية', 'السرعة', 'الفاعلية', 'الثبات', 'المتوسط'],
-                  data: skillAssessments.map((r) {
-                    Map<String, dynamic> details = <String, dynamic>{};
-                    try {
-                      final decoded = jsonDecode(r['values_json'] as String);
-                      if (decoded is Map) {
-                        details = Map<String, dynamic>.from(decoded);
-                      }
-                    } catch (_) {}
-                    final rawRatings = details['ratings'];
-                    final ratings = rawRatings is Map
-                        ? Map<String, dynamic>.from(rawRatings)
-                        : <String, dynamic>{};
-                    return [
-                      _date(r['recorded_at'] as String?),
-                      details['category']?.toString() ?? '-',
-                      details['skill']?.toString() ?? (r['test_name']?.toString() ?? '-'),
-                      ratings['الصحة الفنية']?.toString() ?? '-',
-                      ratings['سرعة التنفيذ']?.toString() ?? '-',
-                      ratings['الفاعلية']?.toString() ?? '-',
-                      ratings['الثبات والتكرارية']?.toString() ?? '-',
-                      r['result_value'] == null ? '-' : '${r['result_value']} / 5',
-                    ];
-                  }).toList(),
-                  headerStyle: pw.TextStyle(font: bold, color: PdfColors.white, fontSize: 7),
-                  headerDecoration: const pw.BoxDecoration(color: PdfColors.blue900),
-                  cellStyle: pw.TextStyle(font: regular, fontSize: 7),
-                  cellAlignment: pw.Alignment.center,
-                  border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.5),
-                ),
-              ],
+            ArabicPdfText.text('لا توجد تقييمات مهارية مسجلة', font)
+          else ...[
+            ArabicPdfText.text(
+              'الدرجات من 1 إلى 5 هي تقديرات وصفية للمدرب وليست مستويات معيارية مقننة.',
+              font, size: 8, color: PdfColors.grey700,
             ),
-          pw.SizedBox(height: 18),
-
+            pw.SizedBox(height: 6),
+            ArabicPdfText.table(
+              ['التاريخ', 'المجال', 'المهارة', 'الصحة الفنية', 'السرعة', 'الفاعلية', 'الثبات', 'المتوسط'],
+              skillAssessments.map((r) {
+                Map<String, dynamic> details = <String, dynamic>{};
+                try {
+                  final decoded = jsonDecode(r['values_json'] as String);
+                  if (decoded is Map) details = Map<String, dynamic>.from(decoded);
+                } catch (_) {}
+                final rawRatings = details['ratings'];
+                final ratings = rawRatings is Map ? Map<String, dynamic>.from(rawRatings) : <String, dynamic>{};
+                return [
+                  _date(r['recorded_at'] as String?),
+                  details['category']?.toString() ?? '-',
+                  details['skill']?.toString() ?? (r['test_name']?.toString() ?? '-'),
+                  ratings['الصحة الفنية']?.toString() ?? '-',
+                  ratings['سرعة التنفيذ']?.toString() ?? '-',
+                  ratings['الفاعلية']?.toString() ?? '-',
+                  ratings['الثبات والتكرارية']?.toString() ?? '-',
+                  r['result_value'] == null ? '-' : '${r['result_value']} / 5',
+                ];
+              }).toList(),
+              font,
+              fontSize: 6.5,
+            ),
+          ],
           if (weights.length >= 2 || trendEntries.isNotEmpty) ...[
             pw.SizedBox(height: 16),
-            _sectionTitle('منحنيات التطور التاريخي', bold),
-            pw.Text(
+            _sectionTitle('منحنيات التطور التاريخي', font),
+            ArabicPdfText.text(
               'تعرض الرسوم القيم المسجلة بترتيب زمني، وهي للمقارنة داخل سجل المصارع نفسه وليست مستويات معيارية.',
-              style: pw.TextStyle(font: regular, fontSize: 8, color: PdfColors.grey700),
+              font, size: 8, color: PdfColors.grey700,
             ),
             if (weights.length >= 2) ...[
               pw.SizedBox(height: 8),
-              pw.Text('تغير الوزن (كجم)', style: pw.TextStyle(font: bold, fontSize: 10)),
+              ArabicPdfText.text('تغير الوزن (كجم)', font, size: 10),
               pw.SvgImage(
-                svg: _trendSvg(weights.reversed
-                    .map((row) => (row['weight_kg'] as num).toDouble())
-                    .toList()),
-                width: 500,
-                height: 110,
+                svg: _trendSvg(weights.reversed.map((row) => (row['weight_kg'] as num).toDouble()).toList()),
+                width: 500, height: 110,
               ),
             ],
             ...trendEntries.take(10).map((entry) {
               final ordered = [...entry.value]
-                ..sort((a, b) => (a['recorded_at']?.toString() ?? '')
-                    .compareTo(b['recorded_at']?.toString() ?? ''));
-              final values = ordered
-                  .map((row) => (row['result_value'] as num?)?.toDouble())
-                  .whereType<double>()
-                  .toList();
+                ..sort((a, b) => (a['recorded_at']?.toString() ?? '').compareTo(b['recorded_at']?.toString() ?? ''));
+              final values = ordered.map((row) => (row['result_value'] as num?)?.toDouble()).whereType<double>().toList();
               if (values.length < 2) return pw.SizedBox();
               final isSkill = (() {
                 try {
                   final decoded = jsonDecode(ordered.last['values_json'] as String);
                   return decoded is Map && decoded['record_type'] == 'skill_assessment';
-                } catch (_) {
-                  return false;
-                }
+                } catch (_) { return false; }
               })();
               return pw.Padding(
                 padding: const pw.EdgeInsets.only(top: 8),
                 child: pw.Column(
                   crossAxisAlignment: pw.CrossAxisAlignment.stretch,
                   children: [
-                    pw.Text(
-                      '${isSkill ? 'مهارة' : 'اختبار'}: ${entry.key}',
-                      style: pw.TextStyle(font: bold, fontSize: 9),
-                    ),
+                    ArabicPdfText.text('${isSkill ? 'مهارة' : 'اختبار'}: ${entry.key}', font, size: 9),
                     pw.SvgImage(svg: _trendSvg(values), width: 500, height: 90),
                   ],
                 ),
               );
             }),
             if (trendEntries.length > 10)
-              pw.Text(
-                'تم عرض أول 10 منحنيات فقط لتسهيل قراءة التقرير.',
-                style: pw.TextStyle(font: regular, fontSize: 8, color: PdfColors.grey700),
-              ),
+              ArabicPdfText.text('تم عرض أول 10 منحنيات فقط لتسهيل قراءة التقرير.', font, size: 8, color: PdfColors.grey700),
           ],
-
-                    pw.Text('تاريخ إنشاء التقرير: ${_date(DateTime.now().toIso8601String())}',
-              style: pw.TextStyle(font: regular, fontSize: 9, color: PdfColors.grey700)),
+          ArabicPdfText.text('تاريخ إنشاء التقرير: ${_date(DateTime.now().toIso8601String())}', font, size: 9, color: PdfColors.grey700),
         ],
-      ),
-    );
-    return pdf.save();
+      ));
+      return await pdf.save();
+    } finally {
+      font.dispose();
+    }
   }
 
-  pw.Widget _sectionTitle(String title, pw.Font font) => pw.Container(
-        width: double.infinity,
-        padding: const pw.EdgeInsets.symmetric(vertical: 7, horizontal: 9),
-        margin: const pw.EdgeInsets.only(bottom: 8),
-        color: PdfColors.blue100,
-        child: pw.Text(title, style: pw.TextStyle(font: font, fontSize: 13, color: PdfColors.blue900)),
-      );
+  pw.Widget _sectionTitle(String title, ShapedFont font) => pw.Container(
+    width: double.infinity,
+    padding: const pw.EdgeInsets.symmetric(vertical: 7, horizontal: 9),
+    margin: const pw.EdgeInsets.only(bottom: 8),
+    color: PdfColors.blue100,
+    child: ArabicPdfText.text(title, font, size: 13, color: PdfColors.blue900),
+  );
 
-  pw.Widget _line(String label, String value, pw.Font font) => pw.Padding(
-        padding: const pw.EdgeInsets.symmetric(vertical: 3),
-        child: pw.Row(
-          children: [
-            pw.Expanded(child: pw.Text(value, style: pw.TextStyle(font: font, fontSize: 11))),
-            pw.SizedBox(width: 10),
-            pw.Text('$label:', style: pw.TextStyle(font: font, fontSize: 11)),
-          ],
-        ),
-      );
+  pw.Widget _line(String label, String value, ShapedFont font) => pw.Padding(
+    padding: const pw.EdgeInsets.symmetric(vertical: 3),
+    child: pw.Row(
+      children: [
+        pw.Expanded(child: ArabicPdfText.text(value, font, size: 11)),
+        pw.SizedBox(width: 10),
+        ArabicPdfText.text('$label:', font, size: 11),
+      ],
+    ),
+  );
 
   Future<void> _shareReport() async {
     final athlete = _selected;
@@ -307,15 +253,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
     setState(() => _busy = true);
     try {
       final bytes = await _buildPdf(athlete);
-      await Printing.sharePdf(
-        bytes: bytes,
-        filename: 'athlete_report_${athlete.id}.pdf',
-      );
+      await Printing.sharePdf(bytes: bytes, filename: 'athlete_report_${athlete.id}.pdf');
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('تعذر إنشاء التقرير: $error')),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر إنشاء التقرير: $error')));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -329,43 +270,31 @@ class _ReportsScreenState extends State<ReportsScreen> {
       body: FutureBuilder<List<Athlete>>(
         future: _athletesFuture,
         builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
-          }
+          if (snapshot.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
           if (snapshot.hasError) return Center(child: Text('تعذر تحميل المصارعين: ${snapshot.error}'));
           final athletes = snapshot.data ?? [];
-          if (athletes.isEmpty) {
-            return const Center(child: Text('أضف مصارعاً أولاً لإنشاء تقريره'));
-          }
+          if (athletes.isEmpty) return const Center(child: Text('أضف مصارعاً أولاً لإنشاء تقريره'));
           return ListView(
             padding: const EdgeInsets.all(18),
             children: [
               const Icon(Icons.picture_as_pdf, size: 56, color: Color(0xFF123B5D)),
               const SizedBox(height: 12),
-              const Text('إنشاء تقرير شامل للمصارع',
-                  textAlign: TextAlign.center,
+              const Text('إنشاء تقرير شامل للمصارع', textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
               const SizedBox(height: 8),
-              const Text(
-                'يتضمن البيانات الأساسية، سجل الوزن، الاختبارات البدنية، وتقييمات المهارات الفنية.',
-                textAlign: TextAlign.center,
-              ),
+              const Text('يتضمن البيانات الأساسية، سجل الوزن، الاختبارات البدنية، وتقييمات المهارات الفنية.',
+                  textAlign: TextAlign.center),
               const SizedBox(height: 22),
               DropdownButtonFormField<Athlete>(
                 value: _selected,
                 decoration: const InputDecoration(labelText: 'اختر المصارع'),
-                items: athletes.map((a) => DropdownMenuItem(
-                  value: a,
-                  child: Text(a.name),
-                )).toList(),
+                items: athletes.map((a) => DropdownMenuItem(value: a, child: Text(a.name))).toList(),
                 onChanged: _busy ? null : (value) => setState(() => _selected = value),
               ),
               const SizedBox(height: 18),
               FilledButton.icon(
                 onPressed: _selected == null || _busy ? null : _shareReport,
-                icon: _busy
-                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.ios_share),
+                icon: _busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.ios_share),
                 label: Text(_busy ? 'جارٍ إعداد التقرير...' : 'إنشاء ومشاركة تقرير PDF'),
               ),
             ],

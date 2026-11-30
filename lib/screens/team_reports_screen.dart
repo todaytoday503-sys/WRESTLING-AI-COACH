@@ -26,8 +26,8 @@ class _TeamReportsScreenState extends State<TeamReportsScreen> {
   Future<Uint8List> _buildReport(Map<String, Object?> team) async {
     final allAthletes = await AppDatabase.instance.getAthletes();
     final athletes = allAthletes.where((a) => a.teamId == team['id']).toList();
-    final regular = await PdfGoogleFonts.cairoRegular();
-    final bold = await PdfGoogleFonts.cairoBold();
+    final regular = await PdfGoogleFonts.notoSansArabicRegular();
+    final bold = await PdfGoogleFonts.notoSansArabicBold();
     final rows = <List<String>>[];
     var totalTests = 0;
     var totalSkills = 0;

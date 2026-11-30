@@ -166,6 +166,16 @@ class AppDatabase {
     return (await database).insert('athletes', athlete.toMap());
   }
 
+  /// Deletes the athlete and all linked historical measurements and test records.
+  Future<int> deleteAthlete(int athleteId) async {
+    final db = await database;
+    return db.transaction((txn) async {
+      await txn.delete('weight_records', where: 'athlete_id = ?', whereArgs: [athleteId]);
+      await txn.delete('test_records', where: 'athlete_id = ?', whereArgs: [athleteId]);
+      return txn.delete('athletes', where: 'id = ?', whereArgs: [athleteId]);
+    });
+  }
+
   Future<List<Athlete>> getAthletes() async {
     final rows = await (await database).rawQuery('''
       SELECT athletes.*, teams.name AS team_name

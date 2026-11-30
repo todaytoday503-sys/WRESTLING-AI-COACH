@@ -1,0 +1,272 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+
+import '../database/app_database.dart';
+import '../models/athlete.dart';
+
+class _SkillDefinition {
+  final String name;
+  final String category;
+  final String description;
+  final String style; // both, حرة, رومانية
+
+  const _SkillDefinition(this.name, this.category, this.description,
+      {this.style = 'both'});
+}
+
+const _skills = <_SkillDefinition>[
+  _SkillDefinition('الوقفة الأساسية والتحكم في المسافة', 'مهارات مشتركة',
+      'توازن الجسم، وضع الرأس واليدين، والتحكم في المسافة مع المنافس.'),
+  _SkillDefinition('التحرك والتمركز على البساط', 'مهارات مشتركة',
+      'التحرك للأمام والخلف والجانبين مع الحفاظ على الوضع والاستعداد.'),
+  _SkillDefinition('مسك المنافس والتحكم في الذراعين', 'مهارات مشتركة',
+      'اختيار المسكة، كسر المسكة، والتحكم دون فقد الاتزان.'),
+  _SkillDefinition('تغيير المستوى والخداع الحركي', 'مهارات مشتركة',
+      'تغيير المستوى والتوقيت والخداع لتهيئة فرصة هجومية.'),
+  _SkillDefinition('الاختراق للهجوم على الرجلين', 'هجوم من الوقوف',
+      'الدخول الصحيح، وضع الرأس والجذع، إكمال الهجوم والسيطرة.'),
+  _SkillDefinition('الهجوم من مسك الذراع والجذع', 'هجوم من الوقوف',
+      'إنشاء السيطرة، استغلال رد فعل المنافس، وإتمام الإسقاط.'),
+  _SkillDefinition('الدفاع ضد الاختراق', 'دفاع وهجوم مضاد',
+      'الاستجابة المبكرة، إبعاد الرجلين، التحكم بالرأس والذراعين، واستعادة الوضع.'),
+  _SkillDefinition('الهجوم المضاد بعد الدفاع', 'دفاع وهجوم مضاد',
+      'الانتقال السريع من إيقاف الهجوم إلى السيطرة أو التسجيل.'),
+  _SkillDefinition('الانتقال بين الهجوم والدفاع', 'التحولات واتخاذ القرار',
+      'اختيار الاستجابة المناسبة للموقف دون توقف أو فقد التوازن.'),
+  _SkillDefinition('اختيار المهارة المناسبة للموقف', 'التحولات واتخاذ القرار',
+      'ملاءمة القرار الفني للمسافة والاتجاه ورد فعل المنافس ونتيجة المباراة.'),
+  _SkillDefinition('التسليم والسيطرة في الوضع الأرضي', 'مهارات الأرضي',
+      'تثبيت الوضع، السيطرة على الجذع، ومنع المنافس من استعادة وضعه.'),
+  _SkillDefinition('الدوران أو القلب من أعلى', 'مهارات الأرضي',
+      'تنفيذ الدوران مع التحكم في مركز ثقل المنافس واستمرار السيطرة.'),
+  _SkillDefinition('الدفاع من أسفل واستعادة الوضع', 'مهارات الأرضي',
+      'منع السيطرة، خلق مساحة، واستعادة وضع الوقوف أو الوضع الآمن.'),
+  _SkillDefinition('الدخول إلى الرجلين وإنهاء الهجوم', 'مهارات المصارعة الحرة',
+      'تنفيذ هجوم الرجلين وإنهاؤه وفق قواعد المصارعة الحرة.', style: 'حرة'),
+  _SkillDefinition('الدفاع عن هجمات الرجلين', 'مهارات المصارعة الحرة',
+      'إيقاف هجمات الرجلين والتحول إلى وضع هجومي.', style: 'حرة'),
+  _SkillDefinition('الرميات من مسك الجذع والذراع', 'مهارات المصارعة الرومانية',
+      'إنشاء المسكة وتنفيذ الرمية مع المحافظة على السيطرة.', style: 'رومانية'),
+  _SkillDefinition('الرميات من أعلى الجسم', 'مهارات المصارعة الرومانية',
+      'توظيف مسكات أعلى الجسم والتوازن والتوقيت لإتمام الرمية.', style: 'رومانية'),
+  _SkillDefinition('الدفاع ضد الرميات من أعلى الجسم', 'مهارات المصارعة الرومانية',
+      'منع رفع أو تدوير الجذع واستعادة وضع السيطرة.', style: 'رومانية'),
+];
+
+class SkillsScreen extends StatefulWidget {
+  const SkillsScreen({super.key});
+
+  @override
+  State<SkillsScreen> createState() => _SkillsScreenState();
+}
+
+class _SkillsScreenState extends State<SkillsScreen> {
+  List<Athlete> _athletes = [];
+  Athlete? _athlete;
+  bool _loading = true;
+  bool _saving = false;
+  String _category = 'مهارات مشتركة';
+  final _notes = TextEditingController();
+  final Map<String, int> _ratings = {
+    'الصحة الفنية': 3,
+    'سرعة التنفيذ': 3,
+    'الفاعلية': 3,
+    'الثبات والتكرارية': 3,
+  };
+
+  List<String> get _categories => _skills
+      .where((s) => s.style == 'both' || s.style == _athlete?.wrestlingStyle)
+      .map((s) => s.category)
+      .toSet()
+      .toList();
+
+  List<_SkillDefinition> get _visibleSkills => _skills
+      .where((s) =>
+          s.category == _category &&
+          (s.style == 'both' || s.style == _athlete?.wrestlingStyle))
+      .toList();
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final athletes = await AppDatabase.instance.getAthletes();
+    if (!mounted) return;
+    setState(() {
+      _athletes = athletes;
+      _loading = false;
+    });
+  }
+
+  void _message(String value) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
+
+  Future<void> _save() async {
+    if (_athlete?.id == null || _visibleSkills.isEmpty) {
+      _message('اختر المصارع والمهارة أولاً');
+      return;
+    }
+    final skill = _visibleSkills.first;
+    final average = _ratings.values.reduce((a, b) => a + b) / _ratings.length;
+    setState(() => _saving = true);
+    try {
+      await AppDatabase.instance.addTestRecord(
+        athleteId: _athlete!.id!,
+        testName: 'تقييم مهارة: ${skill.name}',
+        valuesJson: jsonEncode({
+          'record_type': 'skill_assessment',
+          'category': skill.category,
+          'wrestling_style': _athlete!.wrestlingStyle,
+          'skill': skill.name,
+          'description': skill.description,
+          'ratings': _ratings,
+          'rating_scale': '1 إلى 5؛ تقييم وصفي من المدرب وليس معيارًا مقننًا',
+          'notes': _notes.text.trim(),
+        }),
+        resultValue: average,
+        unit: 'متوسط وصفي / 5',
+        recordedAt: DateTime.now().toIso8601String(),
+        notes: _notes.text.trim(),
+      );
+      if (!mounted) return;
+      _message('تم حفظ تقييم المهارة في سجل المصارع');
+      setState(() {
+        _notes.clear();
+        _ratings.updateAll((key, value) => 3);
+      });
+    } catch (e) {
+      if (mounted) _message('تعذر حفظ التقييم: $e');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _notes.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final skills = _visibleSkills;
+    return Scaffold(
+      appBar: AppBar(title: const Text('تقييم المهارات الفنية')),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _athletes.isEmpty
+              ? const Center(child: Text('أضف مصارعًا أولاً'))
+              : ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    const Text('بطاقة تقييم الأداء المهاري',
+                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'يسجل المدرب تقديرًا وصفيًا لكل مهارة. لا تمثل الدرجات مستويات معيارية أو حكمًا آليًا على مستوى المصارع.',
+                      style: TextStyle(color: Colors.blueGrey),
+                    ),
+                    const SizedBox(height: 16),
+                    DropdownButtonFormField<Athlete>(
+                      value: _athlete,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'المصارع'),
+                      items: _athletes.map((a) => DropdownMenuItem(
+                        value: a,
+                        child: Text('${a.name} — ${a.wrestlingStyle}'),
+                      )).toList(),
+                      onChanged: (value) => setState(() {
+                        _athlete = value;
+                        if (!_categories.contains(_category) && _categories.isNotEmpty) {
+                          _category = _categories.first;
+                        }
+                      }),
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      value: _categories.contains(_category)
+                          ? _category
+                          : (_categories.isEmpty ? null : _categories.first),
+                      decoration: const InputDecoration(labelText: 'مجال المهارة'),
+                      items: _categories.map((c) =>
+                        DropdownMenuItem(value: c, child: Text(c))).toList(),
+                      onChanged: (v) => setState(() => _category = v ?? _category),
+                    ),
+                    const SizedBox(height: 12),
+                    if (skills.isNotEmpty) ...[
+                      DropdownButtonFormField<String>(
+                        value: skills.first.name,
+                        isExpanded: true,
+                        decoration: const InputDecoration(labelText: 'المهارة المراد تقييمها'),
+                        items: skills.map((s) => DropdownMenuItem(
+                          value: s.name,
+                          child: Text(s.name),
+                        )).toList(),
+                        onChanged: (v) {
+                          if (v == null) return;
+                          setState(() => _selectedSkill = v);
+                        },
+                      ),
+                      const SizedBox(height: 8),
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Text(skills.firstWhere(
+                            (s) => s.name == (_selectedSkill ?? skills.first.name),
+                            orElse: () => skills.first,
+                          ).description),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      const Text('مقياس التقدير: 1 = يحتاج إلى تطوير، 5 = أداء متقن',
+                          style: TextStyle(fontWeight: FontWeight.w600)),
+                      ..._ratings.keys.map((criterion) => Card(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          child: Row(
+                            children: [
+                              Expanded(child: Text(criterion)),
+                              DropdownButton<int>(
+                                value: _ratings[criterion],
+                                items: List.generate(5, (i) => i + 1)
+                                    .map((n) => DropdownMenuItem(
+                                      value: n,
+                                      child: Text('$n'),
+                                    )).toList(),
+                                onChanged: (v) => setState(() => _ratings[criterion] = v ?? 3),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )),
+                      TextField(
+                        controller: _notes,
+                        maxLines: 3,
+                        decoration: const InputDecoration(
+                          labelText: 'ملاحظات فنية / أخطاء شائعة / ظروف التقييم',
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      FilledButton.icon(
+                        onPressed: _saving ? null : _save,
+                        icon: const Icon(Icons.save),
+                        label: Text(_saving ? 'جارٍ الحفظ...' : 'حفظ تقييم المهارة'),
+                      ),
+                    ] else
+                      const Text('لا توجد مهارات متاحة لهذا الأسلوب في هذا المجال.'),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'ملاحظة منهجية: يفضل تقييم المهارة في أكثر من موقف وبواسطة مقيمين مدربين، مع وضع تعريف إجرائي واضح لكل درجة قبل استخدام النتائج في البحث أو المقارنة بين المصارعين.',
+                      style: TextStyle(color: Colors.deepOrange),
+                    ),
+                  ],
+                ),
+    );
+  }
+
+  String? _selectedSkill;
+}

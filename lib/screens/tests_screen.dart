@@ -1,7 +1,56 @@
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
+
 import '../database/app_database.dart';
 import '../models/athlete.dart';
+
+class _TestDefinition {
+  final String name;
+  final String category;
+  final String unit;
+  final bool lowerIsBetter;
+  final int attempts;
+  final String protocol;
+  final String suitability;
+
+  const _TestDefinition({
+    required this.name,
+    required this.category,
+    required this.unit,
+    required this.lowerIsBetter,
+    this.attempts = 3,
+    required this.protocol,
+    this.suitability = 'البراعم والناشئون وفق ملاءمة الاختبار',
+  });
+}
+
+const List<_TestDefinition> _testCatalog = [
+  _TestDefinition(name: 'الوثب العريض من الثبات', category: 'القدرة العضلية العامة', unit: 'سم', lowerIsBetter: false, protocol: 'من خلف خط البداية، الوثب بالقدمين معًا. تقاس المسافة إلى أقرب أثر هبوط خلفي. تستبعد المحاولة التي يصاحبها سقوط للخلف.'),
+  _TestDefinition(name: 'الوثب العمودي', category: 'القدرة العضلية العامة', unit: 'سم', lowerIsBetter: false, protocol: 'يسجل الفرق بين أقصى ارتفاع وصول أثناء الوقوف وأقصى ارتفاع أثناء الوثب. توحد أداة القياس وطريقة استخدام الذراعين.'),
+  _TestDefinition(name: 'رمي الكرة الطبية من الجلوس', category: 'القدرة العضلية العامة', unit: 'م', lowerIsBetter: false, protocol: 'رمي الكرة من وضع جلوس ثابت لتقليل مساهمة الرجلين. يجب تثبيت وزن الكرة وطريقة الرمي في كل القياسات.'),
+  _TestDefinition(name: 'قوة القبضة - اليد اليمنى', category: 'القوة العضلية العامة', unit: 'كجم', lowerIsBetter: false, attempts: 2, protocol: 'باستخدام ديناموميتر معاير، والذراع بجانب الجسم. محاولتان مع راحة مناسبة. تسجل أفضل قراءة.'),
+  _TestDefinition(name: 'قوة القبضة - اليد اليسرى', category: 'القوة العضلية العامة', unit: 'كجم', lowerIsBetter: false, attempts: 2, protocol: 'باستخدام ديناموميتر معاير، والذراع بجانب الجسم. محاولتان مع راحة مناسبة. تسجل أفضل قراءة.'),
+  _TestDefinition(name: 'اختبار الضغط', category: 'تحمل القوة العامة', unit: 'تكرار', lowerIsBetter: false, attempts: 1, protocol: 'يسجل عدد التكرارات الصحيحة وفق مدى حركي ووضع جسم موحدين. توقف المحاولة عند فقدان الأداء الفني.'),
+  _TestDefinition(name: 'الثبات الأمامي Plank', category: 'تحمل القوة العامة', unit: 'ثانية', lowerIsBetter: false, attempts: 1, protocol: 'الحفاظ على استقامة الجسم ووضع صحيح. يوقف الاختبار عند فقدان الوضع أو ظهور ألم.'),
+  _TestDefinition(name: 'الثبات الجانبي - يمين', category: 'تحمل القوة العامة', unit: 'ثانية', lowerIsBetter: false, attempts: 1, protocol: 'الحفاظ على وضع جانبي صحيح. يوقف الاختبار عند فقدان الوضع.'),
+  _TestDefinition(name: 'الثبات الجانبي - يسار', category: 'تحمل القوة العامة', unit: 'ثانية', lowerIsBetter: false, attempts: 1, protocol: 'الحفاظ على وضع جانبي صحيح. يوقف الاختبار عند فقدان الوضع.'),
+  _TestDefinition(name: 'عدو 10 أمتار', category: 'السرعة العامة', unit: 'ثانية', lowerIsBetter: true, protocol: 'انطلاق ثابت خلف خط البداية. يفضل استخدام بوابات توقيت إلكترونية وتسجيل نوع التوقيت المستخدم.'),
+  _TestDefinition(name: 'عدو 20 مترًا', category: 'السرعة العامة', unit: 'ثانية', lowerIsBetter: true, protocol: 'انطلاق ثابت خلف خط البداية. توحد الأرضية والحذاء وطريقة التوقيت.'),
+  _TestDefinition(name: 'عدو 30 مترًا', category: 'السرعة العامة', unit: 'ثانية', lowerIsBetter: true, protocol: 'انطلاق ثابت خلف خط البداية. توحد الأرضية والحذاء وطريقة التوقيت.'),
+  _TestDefinition(name: 'الجري الترددي 4 × 10 أمتار', category: 'الرشاقة العامة', unit: 'ثانية', lowerIsBetter: true, protocol: 'الجري بين خطين تفصل بينهما 10 أمتار وفق بروتوكول ثابت. تسجل الأخطاء وطريقة التوقيت.'),
+  _TestDefinition(name: 'الجلوس والانحناء أمامًا Sit and Reach', category: 'المرونة', unit: 'سم', lowerIsBetter: false, attempts: 2, protocol: 'من وضع الجلوس والركبتين ممدودتين، دفع مؤشر القياس للأمام دون ارتداد. توحد وضعية الجهاز وطريقة التسجيل.'),
+  _TestDefinition(name: 'الوقوف على قدم واحدة', category: 'التوازن والتوافق', unit: 'ثانية', lowerIsBetter: false, attempts: 2, protocol: 'الوقوف على قدم واحدة في ظروف موحدة. تسجل مدة الثبات، ويحدد مسبقًا وضع الذراعين والعينين وسطح الأداء.'),
+  _TestDefinition(name: 'الجري الترددي 20 مترًا', category: 'التحمل الدوري التنفسي', unit: 'مرحلة/مستوى', lowerIsBetter: false, attempts: 1, protocol: 'اختبار متدرج بإشارات صوتية ومسافة 20 مترًا. يطبق ببروتوكول موحد وتحت إشراف، ويوقف عند عدم القدرة أو ظهور أعراض غير طبيعية.'),
+  _TestDefinition(name: 'قوة القبضة الخاصة - اليد اليمنى', category: 'القوة الخاصة بالمصارعة', unit: 'كجم', lowerIsBetter: false, attempts: 2, protocol: 'ديناموميتر قبضة معاير. يسجل وضع الاختبار واليد المسيطرة وتوقيت القياس.'),
+  _TestDefinition(name: 'قوة القبضة الخاصة - اليد اليسرى', category: 'القوة الخاصة بالمصارعة', unit: 'كجم', lowerIsBetter: false, attempts: 2, protocol: 'ديناموميتر قبضة معاير. يسجل وضع الاختبار واليد المسيطرة وتوقيت القياس.'),
+  _TestDefinition(name: 'سرعة الاختراق', category: 'القدرة الخاصة بالمصارعة', unit: 'ثانية', lowerIsBetter: true, protocol: 'من وضع استعداد موحد، تنفيذ اختراق فني إلى هدف محدد. يسجل الزمن وصحة الأداء كلٌّ على حدة.'),
+  _TestDefinition(name: 'تكرار الاختراق الصحيح', category: 'تحمل الأداء الخاص', unit: 'تكرار', lowerIsBetter: false, attempts: 1, protocol: 'تكرار الاختراق وفق زمن يحدده المدرب مسبقًا وبما يناسب المرحلة. لا يحتسب التكرار غير المكتمل فنيًا.'),
+  _TestDefinition(name: 'التحرك في وضع المصارعة - مسار محدد', category: 'السرعة والرشاقة الخاصة', unit: 'ثانية', lowerIsBetter: true, protocol: 'تنفيذ مسار أمامي وخلفي وجانبي مع الحفاظ على وضع المصارعة. يجب تثبيت المسافة وتسلسل الاتجاهات.'),
+  _TestDefinition(name: 'Wrestling Shuttle Test', category: 'التحمل الخاص بالمصارعة', unit: 'متر', lowerIsBetter: false, protocol: 'اختبار متخصص منشور للتحرك في اتجاهات متعددة على البساط. لا تستخدم نسخة معدلة أو مدة مختلفة تحت الاسم الأصلي؛ وثّق إصدار البروتوكول.'),
+  _TestDefinition(name: 'رمي الدمية خلال 30 ثانية', category: 'تحمل الأداء الخاص', unit: 'رميات صحيحة', lowerIsBetter: false, attempts: 1, protocol: 'تثبيت نوع الرمية ووزن الدمية وارتفاعها. يسجل عدد الرميات الصحيحة خلال 30 ثانية. يحتاج تحققًا من الملاءمة والثبات للفئة العمرية.', suitability: 'للناشئين بعد التحقق والإشراف؛ لا يعتمد تلقائيًا للبراعم'),
+  _TestDefinition(name: 'اختبار اللياقة الخاصة SWFT', category: 'التحمل الخاص بالمصارعة', unit: 'مؤشر الاختبار', lowerIsBetter: false, attempts: 1, protocol: 'يطبق وفق البروتوكول العلمي الأصلي دون تغيير. تسجل مكونات المعادلة والبيانات اللازمة، ولا تستخدم نتيجة تقديرية عند غيابها.', suitability: 'للناشئين بعد مراجعة البروتوكول والتحقق من ملاءمته'),
+];
 
 class TestsScreen extends StatefulWidget {
   const TestsScreen({super.key});
@@ -15,97 +64,304 @@ class _TestsScreenState extends State<TestsScreen> {
   List<Athlete> _athletes = [];
   final List<TextEditingController> _attempts =
       List.generate(3, (_) => TextEditingController());
+  final TextEditingController _notes = TextEditingController();
+  String _stage = 'براعم';
+  String _category = 'القدرة العضلية العامة';
   String _invalidAttempt = 'لا توجد';
+  _TestDefinition? _test;
   bool _loading = true;
+  bool _saving = false;
+
+  List<String> get _categories =>
+      _testCatalog.map((e) => e.category).toSet().toList();
+
+  List<_TestDefinition> get _visibleTests =>
+      _testCatalog.where((e) => e.category == _category).toList();
 
   @override
   void initState() {
     super.initState();
     _loadAthletes();
+    _test = _visibleTests.first;
   }
 
   Future<void> _loadAthletes() async {
     final items = await AppDatabase.instance.getAthletes();
     if (!mounted) return;
-    setState(() { _athletes = items; _loading = false; });
+    setState(() {
+      _athletes = items;
+      _loading = false;
+    });
+  }
+
+  void _clearInputs() {
+    for (final controller in _attempts) {
+      controller.clear();
+    }
+    _notes.clear();
+    _invalidAttempt = 'لا توجد';
   }
 
   Future<void> _save() async {
-    if (_selected == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('أضف مصارعاً واختره أولاً')));
+    if (_selected == null || _test == null) {
+      _message('اختر المصارع والاختبار أولاً');
       return;
     }
-    final values = _attempts.map((c) => c.text.trim()).toList();
-    if (values.every((v) => v.isEmpty)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('أدخل محاولة واحدة على الأقل')));
+
+    final values = _attempts
+        .take(_test!.attempts)
+        .map((controller) => controller.text.trim())
+        .toList();
+    if (values.every((value) => value.isEmpty)) {
+      _message('أدخل نتيجة واحدة على الأقل');
       return;
     }
-    final valid = <double>[];
+
+    final parsed = <double>[];
     for (var i = 0; i < values.length; i++) {
-      final number = double.tryParse(values[i]);
-      if (number != null && values[i].isNotEmpty && _invalidAttempt != '${i + 1}') {
-        valid.add(number);
+      if (values[i].isEmpty || _invalidAttempt == '${i + 1}') continue;
+      final number = double.tryParse(values[i].replaceAll(',', '.'));
+      if (number == null || number < 0) {
+        _message('راجع القيم المدخلة؛ يجب أن تكون أرقامًا صحيحة');
+        return;
       }
+      parsed.add(number);
     }
-    final best = valid.isEmpty ? null : valid.reduce((a, b) => a > b ? a : b);
-    await AppDatabase.instance.addTestRecord(
-      athleteId: _selected!.id!,
-      testName: 'الوثب العريض من الثبات',
-      valuesJson: jsonEncode({'attempts': values, 'invalidAttempt': _invalidAttempt}),
-      resultValue: best,
-      unit: 'سم',
-      recordedAt: DateTime.now().toIso8601String(),
-    );
-    if (!mounted) return;
+
+    if (parsed.isEmpty) {
+      _message('لا توجد محاولة صحيحة لحساب النتيجة');
+      return;
+    }
+
+    final result = _test!.lowerIsBetter
+        ? parsed.reduce((a, b) => a < b ? a : b)
+        : parsed.reduce((a, b) => a > b ? a : b);
+
+    setState(() => _saving = true);
+    try {
+      await AppDatabase.instance.addTestRecord(
+        athleteId: _selected!.id!,
+        testName: _test!.name,
+        valuesJson: jsonEncode({
+          'category': _test!.category,
+          'stage': _stage,
+          'wrestling_style': _selected!.wrestlingStyle,
+          'attempts': values,
+          'invalidAttempt': _invalidAttempt,
+          'attempt_count': _test!.attempts,
+          'lower_is_better': _test!.lowerIsBetter,
+          'protocol': _test!.protocol,
+          'suitability': _test!.suitability,
+          'notes': _notes.text.trim(),
+        }),
+        resultValue: result,
+        unit: _test!.unit,
+        recordedAt: DateTime.now().toIso8601String(),
+        notes: _notes.text.trim(),
+      );
+      if (!mounted) return;
+      _message('تم حفظ نتيجة ${_test!.name}: $result ${_test!.unit}');
+      setState(_clearInputs);
+    } catch (error) {
+      if (mounted) _message('تعذر حفظ النتيجة: $error');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  void _message(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(best == null ? 'تم حفظ المحاولات' : 'تم الحفظ - أفضل محاولة: $best سم')));
-    for (final c in _attempts) { c.clear(); }
-    setState(() => _invalidAttempt = 'لا توجد');
+      SnackBar(content: Text(message)),
+    );
   }
 
   @override
   void dispose() {
-    for (final c in _attempts) { c.dispose(); }
+    for (final controller in _attempts) {
+      controller.dispose();
+    }
+    _notes.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final test = _test;
     return Scaffold(
-      appBar: AppBar(title: const Text('الاختبارات البدنية')),
-      body: _loading ? const Center(child: CircularProgressIndicator()) :
-      ListView(padding: const EdgeInsets.all(16), children: [
-        const Text('تسجيل الوثب العريض من الثبات',
-          style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 14),
-        DropdownButtonFormField<Athlete>(
-          value: _selected,
-          decoration: const InputDecoration(labelText: 'اختر المصارع'),
-          items: _athletes.map((a) => DropdownMenuItem(value: a, child: Text(a.name))).toList(),
-          onChanged: (value) => setState(() => _selected = value),
-        ),
-        const SizedBox(height: 14),
-        for (var i = 0; i < 3; i++) ...[
-          TextField(controller: _attempts[i], keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(labelText: 'المحاولة ${i + 1} (سم)')),
-          const SizedBox(height: 10),
-        ],
-        DropdownButtonFormField<String>(
-          value: _invalidAttempt,
-          decoration: const InputDecoration(labelText: 'المحاولة غير الصحيحة'),
-          items: ['لا توجد', '1', '2', '3'].map((v) =>
-            DropdownMenuItem(value: v, child: Text(v == 'لا توجد' ? v : 'المحاولة $v'))).toList(),
-          onChanged: (v) => setState(() => _invalidAttempt = v ?? 'لا توجد'),
-        ),
-        const SizedBox(height: 18),
-        FilledButton.icon(onPressed: _save,
-          icon: const Icon(Icons.save), label: const Text('حفظ نتيجة الاختبار')),
-        const SizedBox(height: 12),
-        const Text('يُسجل التطبيق المحاولات الثلاث ويستبعد المحاولة المحددة كغير صحيحة عند حساب أفضل نتيجة.',
-          style: TextStyle(color: Colors.blueGrey)),
-      ]),
+      appBar: AppBar(title: const Text('البطارية البدنية')),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _athletes.isEmpty
+              ? const Center(child: Text('أضف مصارعًا أولاً من شاشة إدارة المصارعين'))
+              : ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    const Text(
+                      'بطارية اختبارات البراعم والناشئين',
+                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'اختر المرحلة والاختبار، ثم سجل المحاولات. تحفظ النتائج بتاريخ القياس داخل سجل المصارع.',
+                      style: TextStyle(color: Colors.blueGrey),
+                    ),
+                    const SizedBox(height: 16),
+                    DropdownButtonFormField<Athlete>(
+                      value: _selected,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'اختر المصارع',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: _athletes
+                          .map((athlete) => DropdownMenuItem(
+                                value: athlete,
+                                child: Text(athlete.name),
+                              ))
+                          .toList(),
+                      onChanged: (value) => setState(() => _selected = value),
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      value: _stage,
+                      decoration: const InputDecoration(
+                        labelText: 'المرحلة السنية المعتمدة للتسجيل',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: const ['براعم', 'ناشئين']
+                          .map((stage) => DropdownMenuItem(
+                                value: stage,
+                                child: Text(stage),
+                              ))
+                          .toList(),
+                      onChanged: (value) => setState(() => _stage = value ?? 'براعم'),
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      value: _category,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'مجال الاختبار',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: _categories
+                          .map((category) => DropdownMenuItem(
+                                value: category,
+                                child: Text(category),
+                              ))
+                          .toList(),
+                      onChanged: (value) {
+                        if (value == null) return;
+                        setState(() {
+                          _category = value;
+                          _test = _visibleTests.first;
+                          _clearInputs();
+                        });
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<_TestDefinition>(
+                      value: _visibleTests.contains(test) ? test : _visibleTests.first,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'الاختبار',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: _visibleTests
+                          .map((item) => DropdownMenuItem(
+                                value: item,
+                                child: Text(item.name),
+                              ))
+                          .toList(),
+                      onChanged: (value) => setState(() {
+                        _test = value;
+                        _clearInputs();
+                      }),
+                    ),
+                    if (test != null) ...[
+                      const SizedBox(height: 12),
+                      Card(
+                        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('وحدة القياس: ${test.unit}',
+                                  style: const TextStyle(fontWeight: FontWeight.bold)),
+                              const SizedBox(height: 6),
+                              Text('عدد المحاولات: ${test.attempts}'),
+                              const SizedBox(height: 6),
+                              Text('طريقة حساب الأفضل: ${test.lowerIsBetter ? 'أقل زمن' : 'أعلى نتيجة'}'),
+                              const SizedBox(height: 6),
+                              Text('الملاءمة: ${test.suitability}'),
+                              const Divider(),
+                              Text(test.protocol),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      for (var i = 0; i < test.attempts; i++) ...[
+                        TextField(
+                          controller: _attempts[i],
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          decoration: InputDecoration(
+                            labelText: 'المحاولة ${i + 1} (${test.unit})',
+                            border: const OutlineInputBorder(),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                      if (test.attempts > 1)
+                        DropdownButtonFormField<String>(
+                          value: _invalidAttempt,
+                          decoration: const InputDecoration(
+                            labelText: 'المحاولة غير الصحيحة',
+                            border: OutlineInputBorder(),
+                          ),
+                          items: [
+                            const DropdownMenuItem(value: 'لا توجد', child: Text('لا توجد')),
+                            ...List.generate(test.attempts, (index) {
+                              final value = '${index + 1}';
+                              return DropdownMenuItem(
+                                value: value,
+                                child: Text('المحاولة $value'),
+                              );
+                            }),
+                          ],
+                          onChanged: (value) => setState(
+                              () => _invalidAttempt = value ?? 'لا توجد'),
+                        ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _notes,
+                        maxLines: 2,
+                        decoration: const InputDecoration(
+                          labelText: 'ملاحظات المدرب (اختياري)',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      FilledButton.icon(
+                        onPressed: _saving ? null : _save,
+                        icon: _saving
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.save),
+                        label: Text(_saving ? 'جارٍ الحفظ...' : 'حفظ نتيجة الاختبار'),
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+                    const Text(
+                      'تنبيه: هذه قائمة تشغيل أولية. الاختبارات المتخصصة أو المعدلة لا تصبح محكًا معياريًا إلا بعد التحقق من الصدق والثبات والملاءمة العمرية. يجب إيقاف الاختبار عند الألم أو ظهور أعراض غير طبيعية.',
+                      style: TextStyle(color: Colors.deepOrange),
+                    ),
+                  ],
+                ),
     );
   }
 }

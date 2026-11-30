@@ -16,6 +16,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
   List<Athlete> _athletes = [];
   Athlete? _selected;
   List<Map<String, Object?>> _records = [];
+  List<Map<String, Object?>> _weights = [];
   bool _loading = true;
 
   @override
@@ -45,9 +46,11 @@ class _ProgressScreenState extends State<ProgressScreen> {
     setState(() => _loading = true);
     try {
       final rows = await AppDatabase.instance.getTests(athlete!.id!);
+      final weights = await AppDatabase.instance.getWeights(athlete.id!);
       if (!mounted) return;
       setState(() {
         _records = rows;
+        _weights = weights;
         _loading = false;
       });
     } catch (e) {
@@ -150,6 +153,39 @@ class _ProgressScreenState extends State<ProgressScreen> {
                         await _loadRecords();
                       },
                     ),
+                    const SizedBox(height: 12),
+                    if (_weights.isNotEmpty)
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('تطور وزن المصارع',
+                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                              const SizedBox(height: 6),
+                              Text(
+                                'أحدث وزن: ${_weights.first['weight_kg']} كجم — ${_date(_weights.first['measured_at'])}',
+                              ),
+                              if (_weights.length >= 2) ...[
+                                const SizedBox(height: 8),
+                                SizedBox(
+                                  height: 132,
+                                  width: double.infinity,
+                                  child: CustomPaint(
+                                    painter: _TrendPainter(
+                                      _weights.reversed
+                                          .map((row) => (row['weight_kg'] as num).toDouble())
+                                          .toList(),
+                                    ),
+                                  ),
+                                ),
+                              ] else
+                                const Text('أضف قياسًا آخر لعرض منحنى تغير الوزن.'),
+                            ],
+                          ),
+                        ),
+                      ),
                     const SizedBox(height: 12),
                     Card(
                       child: Padding(

@@ -110,7 +110,10 @@ class _SkillsScreenState extends State<SkillsScreen> {
       _message('اختر المصارع والمهارة أولاً');
       return;
     }
-    final skill = _visibleSkills.firstWhere(\n      (s) => s.name == (_selectedSkill ?? _visibleSkills.first.name),\n      orElse: () => _visibleSkills.first,\n    );
+    final skill = _visibleSkills.firstWhere(
+      (s) => s.name == (_selectedSkill ?? _visibleSkills.first.name),
+      orElse: () => _visibleSkills.first,
+    );
     final average = _ratings.values.reduce((a, b) => a + b) / _ratings.length;
     setState(() => _saving = true);
     try {
@@ -194,12 +197,17 @@ class _SkillsScreenState extends State<SkillsScreen> {
                       decoration: const InputDecoration(labelText: 'مجال المهارة'),
                       items: _categories.map((c) =>
                         DropdownMenuItem(value: c, child: Text(c))).toList(),
-                      onChanged: (v) => setState(() {\n                        _category = v ?? _category;\n                        _selectedSkill = null;\n                      }),
+                      onChanged: (v) => setState(() {
+                        _category = v ?? _category;
+                        _selectedSkill = null;
+                      }),
                     ),
                     const SizedBox(height: 12),
                     if (skills.isNotEmpty) ...[
                       DropdownButtonFormField<String>(
-                        value: skills.any((s) => s.name == _selectedSkill)\n                            ? _selectedSkill\n                            : skills.first.name,
+                        value: skills.any((s) => s.name == _selectedSkill)
+                            ? _selectedSkill
+                            : skills.first.name,
                         isExpanded: true,
                         decoration: const InputDecoration(labelText: 'المهارة المراد تقييمها'),
                         items: skills.map((s) => DropdownMenuItem(

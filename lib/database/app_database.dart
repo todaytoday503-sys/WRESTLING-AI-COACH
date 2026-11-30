@@ -166,6 +166,10 @@ class AppDatabase {
     return (await database).insert('athletes', athlete.toMap());
   }
 
+  Future<int> updateAthlete(Athlete athlete) async {
+    return (await database).update('athletes', athlete.toMap()..remove('id')..remove('created_at'), where: 'id = ?', whereArgs: [athlete.id]);
+  }
+
   /// Deletes the athlete and all linked historical measurements and test records.
   Future<int> deleteAthlete(int athleteId) async {
     final db = await database;
@@ -191,6 +195,20 @@ class AppDatabase {
       'name': name.trim(),
       'season': season,
       'created_at': DateTime.now().toIso8601String(),
+    });
+  }
+
+  Future<int> updateTeam(int id, String name, {String? season}) async {
+    return (await database).update('teams', {'name': name.trim(), 'season': season}, where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<bool> deleteTeam(int id) async {
+    final db = await database;
+    return db.transaction((txn) async {
+      final linked = await txn.query('athletes', columns: ['id'], where: 'team_id = ?', whereArgs: [id], limit: 1);
+      if (linked.isNotEmpty) return false;
+      await txn.delete('teams', where: 'id = ?', whereArgs: [id]);
+      return true;
     });
   }
 

@@ -1,10 +1,12 @@
 import 'dart:convert';
-import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
+import 'package:pdf_text_shaper/pdf_text_shaper.dart';
 import 'package:printing/printing.dart';
+
 import '../database/app_database.dart';
+import '../utils/arabic_pdf_text.dart';
 
 class TeamReportsScreen extends StatefulWidget {
   const TeamReportsScreen({super.key});
@@ -24,90 +26,95 @@ class _TeamReportsScreenState extends State<TeamReportsScreen> {
   }
 
   Future<Uint8List> _buildReport(Map<String, Object?> team) async {
-    final allAthletes = await AppDatabase.instance.getAthletes();
-    final athletes = allAthletes.where((a) => a.teamId == team['id']).toList();
-    final regular = await PdfGoogleFonts.notoSansArabicRegular();
-    final bold = await PdfGoogleFonts.notoSansArabicBold();
-    final rows = <List<String>>[];
-    var totalTests = 0;
-    var totalSkills = 0;
-    for (final athlete in athletes) {
-      final tests = await AppDatabase.instance.getTests(athlete.id!);
-      final weights = await AppDatabase.instance.getWeights(athlete.id!);
-      var skills = 0;
-      for (final test in tests) {
-        try {
-          final decoded = jsonDecode(test['values_json']?.toString() ?? '');
-          if (decoded is Map && decoded['record_type'] == 'skill_assessment') {
-            skills++;
-          }
-        } catch (_) {}
+    final font = await ArabicPdfText.loadFont();
+    try {
+      final allAthletes = await AppDatabase.instance.getAthletes();
+      final athletes = allAthletes.where((a) => a.teamId == team['id']).toList();
+      final rows = <List<String>>[];
+      var totalTests = 0;
+      var totalSkills = 0;
+      for (final athlete in athletes) {
+        final tests = await AppDatabase.instance.getTests(athlete.id!);
+        final weights = await AppDatabase.instance.getWeights(athlete.id!);
+        var skills = 0;
+        for (final test in tests) {
+          try {
+            final decoded = jsonDecode(test['values_json']?.toString() ?? '');
+            if (decoded is Map && decoded['record_type'] == 'skill_assessment') skills++;
+          } catch (_) {}
+        }
+        totalTests += tests.length - skills;
+        totalSkills += skills;
+        final latestWeight = weights.isEmpty ? '-' : '${weights.first['weight_kg']}';
+        final latestDate = weights.isEmpty ? '-' : (weights.first['measured_at']?.toString().split('T').first ?? '-');
+        rows.add([
+          athlete.name,
+          athlete.wrestlingStyle,
+          tests.length.toString(),
+          skills.toString(),
+          latestWeight,
+          latestDate,
+        ]);
       }
-      totalTests += tests.length - skills;
-      totalSkills += skills;
-      final latestWeight = weights.isEmpty ? '-' : '${weights.first['weight_kg']}';
-      final latestDate = weights.isEmpty ? '-' : (weights.first['measured_at']?.toString().split('T').first ?? '-');
-      rows.add([
-        athlete.name,
-        athlete.wrestlingStyle,
-        tests.length.toString(),
-        skills.toString(),
-        latestWeight,
-        latestDate,
-      ]);
-    }
 
-    final pdf = pw.Document();
-    pdf.addPage(pw.MultiPage(
-      pageFormat: PdfPageFormat.a4,
-      textDirection: pw.TextDirection.rtl,
-      theme: pw.ThemeData.withFont(base: regular, bold: bold),
-      margin: const pw.EdgeInsets.all(28),
-      header: (_) => pw.Center(child: pw.Text('WRESTLING AI COACH', style: pw.TextStyle(font: bold, fontSize: 15, color: PdfColors.blue900))),
-      footer: (ctx) => pw.Center(child: pw.Text('صفحة ${ctx.pageNumber} من ${ctx.pagesCount}', style: pw.TextStyle(font: regular, fontSize: 8))),
-      build: (_) => [
-        pw.SizedBox(height: 14),
-        pw.Text('تقرير الفريق', style: pw.TextStyle(font: bold, fontSize: 21)),
-        pw.SizedBox(height: 8),
-        pw.Text('الفريق: ${team['name']}', style: pw.TextStyle(font: bold, fontSize: 14)),
-        pw.Text('الموسم: ${team['season'] ?? 'غير محدد'}', style: pw.TextStyle(font: regular, fontSize: 10)),
-        pw.Text('تاريخ التقرير: ${DateTime.now().toIso8601String().split('T').first}', style: pw.TextStyle(font: regular, fontSize: 9)),
-        pw.SizedBox(height: 14),
-        pw.Wrap(spacing: 8, runSpacing: 8, children: [
-          _metric('عدد المصارعين', athletes.length.toString(), bold),
-          _metric('الاختبارات البدنية المسجلة', totalTests.toString(), bold),
-          _metric('تقييمات المهارات', totalSkills.toString(), bold),
-        ]),
-        pw.SizedBox(height: 16),
-        pw.Text('ملخص المصارعين', style: pw.TextStyle(font: bold, fontSize: 14)),
-        pw.SizedBox(height: 8),
-        if (athletes.isEmpty)
-          pw.Text('لا يوجد مصارع مرتبط بهذا الفريق.', style: pw.TextStyle(font: regular))
-        else
-          pw.TableHelper.fromTextArray(
-            headers: ['المصارع', 'الأسلوب', 'إجمالي السجلات', 'المهارات', 'آخر وزن (كجم)', 'تاريخ القياس'],
-            data: rows,
-            headerStyle: pw.TextStyle(font: bold, fontSize: 8, color: PdfColors.white),
-            headerDecoration: const pw.BoxDecoration(color: PdfColors.blue900),
-            cellStyle: pw.TextStyle(font: regular, fontSize: 8),
-            cellAlignment: pw.Alignment.center,
-            border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.5),
+      final pdf = pw.Document();
+      pdf.addPage(pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        textDirection: pw.TextDirection.rtl,
+        margin: const pw.EdgeInsets.all(28),
+        header: (_) => pw.Center(
+          child: pw.Text('WRESTLING AI COACH', style: pw.TextStyle(fontSize: 15, color: PdfColors.blue900)),
+        ),
+        footer: (ctx) => pw.Center(
+          child: ArabicPdfText.text('صفحة ${ctx.pageNumber} من ${ctx.pagesCount}', font,
+              size: 8, align: ShapedTextAlign.center),
+        ),
+        build: (_) => [
+          pw.SizedBox(height: 14),
+          ArabicPdfText.text('تقرير الفريق', font, size: 21),
+          pw.SizedBox(height: 8),
+          ArabicPdfText.text('الفريق: ${team['name']}', font, size: 14),
+          ArabicPdfText.text('الموسم: ${team['season'] ?? 'غير محدد'}', font, size: 10),
+          ArabicPdfText.text('تاريخ التقرير: ${DateTime.now().toIso8601String().split('T').first}', font, size: 9),
+          pw.SizedBox(height: 14),
+          pw.Wrap(spacing: 8, runSpacing: 8, children: [
+            _metric('عدد المصارعين', athletes.length.toString(), font),
+            _metric('الاختبارات البدنية المسجلة', totalTests.toString(), font),
+            _metric('تقييمات المهارات', totalSkills.toString(), font),
+          ]),
+          pw.SizedBox(height: 16),
+          ArabicPdfText.text('ملخص المصارعين', font, size: 14),
+          pw.SizedBox(height: 8),
+          if (athletes.isEmpty)
+            ArabicPdfText.text('لا يوجد مصارع مرتبط بهذا الفريق.', font)
+          else
+            ArabicPdfText.table(
+              ['المصارع', 'الأسلوب', 'إجمالي السجلات', 'المهارات', 'آخر وزن (كجم)', 'تاريخ القياس'],
+              rows,
+              font,
+              fontSize: 7,
+            ),
+          pw.SizedBox(height: 12),
+          ArabicPdfText.text(
+            'ملاحظة: يعرض التقرير السجلات المدخلة في التطبيق فقط، ولا يصدر أحكاماً معيارية على مستوى الفريق أو المصارعين.',
+            font, size: 8, color: PdfColors.grey700,
           ),
-        pw.SizedBox(height: 12),
-        pw.Text('ملاحظة: يعرض التقرير السجلات المدخلة في التطبيق فقط، ولا يصدر أحكاماً معيارية على مستوى الفريق أو المصارعين.', style: pw.TextStyle(font: regular, fontSize: 8, color: PdfColors.grey700)),
-      ],
-    ));
-    return pdf.save();
+        ],
+      ));
+      return await pdf.save();
+    } finally {
+      font.dispose();
+    }
   }
 
-  pw.Widget _metric(String label, String value, pw.Font font) => pw.Container(
+  pw.Widget _metric(String label, String value, ShapedFont font) => pw.Container(
     width: 155,
     padding: const pw.EdgeInsets.all(10),
     decoration: pw.BoxDecoration(color: PdfColors.blue50, border: pw.Border.all(color: PdfColors.blue100)),
     child: pw.Column(children: [
-      pw.Text(value, style: pw.TextStyle(font: font, fontSize: 18, color: PdfColors.blue900)),
+      ArabicPdfText.text(value, font, size: 18, color: PdfColors.blue900, align: ShapedTextAlign.center),
       pw.SizedBox(height: 4),
-      pw.Text(label, textAlign: pw.TextAlign.center, style: pw.TextStyle(font: font, fontSize: 8)),
+      ArabicPdfText.text(label, font, size: 8, align: ShapedTextAlign.center),
     ]),
   );
 

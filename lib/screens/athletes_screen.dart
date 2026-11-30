@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
+
 import '../database/app_database.dart';
 import '../models/athlete.dart';
-import 'weight_screen.dart';
 import 'athlete_history_screen.dart';
+import 'weight_screen.dart';
 
 class AthletesScreen extends StatefulWidget {
   const AthletesScreen({super.key});
@@ -25,81 +26,131 @@ class _AthletesScreenState extends State<AthletesScreen> {
   }
 
   Future<void> add() async {
+    final teams = await AppDatabase.instance.getTeams();
+    if (!mounted) return;
+
     final formKey = GlobalKey<FormState>();
     final name = TextEditingController();
     final birth = TextEditingController();
     final height = TextEditingController();
     final maturity = TextEditingController();
     final notes = TextEditingController();
+    int? selectedTeamId;
+    String wrestlingStyle = 'حرة';
 
     final saved = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('إضافة مصارع'),
-        content: Form(
-          key: formKey,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextFormField(
-                  controller: name,
-                  decoration: const InputDecoration(labelText: 'اسم المصارع *'),
-                  validator: (value) => value == null || value.trim().isEmpty
-                      ? 'أدخل الاسم'
-                      : null,
-                ),
-                TextFormField(
-                  controller: birth,
-                  decoration: const InputDecoration(
-                    labelText: 'تاريخ الميلاد YYYY-MM-DD',
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('إضافة مصارع'),
+          content: Form(
+            key: formKey,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextFormField(
+                    controller: name,
+                    decoration: const InputDecoration(labelText: 'اسم المصارع *'),
+                    validator: (value) => value == null || value.trim().isEmpty
+                        ? 'أدخل الاسم'
+                        : null,
                   ),
-                ),
-                TextFormField(
-                  controller: height,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'الطول (سم)'),
-                ),
-                TextFormField(
-                  controller: maturity,
-                  decoration: const InputDecoration(
-                    labelText: 'النضج البيولوجي (اختياري)',
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<int?>(
+                    value: selectedTeamId,
+                    decoration: const InputDecoration(labelText: 'الفريق'),
+                    items: [
+                      const DropdownMenuItem<int?>(
+                        value: null,
+                        child: Text('بدون فريق'),
+                      ),
+                      ...teams.map((team) => DropdownMenuItem<int?>(
+                            value: team['id'] as int,
+                            child: Text(team['name'] as String),
+                          )),
+                    ],
+                    onChanged: (value) =>
+                        setDialogState(() => selectedTeamId = value),
                   ),
-                ),
-                TextFormField(
-                  controller: notes,
-                  decoration: const InputDecoration(labelText: 'ملاحظات'),
-                ),
-              ],
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    value: wrestlingStyle,
+                    decoration: const InputDecoration(labelText: 'نوع المصارعة'),
+                    items: const [
+                      DropdownMenuItem(value: 'حرة', child: Text('مصارعة حرة')),
+                      DropdownMenuItem(value: 'رومانية', child: Text('مصارعة رومانية')),
+                    ],
+                    onChanged: (value) => setDialogState(
+                      () => wrestlingStyle = value ?? 'حرة',
+                    ),
+                  ),
+                  TextFormField(
+                    controller: birth,
+                    decoration: const InputDecoration(
+                      labelText: 'تاريخ الميلاد YYYY-MM-DD',
+                    ),
+                  ),
+                  TextFormField(
+                    controller: height,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'الطول (سم)'),
+                  ),
+                  TextFormField(
+                    controller: maturity,
+                    decoration: const InputDecoration(
+                      labelText: 'النضج البيولوجي (اختياري)',
+                    ),
+                  ),
+                  TextFormField(
+                    controller: notes,
+                    decoration: const InputDecoration(labelText: 'ملاحظات'),
+                  ),
+                ],
+              ),
             ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                if (!formKey.currentState!.validate()) return;
+                final heightValue = height.text.trim().isEmpty
+                    ? null
+                    : double.tryParse(height.text.trim().replaceAll(',', '.'));
+                if (height.text.trim().isNotEmpty &&
+                    (heightValue == null || heightValue <= 0)) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('أدخل طولاً صحيحاً بالسنتيمتر')),
+                  );
+                  return;
+                }
+
+                await AppDatabase.instance.addAthlete(
+                  Athlete(
+                    name: name.text.trim(),
+                    birthDate: birth.text.trim().isEmpty ? null : birth.text.trim(),
+                    heightCm: heightValue,
+                    biologicalMaturity: maturity.text.trim().isEmpty
+                        ? null
+                        : maturity.text.trim(),
+                    notes: notes.text.trim().isEmpty ? null : notes.text.trim(),
+                    createdAt: DateTime.now().toIso8601String(),
+                    teamId: selectedTeamId,
+                    wrestlingStyle: wrestlingStyle,
+                  ),
+                );
+                if (dialogContext.mounted) {
+                  Navigator.pop(dialogContext, true);
+                }
+              },
+              child: const Text('حفظ'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('إلغاء'),
-          ),
-          FilledButton(
-            onPressed: () async {
-              if (!formKey.currentState!.validate()) return;
-              await AppDatabase.instance.addAthlete(
-                Athlete(
-                  name: name.text.trim(),
-                  birthDate: birth.text.trim().isEmpty ? null : birth.text.trim(),
-                  heightCm: double.tryParse(height.text.trim()),
-                  biologicalMaturity:
-                      maturity.text.trim().isEmpty ? null : maturity.text.trim(),
-                  notes: notes.text.trim(),
-                  createdAt: DateTime.now().toIso8601String(),
-                ),
-              );
-              if (dialogContext.mounted) {
-                Navigator.pop(dialogContext, true);
-              }
-            },
-            child: const Text('حفظ'),
-          ),
-        ],
       ),
     );
 
@@ -143,10 +194,12 @@ class _AthletesScreenState extends State<AthletesScreen> {
             itemBuilder: (context, index) {
               final athlete = items[index];
               final details = <String>[
+                'النوع: ${athlete.wrestlingStyle == 'حرة' ? 'حرة' : 'رومانية'}',
+                if (athlete.teamName != null && athlete.teamName!.isNotEmpty)
+                  'الفريق: ${athlete.teamName}',
                 if (athlete.birthDate != null && athlete.birthDate!.isNotEmpty)
                   'الميلاد: ${athlete.birthDate}',
-                if (athlete.heightCm != null)
-                  'الطول: ${athlete.heightCm} سم',
+                if (athlete.heightCm != null) 'الطول: ${athlete.heightCm} سم',
                 if (athlete.biologicalMaturity != null &&
                     athlete.biologicalMaturity!.isNotEmpty)
                   'النضج: ${athlete.biologicalMaturity}',
@@ -156,28 +209,22 @@ class _AthletesScreenState extends State<AthletesScreen> {
                 child: ListTile(
                   leading: CircleAvatar(child: Text('${index + 1}')),
                   title: Text(athlete.name),
-                  subtitle: Text(
-                    details.isEmpty ? 'لا توجد بيانات إضافية' : details.join(' • '),
+                  subtitle: Text(details.join(' • ')),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => WeightScreen(athlete: athlete),
+                    ),
                   ),
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => WeightScreen(athlete: athlete),
-                      ),
-                    );
-                  },
                   trailing: IconButton(
                     tooltip: 'سجل الاختبارات',
                     icon: const Icon(Icons.history),
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => AthleteHistoryScreen(athlete: athlete),
-                        ),
-                      );
-                    },
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => AthleteHistoryScreen(athlete: athlete),
+                      ),
+                    ),
                   ),
                 ),
               );

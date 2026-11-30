@@ -10,7 +10,7 @@ import 'progress_screen.dart';
 import 'training_screen.dart';
 class HomeScreen extends StatelessWidget{
  const HomeScreen({super.key});
- @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('WRESTLING AI COACH'),actions:[IconButton(icon:const Icon(Icons.info_outline),onPressed:()=>showAboutDialog(context:context,applicationName:'WRESTLING AI COACH',applicationVersion:'1.1.0',children:const[Text('إدارة علمية لبيانات المصارعين والاختبارات وتطور الأداء.')]))]),
+ @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('WRESTLING AI COACH'),actions:[IconButton(icon:const Icon(Icons.info_outline),onPressed:()=>showAboutDialog(context:context,applicationName:'WRESTLING AI COACH',applicationVersion:'1.2.0',children:const[Text('إدارة علمية لبيانات المصارعين والاختبارات وتطور الأداء.')]))]),
  body:ListView(padding:const EdgeInsets.all(18),children:[
  Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(color:const Color(0xFF123B5D),borderRadius:BorderRadius.circular(18)),child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('مرحباً بك في منصة المدرب الذكي',style:TextStyle(color:Colors.white,fontSize:21,fontWeight:FontWeight.bold)),SizedBox(height:8),Text('إدارة علمية لبيانات المصارعين وقياس تطور الأداء',style:TextStyle(color:Colors.white70))])),
  const SizedBox(height:20),

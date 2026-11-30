@@ -1,0 +1,137 @@
+import 'package:flutter/material.dart';
+import '../database/app_database.dart';
+
+class TrainingScreen extends StatefulWidget {
+  const TrainingScreen({super.key});
+  @override
+  State<TrainingScreen> createState() => _TrainingScreenState();
+}
+
+class _TrainingScreenState extends State<TrainingScreen> {
+  late Future<List<Map<String, Object?>>> programs;
+  @override
+  void initState() { super.initState(); _load(); }
+  void _load() => programs = AppDatabase.instance.getTrainingPrograms();
+  String _date(DateTime d) => d.day.toString().padLeft(2,'0') + '/' + d.month.toString().padLeft(2,'0') + '/' + d.year.toString();
+  void _message(String m) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m))); }
+
+  Future<void> _addProgram() async {
+    final name = TextEditingController();
+    final season = TextEditingController();
+    final objective = TextEditingController();
+    DateTime start = DateTime.now();
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setDialog) => AlertDialog(
+        title: const Text('إنشاء برنامج تدريبي'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: name, decoration: const InputDecoration(labelText: 'اسم البرنامج *')),
+          TextField(controller: season, decoration: const InputDecoration(labelText: 'الموسم / السنة')),
+          TextField(controller: objective, maxLines: 2, decoration: const InputDecoration(labelText: 'الهدف العام')),
+          ListTile(title: const Text('تاريخ البداية'), subtitle: Text(_date(start)), trailing: IconButton(icon: const Icon(Icons.calendar_month), onPressed: () async {
+            final x = await showDatePicker(context: ctx, initialDate: start, firstDate: DateTime(2000), lastDate: DateTime(2100));
+            if (x != null) setDialog(() => start = x);
+          })),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, name.text.trim().isNotEmpty), child: const Text('حفظ')),
+        ],
+      ),
+    ));
+    if (ok == true) {
+      try {
+        await AppDatabase.instance.addTrainingProgram(name: name.text, season: season.text.trim().isEmpty ? null : season.text.trim(), startDate: start.toIso8601String(), objective: objective.text.trim().isEmpty ? null : objective.text.trim());
+        if (mounted) setState(_load);
+      } catch (e) { _message('تعذر حفظ البرنامج: $e'); }
+    }
+    name.dispose(); season.dispose(); objective.dispose();
+  }
+
+  Future<void> _addSession(Map<String,Object?> p) async {
+    final objective = TextEditingController();
+    final minutes = TextEditingController(text: '90');
+    final warmup = TextEditingController(text: 'إحماء عام وخاص');
+    final main = TextEditingController();
+    final cooldown = TextEditingController(text: 'تهدئة واستشفاء');
+    final notes = TextEditingController();
+    DateTime date = DateTime.now();
+    String phase = 'الإعداد العام', intensity = 'متوسطة';
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setDialog) => AlertDialog(
+        title: const Text('إضافة وحدة تدريبية'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('البرنامج: ' + (p['name'] as String), style: const TextStyle(fontWeight: FontWeight.bold)),
+          ListTile(title: const Text('تاريخ الوحدة'), subtitle: Text(_date(date)), trailing: IconButton(icon: const Icon(Icons.calendar_month), onPressed: () async {
+            final x = await showDatePicker(context: ctx, initialDate: date, firstDate: DateTime(2000), lastDate: DateTime(2100));
+            if (x != null) setDialog(() => date = x);
+          })),
+          DropdownButtonFormField<String>(value: phase, decoration: const InputDecoration(labelText: 'مرحلة الإعداد'), items: const ['الإعداد العام','الإعداد الخاص','ما قبل المنافسات','المنافسات','الانتقالية'].map((x) => DropdownMenuItem(value:x, child:Text(x))).toList(), onChanged:(x)=>setDialog(()=>phase=x ?? phase)),
+          TextField(controller: objective, decoration: const InputDecoration(labelText: 'الهدف الرئيسي *')),
+          TextField(controller: minutes, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الزمن بالدقائق')),
+          DropdownButtonFormField<String>(value: intensity, decoration: const InputDecoration(labelText: 'الشدة المخططة'), items: const ['منخفضة','متوسطة','مرتفعة','قصوى'].map((x)=>DropdownMenuItem(value:x,child:Text(x))).toList(), onChanged:(x)=>setDialog(()=>intensity=x ?? intensity)),
+          TextField(controller:warmup,maxLines:2,decoration:const InputDecoration(labelText:'الإحماء')),
+          TextField(controller:main,maxLines:4,decoration:const InputDecoration(labelText:'الجزء الرئيسي ومحتوياته *')),
+          TextField(controller:cooldown,maxLines:2,decoration:const InputDecoration(labelText:'التهدئة')),
+          TextField(controller:notes,maxLines:2,decoration:const InputDecoration(labelText:'ملاحظات المدرب')),
+        ])),
+        actions: [
+          TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),
+          FilledButton(onPressed:()=>Navigator.pop(ctx,objective.text.trim().isNotEmpty && main.text.trim().isNotEmpty && (int.tryParse(minutes.text.trim()) ?? 0)>0),child:const Text('حفظ الوحدة')),
+        ],
+      ),
+    ));
+    if (ok == true) {
+      await AppDatabase.instance.addTrainingSession(programId:p['id'] as int, sessionDate:date.toIso8601String(), phase:phase, objective:objective.text, durationMinutes:int.parse(minutes.text.trim()), intensity:intensity, warmup:warmup.text.trim(), mainContent:main.text, cooldown:cooldown.text.trim(), notes:notes.text.trim());
+      if (mounted) setState(_load);
+    }
+    objective.dispose(); minutes.dispose(); warmup.dispose(); main.dispose(); cooldown.dispose(); notes.dispose();
+  }
+
+  Future<void> _deleteProgram(Map<String,Object?> p) async {
+    final yes = await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('حذف البرنامج'),content:Text('سيتم حذف البرنامج «' + (p['name'] as String) + '» ووحداته التابعة. هل تريد المتابعة؟'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حذف'))]));
+    if (yes == true) { await AppDatabase.instance.deleteTrainingProgram(p['id'] as int); if(mounted)setState(_load); }
+  }
+
+  Future<void> _toggle(Map<String,Object?> unit, bool value) async {
+    await AppDatabase.instance.updateTrainingSessionStatus(unit['id'] as int, completed:value);
+    if(mounted)setState(_load);
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('البرامج والوحدات التدريبية')),
+    floatingActionButton: FloatingActionButton.extended(onPressed:_addProgram,icon:const Icon(Icons.add),label:const Text('برنامج جديد')),
+    body: FutureBuilder<List<Map<String,Object?>>>(future:programs,builder:(context,snap){
+      if(snap.connectionState!=ConnectionState.done)return const Center(child:CircularProgressIndicator());
+      if(snap.hasError)return Center(child:Text('تعذر تحميل البرامج: ' + snap.error.toString()));
+      final rows=snap.data ?? [];
+      if(rows.isEmpty)return const Center(child:Text('لا توجد برامج تدريبية. أنشئ أول برنامج للبدء.'));
+      return ListView(padding:const EdgeInsets.fromLTRB(12,12,12,90),children:[
+        const Card(child:Padding(padding:EdgeInsets.all(12),child:Text('أنشئ البرنامج أولاً، ثم أضف وحداته وحدد المرحلة والهدف والزمن والشدة والمحتوى.'))),
+        ...rows.map((p)=>Card(child:ExpansionTile(
+          key:PageStorageKey('program-' + p['id'].toString()),
+          leading:const Icon(Icons.calendar_month),
+          title:Text(p['name'] as String,style:const TextStyle(fontWeight:FontWeight.bold)),
+          subtitle:Text('البداية: ' + _date(DateTime.parse(p['start_date'] as String).toLocal()) + ' • ' + (p['season']?.toString() ?? 'بدون موسم')),
+          childrenPadding:const EdgeInsets.fromLTRB(12,0,12,12),
+          children:[
+            if((p['objective'] as String?)?.isNotEmpty==true) Align(alignment:Alignment.centerRight,child:Text('الهدف: ' + (p['objective'] as String))),
+            Row(children:[Expanded(child:OutlinedButton.icon(onPressed:()=>_addSession(p),icon:const Icon(Icons.add),label:const Text('إضافة وحدة'))),IconButton(onPressed:()=>_deleteProgram(p),icon:const Icon(Icons.delete_outline,color:Colors.red))]),
+            FutureBuilder<List<Map<String,Object?>>>(future:AppDatabase.instance.getTrainingSessions(p['id'] as int),builder:(context,units){
+              if(units.connectionState!=ConnectionState.done)return const LinearProgressIndicator();
+              final list=units.data ?? [];
+              if(list.isEmpty)return const Padding(padding:EdgeInsets.all(8),child:Text('لم تتم إضافة وحدات لهذا البرنامج بعد'));
+              return Column(children:list.map((u)=>Card(child:ListTile(
+                isThreeLine:true,
+                leading:Checkbox(value:(u['completed'] as int? ?? 0)==1,onChanged:(v)=>_toggle(u,v ?? false)),
+                title:Text(_date(DateTime.parse(u['session_date'] as String).toLocal()) + ' — ' + (u['phase'] as String)),
+                subtitle:Text((u['objective'] as String) + '\n' + u['duration_minutes'].toString() + ' دقيقة • شدة ' + (u['intensity'] as String) + '\n' + (u['main_content'] as String)),
+                trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()=>AppDatabase.instance.deleteTrainingSession(u['id'] as int).then((_){if(mounted)setState(_load);})),
+              ))).toList());
+            }),
+          ],
+        ))),
+      ]);
+    }),
+  );
+}

@@ -17,7 +17,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach.db');
     _database = await openDatabase(
       dbPath,
-      version: 3,
+      version: 4,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -71,6 +71,37 @@ class AppDatabase {
     ''');
 
     await db.execute('''
+      CREATE TABLE IF NOT EXISTS training_programs(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        season TEXT,
+        start_date TEXT NOT NULL,
+        end_date TEXT,
+        objective TEXT,
+        status TEXT NOT NULL DEFAULT 'نشط',
+        created_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS training_sessions(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        program_id INTEGER NOT NULL,
+        session_date TEXT NOT NULL,
+        phase TEXT NOT NULL,
+        objective TEXT NOT NULL,
+        duration_minutes INTEGER NOT NULL,
+        intensity TEXT NOT NULL,
+        warmup TEXT,
+        main_content TEXT NOT NULL,
+        cooldown TEXT,
+        notes TEXT,
+        actual_rpe REAL,
+        completed INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(program_id) REFERENCES training_programs(id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute('''
       CREATE TABLE IF NOT EXISTS test_records(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         athlete_id INTEGER NOT NULL,
@@ -107,6 +138,8 @@ class AppDatabase {
     final athletes = await db.query('athletes', orderBy: 'id');
     final weights = await db.query('weight_records', orderBy: 'id');
     final tests = await db.query('test_records', orderBy: 'id');
+    final programs = await db.query('training_programs', orderBy: 'id');
+    final sessions = await db.query('training_sessions', orderBy: 'id');
     return jsonEncode({
       'format': 'WRESTLING_AI_COACH_BACKUP',
       'version': 1,
@@ -115,6 +148,8 @@ class AppDatabase {
       'athletes': athletes,
       'weight_records': weights,
       'test_records': tests,
+      'training_programs': programs,
+      'training_sessions': sessions,
     });
   }
 
@@ -139,9 +174,13 @@ class AppDatabase {
     final athletes = rows('athletes');
     final weights = rows('weight_records');
     final tests = rows('test_records');
+    final programs = decoded['training_programs'] == null ? <Map<String, Object?>>[] : rows('training_programs');
+    final sessions = decoded['training_sessions'] == null ? <Map<String, Object?>>[] : rows('training_sessions');
 
     final db = await database;
     await db.transaction((txn) async {
+      await txn.delete('training_sessions');
+      await txn.delete('training_programs');
       await txn.delete('test_records');
       await txn.delete('weight_records');
       await txn.delete('athletes');
@@ -159,8 +198,51 @@ class AppDatabase {
       for (final row in tests) {
         await txn.insert('test_records', row, conflictAlgorithm: ConflictAlgorithm.replace);
       }
+      for (final row in programs) {
+        await txn.insert('training_programs', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final row in sessions) {
+        await txn.insert('training_sessions', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
     });
   }
+
+
+  Future<int> addTrainingProgram({required String name, required String startDate, String? season, String? endDate, String? objective}) async {
+    return (await database).insert('training_programs', {
+      'name': name.trim(), 'season': season, 'start_date': startDate,
+      'end_date': endDate, 'objective': objective, 'status': 'نشط',
+      'created_at': DateTime.now().toIso8601String(),
+    });
+  }
+
+  Future<List<Map<String, Object?>>> getTrainingPrograms() async =>
+      (await database).query('training_programs', orderBy: 'start_date DESC, id DESC');
+
+  Future<int> deleteTrainingProgram(int id) async =>
+      (await database).delete('training_programs', where: 'id = ?', whereArgs: [id]);
+
+  Future<int> addTrainingSession({
+    required int programId, required String sessionDate, required String phase,
+    required String objective, required int durationMinutes, required String intensity,
+    String? warmup, required String mainContent, String? cooldown, String? notes,
+  }) async {
+    return (await database).insert('training_sessions', {
+      'program_id': programId, 'session_date': sessionDate, 'phase': phase,
+      'objective': objective.trim(), 'duration_minutes': durationMinutes,
+      'intensity': intensity, 'warmup': warmup, 'main_content': mainContent.trim(),
+      'cooldown': cooldown, 'notes': notes, 'created_at': DateTime.now().toIso8601String(),
+    });
+  }
+
+  Future<List<Map<String, Object?>>> getTrainingSessions(int programId) async =>
+      (await database).query('training_sessions', where: 'program_id = ?', whereArgs: [programId], orderBy: 'session_date ASC, id ASC');
+
+  Future<int> updateTrainingSessionStatus(int id, {required bool completed}) async =>
+      (await database).update('training_sessions', {'completed': completed ? 1 : 0}, where: 'id = ?', whereArgs: [id]);
+
+  Future<int> deleteTrainingSession(int id) async =>
+      (await database).delete('training_sessions', where: 'id = ?', whereArgs: [id]);
 
   Future<int> addAthlete(Athlete athlete) async {
     return (await database).insert('athletes', athlete.toMap());

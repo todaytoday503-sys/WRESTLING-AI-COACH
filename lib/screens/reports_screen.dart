@@ -85,8 +85,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
         .toList()
       ..sort((a, b) => a.key.compareTo(b.key));
 
-    final regular = await PdfGoogleFonts.cairoRegular();
-    final bold = await PdfGoogleFonts.cairoBold();
+    final regular = await PdfGoogleFonts.notoSansArabicRegular();
+    final bold = await PdfGoogleFonts.notoSansArabicBold();
 
     final pdf = pw.Document();
     pdf.addPage(

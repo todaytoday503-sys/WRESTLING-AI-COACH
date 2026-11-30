@@ -33,6 +33,33 @@ class _ReportsScreenState extends State<ReportsScreen> {
     return '${parsed.day.toString().padLeft(2, '0')}/${parsed.month.toString().padLeft(2, '0')}/${parsed.year}';
   }
 
+
+  String _trendSvg(List<double> values) {
+    const width = 640.0;
+    const height = 180.0;
+    const left = 18.0;
+    const right = 18.0;
+    const top = 14.0;
+    const bottom = 14.0;
+    if (values.length < 2) return '';
+    final minValue = values.reduce((a, b) => a < b ? a : b);
+    final maxValue = values.reduce((a, b) => a > b ? a : b);
+    final range = maxValue - minValue;
+    final effectiveRange = range == 0 ? 1.0 : range;
+    final points = <String>[];
+    for (var i = 0; i < values.length; i++) {
+      final x = left + (width - left - right) * i / (values.length - 1);
+      final normalized = (values[i] - minValue) / effectiveRange;
+      final y = top + (height - top - bottom) * (1 - normalized);
+      points.add('${x.toStringAsFixed(1)},${y.toStringAsFixed(1)}');
+    }
+    return '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="180" viewBox="0 0 640 180">'
+        '<path d="M 18 14 H 622 M 18 90 H 622 M 18 166 H 622" fill="none" stroke="#cbd5e1" stroke-width="1"/>'
+        '<polyline points="${points.join(' ')}" fill="none" stroke="#1565c0" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>'
+        '${points.map((point) { final p = point.split(','); return '<circle cx="${p[0]}" cy="${p[1]}" r="5" fill="#1565c0"/>'; }).join()}'
+        '</svg>';
+  }
+
   Future<Uint8List> _buildPdf(Athlete athlete) async {
     final weights = await AppDatabase.instance.getWeights(athlete.id!);
     final tests = await AppDatabase.instance.getTests(athlete.id!);
@@ -47,6 +74,17 @@ class _ReportsScreenState extends State<ReportsScreen> {
       } catch (_) {}
       (isSkillAssessment ? skillAssessments : physicalTests).add(row);
     }
+
+    final trendGroups = <String, List<Map<String, Object?>>>{};
+    for (final row in tests) {
+      final name = row['test_name']?.toString() ?? 'اختبار غير معروف';
+      trendGroups.putIfAbsent(name, () => []).add(row);
+    }
+    final trendEntries = trendGroups.entries
+        .where((entry) => entry.value.length >= 2)
+        .toList()
+      ..sort((a, b) => a.key.compareTo(b.key));
+
     final regular = await PdfGoogleFonts.cairoRegular();
     final bold = await PdfGoogleFonts.cairoBold();
 
@@ -179,7 +217,64 @@ class _ReportsScreenState extends State<ReportsScreen> {
               ],
             ),
           pw.SizedBox(height: 18),
-          pw.Text('تاريخ إنشاء التقرير: ${_date(DateTime.now().toIso8601String())}',
+
+          if (weights.length >= 2 || trendEntries.isNotEmpty) ...[
+            pw.SizedBox(height: 16),
+            _sectionTitle('منحنيات التطور التاريخي', bold),
+            pw.Text(
+              'تعرض الرسوم القيم المسجلة بترتيب زمني، وهي للمقارنة داخل سجل المصارع نفسه وليست مستويات معيارية.',
+              style: pw.TextStyle(font: regular, fontSize: 8, color: PdfColors.grey700),
+            ),
+            if (weights.length >= 2) ...[
+              pw.SizedBox(height: 8),
+              pw.Text('تغير الوزن (كجم)', style: pw.TextStyle(font: bold, fontSize: 10)),
+              pw.SvgImage(
+                svg: _trendSvg(weights.reversed
+                    .map((row) => (row['weight_kg'] as num).toDouble())
+                    .toList()),
+                width: 500,
+                height: 110,
+              ),
+            ],
+            ...trendEntries.take(10).map((entry) {
+              final ordered = [...entry.value]
+                ..sort((a, b) => (a['recorded_at']?.toString() ?? '')
+                    .compareTo(b['recorded_at']?.toString() ?? ''));
+              final values = ordered
+                  .map((row) => (row['result_value'] as num?)?.toDouble())
+                  .whereType<double>()
+                  .toList();
+              if (values.length < 2) return pw.SizedBox();
+              final isSkill = (() {
+                try {
+                  final decoded = jsonDecode(ordered.last['values_json'] as String);
+                  return decoded is Map && decoded['record_type'] == 'skill_assessment';
+                } catch (_) {
+                  return false;
+                }
+              })();
+              return pw.Padding(
+                padding: const pw.EdgeInsets.only(top: 8),
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                  children: [
+                    pw.Text(
+                      '${isSkill ? 'مهارة' : 'اختبار'}: ${entry.key}',
+                      style: pw.TextStyle(font: bold, fontSize: 9),
+                    ),
+                    pw.SvgImage(svg: _trendSvg(values), width: 500, height: 90),
+                  ],
+                ),
+              );
+            }),
+            if (trendEntries.length > 10)
+              pw.Text(
+                'تم عرض أول 10 منحنيات فقط لتسهيل قراءة التقرير.',
+                style: pw.TextStyle(font: regular, fontSize: 8, color: PdfColors.grey700),
+              ),
+          ],
+
+                    pw.Text('تاريخ إنشاء التقرير: ${_date(DateTime.now().toIso8601String())}',
               style: pw.TextStyle(font: regular, fontSize: 9, color: PdfColors.grey700)),
         ],
       ),

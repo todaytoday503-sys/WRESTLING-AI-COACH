@@ -165,6 +165,34 @@ class _AthletesScreenState extends State<AthletesScreen> {
     }
   }
 
+  Future<void> deleteAthlete(Athlete athlete) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('تأكيد حذف المصارع'),
+        content: Text('سيتم حذف ${athlete.name} وجميع سجلات الوزن والاختبارات وتقييمات المهارات المرتبطة به نهائياً. يُفضّل إنشاء نسخة احتياطية قبل المتابعة.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('حذف نهائي'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await AppDatabase.instance.deleteAthlete(athlete.id!);
+      if (mounted) {
+        setState(load);
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم حذف المصارع وسجلاته المرتبطة')));
+      }
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر الحذف: $error')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -216,15 +244,25 @@ class _AthletesScreenState extends State<AthletesScreen> {
                       builder: (_) => WeightScreen(athlete: athlete),
                     ),
                   ),
-                  trailing: IconButton(
-                    tooltip: 'سجل الاختبارات',
-                    icon: const Icon(Icons.history),
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => AthleteHistoryScreen(athlete: athlete),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: 'سجل الاختبارات',
+                        icon: const Icon(Icons.history),
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => AthleteHistoryScreen(athlete: athlete),
+                          ),
+                        ),
                       ),
-                    ),
+                      IconButton(
+                        tooltip: 'حذف المصارع',
+                        icon: const Icon(Icons.delete_outline, color: Colors.red),
+                        onPressed: () => deleteAthlete(athlete),
+                      ),
+                    ],
                   ),
                 ),
               );

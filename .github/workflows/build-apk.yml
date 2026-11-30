@@ -1,5 +1,9 @@
 name: Build Android APK
 
+concurrency:
+  group: android-apk-build
+  cancel-in-progress: true
+
 on:
   push:
     branches: [main]
@@ -26,7 +30,18 @@ jobs:
       - name: Get packages
         run: flutter pub get
       - name: Build release APK
-        run: flutter build apk --release
+        run: |
+          for attempt in 1 2 3 4; do
+            echo "APK build attempt $attempt of 4"
+            if flutter build apk --release; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 4 ]; then
+              echo "Build failed; waiting 30 seconds before retry"
+              sleep 30
+            fi
+          done
+          exit 1
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:

@@ -97,7 +97,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
       if (currentValue != null && previousValue != null) {
         change = currentValue - previousValue;
         if (previousValue != 0) percent = change / previousValue.abs() * 100;
-        improved = lowerIsBetter ? change < 0 : change > 0;
+        improved = change == 0 ? null : (lowerIsBetter ? change < 0 : change > 0);
       }
       items.add(_ProgressItem(
         name: entry.key,

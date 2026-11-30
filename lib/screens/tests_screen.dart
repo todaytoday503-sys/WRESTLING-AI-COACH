@@ -13,6 +13,7 @@ class _TestDefinition {
   final int attempts;
   final String protocol;
   final String suitability;
+  final bool juniorsOnly;
 
   const _TestDefinition({
     required this.name,
@@ -22,6 +23,7 @@ class _TestDefinition {
     this.attempts = 3,
     required this.protocol,
     this.suitability = 'البراعم والناشئون وفق ملاءمة الاختبار',
+    this.juniorsOnly = false,
   });
 }
 
@@ -48,8 +50,8 @@ const List<_TestDefinition> _testCatalog = [
   _TestDefinition(name: 'تكرار الاختراق الصحيح', category: 'تحمل الأداء الخاص', unit: 'تكرار', lowerIsBetter: false, attempts: 1, protocol: 'تكرار الاختراق وفق زمن يحدده المدرب مسبقًا وبما يناسب المرحلة. لا يحتسب التكرار غير المكتمل فنيًا.'),
   _TestDefinition(name: 'التحرك في وضع المصارعة - مسار محدد', category: 'السرعة والرشاقة الخاصة', unit: 'ثانية', lowerIsBetter: true, protocol: 'تنفيذ مسار أمامي وخلفي وجانبي مع الحفاظ على وضع المصارعة. يجب تثبيت المسافة وتسلسل الاتجاهات.'),
   _TestDefinition(name: 'Wrestling Shuttle Test', category: 'التحمل الخاص بالمصارعة', unit: 'متر', lowerIsBetter: false, protocol: 'اختبار متخصص منشور للتحرك في اتجاهات متعددة على البساط. لا تستخدم نسخة معدلة أو مدة مختلفة تحت الاسم الأصلي؛ وثّق إصدار البروتوكول.'),
-  _TestDefinition(name: 'رمي الدمية خلال 30 ثانية', category: 'تحمل الأداء الخاص', unit: 'رميات صحيحة', lowerIsBetter: false, attempts: 1, protocol: 'تثبيت نوع الرمية ووزن الدمية وارتفاعها. يسجل عدد الرميات الصحيحة خلال 30 ثانية. يحتاج تحققًا من الملاءمة والثبات للفئة العمرية.', suitability: 'للناشئين بعد التحقق والإشراف؛ لا يعتمد تلقائيًا للبراعم'),
-  _TestDefinition(name: 'اختبار اللياقة الخاصة SWFT', category: 'التحمل الخاص بالمصارعة', unit: 'مؤشر الاختبار', lowerIsBetter: false, attempts: 1, protocol: 'يطبق وفق البروتوكول العلمي الأصلي دون تغيير. تسجل مكونات المعادلة والبيانات اللازمة، ولا تستخدم نتيجة تقديرية عند غيابها.', suitability: 'للناشئين بعد مراجعة البروتوكول والتحقق من ملاءمته'),
+  _TestDefinition(name: 'رمي الدمية خلال 30 ثانية', category: 'تحمل الأداء الخاص', unit: 'رميات صحيحة', lowerIsBetter: false, attempts: 1, protocol: 'تثبيت نوع الرمية ووزن الدمية وارتفاعها. يسجل عدد الرميات الصحيحة خلال 30 ثانية. يحتاج تحققًا من الملاءمة والثبات للفئة العمرية.', suitability: 'للناشئين بعد التحقق والإشراف؛ لا يعتمد تلقائيًا للبراعم', juniorsOnly: true),
+  _TestDefinition(name: 'اختبار اللياقة الخاصة SWFT', category: 'التحمل الخاص بالمصارعة', unit: 'مؤشر الاختبار', lowerIsBetter: false, attempts: 1, protocol: 'يطبق وفق البروتوكول العلمي الأصلي دون تغيير. تسجل مكونات المعادلة والبيانات اللازمة، ولا تستخدم نتيجة تقديرية عند غيابها.', suitability: 'للناشئين بعد مراجعة البروتوكول والتحقق من ملاءمته', juniorsOnly: true),
 ];
 
 class TestsScreen extends StatefulWidget {
@@ -72,11 +74,15 @@ class _TestsScreenState extends State<TestsScreen> {
   bool _loading = true;
   bool _saving = false;
 
+  List<_TestDefinition> get _stageTests => _testCatalog
+      .where((test) => _stage != 'براعم' || !test.juniorsOnly)
+      .toList();
+
   List<String> get _categories =>
-      _testCatalog.map((e) => e.category).toSet().toList();
+      _stageTests.map((e) => e.category).toSet().toList();
 
   List<_TestDefinition> get _visibleTests =>
-      _testCatalog.where((e) => e.category == _category).toList();
+      _stageTests.where((e) => e.category == _category).toList();
 
   @override
   void initState() {
@@ -105,6 +111,10 @@ class _TestsScreenState extends State<TestsScreen> {
   Future<void> _save() async {
     if (_selected == null || _test == null) {
       _message('اختر المصارع والاختبار أولاً');
+      return;
+    }
+    if (_stage == 'براعم' && _test!.juniorsOnly) {
+      _message('هذا الاختبار غير متاح لمرحلة البراعم في البطارية الحالية');
       return;
     }
 
@@ -234,7 +244,17 @@ class _TestsScreenState extends State<TestsScreen> {
                                 child: Text(stage),
                               ))
                           .toList(),
-                      onChanged: (value) => setState(() => _stage = value ?? 'براعم'),
+                      onChanged: (value) {
+                        if (value == null) return;
+                        setState(() {
+                          _stage = value;
+                          if (!_categories.contains(_category) && _categories.isNotEmpty) {
+                            _category = _categories.first;
+                          }
+                          _test = _visibleTests.isEmpty ? null : _visibleTests.first;
+                          _clearInputs();
+                        });
+                      },
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(

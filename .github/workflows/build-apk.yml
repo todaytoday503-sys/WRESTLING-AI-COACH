@@ -27,6 +27,12 @@ jobs:
           cache: true
       - name: Generate Android project files
         run: flutter create --platforms=android --org com.wrestlingaicoach .
+      - name: Download embedded Arabic font
+        run: |
+          mkdir -p assets/fonts
+          curl --fail --location --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/notosansarabic/NotoSansArabic%5Bwdth%2Cwght%5D.ttf' --output assets/fonts/NotoSansArabic.ttf
+          curl --fail --location --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/notosansarabic/OFL.txt' --output assets/fonts/OFL.txt
+          test -s assets/fonts/NotoSansArabic.ttf
       - name: Get packages
         run: flutter pub get
       - name: Build release APK

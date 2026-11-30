@@ -3,6 +3,7 @@ import 'athletes_screen.dart';
 import 'tests_screen.dart';
 import 'teams_screen.dart';
 import 'reports_screen.dart';
+import 'backup_screen.dart';
 class HomeScreen extends StatelessWidget{
  const HomeScreen({super.key});
  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('WRESTLING AI COACH'),actions:[IconButton(icon:const Icon(Icons.info_outline),onPressed:()=>showAboutDialog(context:context,applicationName:'WRESTLING AI COACH',applicationVersion:'1.1.0',children:const[Text('إدارة علمية لبيانات المصارعين والاختبارات وتطور الأداء.')]))]),
@@ -13,6 +14,7 @@ class HomeScreen extends StatelessWidget{
  _Menu(icon:Icons.group_work,title:'إدارة الفرق',sub:'إنشاء الفرق ومتابعتها',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const TeamsScreen()))),
  _Menu(icon:Icons.fitness_center,title:'الاختبارات البدنية',sub:'تسجيل نتائج الاختبارات',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const TestsScreen()))),
  _Menu(icon:Icons.picture_as_pdf,title:'التقارير PDF',sub:'تقرير المصارع وسجل الوزن والاختبارات',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const ReportsScreen()))),
+ _Menu(icon:Icons.backup_outlined,title:'النسخ الاحتياطي والاستعادة',sub:'تصدير بيانات التطبيق واستعادتها',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const BackupScreen()))),
  const _Menu(icon:Icons.video_camera_back,title:'تحليل الفيديو بالذكاء الاصطناعي',sub:'مرحلة لاحقة',locked:true),
  const SizedBox(height:12),const Text('الإصدار 1.1.0',textAlign:TextAlign.center,style:TextStyle(color:Colors.blueGrey))
  ]));

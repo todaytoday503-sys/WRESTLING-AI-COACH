@@ -167,7 +167,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                       ratings['سرعة التنفيذ']?.toString() ?? '-',
                       ratings['الفاعلية']?.toString() ?? '-',
                       ratings['الثبات والتكرارية']?.toString() ?? '-',
-                      r['result_value'] == null ? '-' : '\${r['result_value']} / 5',
+                      r['result_value'] == null ? '-' : '${r['result_value']} / 5',
                     ];
                   }).toList(),
                   headerStyle: pw.TextStyle(font: bold, color: PdfColors.white, fontSize: 7),

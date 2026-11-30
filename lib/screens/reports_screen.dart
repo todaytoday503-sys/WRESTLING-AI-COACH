@@ -36,6 +36,17 @@ class _ReportsScreenState extends State<ReportsScreen> {
   Future<Uint8List> _buildPdf(Athlete athlete) async {
     final weights = await AppDatabase.instance.getWeights(athlete.id!);
     final tests = await AppDatabase.instance.getTests(athlete.id!);
+    final physicalTests = <Map<String, Object?>>[];
+    final skillAssessments = <Map<String, Object?>>[];
+    for (final row in tests) {
+      var isSkillAssessment = false;
+      try {
+        final decoded = jsonDecode(row['values_json'] as String);
+        isSkillAssessment = decoded is Map &&
+            decoded['record_type'] == 'skill_assessment';
+      } catch (_) {}
+      (isSkillAssessment ? skillAssessments : physicalTests).add(row);
+    }
     final regular = await PdfGoogleFonts.cairoRegular();
     final bold = await PdfGoogleFonts.cairoBold();
 
@@ -93,12 +104,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
             ),
           pw.SizedBox(height: 16),
           _sectionTitle('سجل الاختبارات البدنية', bold),
-          if (tests.isEmpty)
-            pw.Text('لا توجد اختبارات مسجلة', style: pw.TextStyle(font: regular))
+          if (physicalTests.isEmpty)
+            pw.Text('لا توجد اختبارات بدنية مسجلة', style: pw.TextStyle(font: regular))
           else
             pw.TableHelper.fromTextArray(
               headers: ['التاريخ', 'الاختبار', 'النتيجة', 'المحاولات'],
-              data: tests.map((r) {
+              data: physicalTests.map((r) {
                 var attempts = '-';
                 try {
                   final decoded = jsonDecode(r['values_json'] as String) as Map<String, dynamic>;
@@ -120,6 +131,52 @@ class _ReportsScreenState extends State<ReportsScreen> {
               cellStyle: pw.TextStyle(font: regular, fontSize: 8),
               cellAlignment: pw.Alignment.center,
               border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.5),
+            ),
+          pw.SizedBox(height: 16),
+          _sectionTitle('سجل تقييم المهارات الفنية', bold),
+          if (skillAssessments.isEmpty)
+            pw.Text('لا توجد تقييمات مهارية مسجلة', style: pw.TextStyle(font: regular))
+          else
+            pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+              children: [
+                pw.Text(
+                  'الدرجات من 1 إلى 5 هي تقديرات وصفية للمدرب وليست مستويات معيارية مقننة.',
+                  style: pw.TextStyle(font: regular, fontSize: 8, color: PdfColors.grey700),
+                ),
+                pw.SizedBox(height: 6),
+                pw.TableHelper.fromTextArray(
+                  headers: ['التاريخ', 'المجال', 'المهارة', 'الصحة الفنية', 'السرعة', 'الفاعلية', 'الثبات', 'المتوسط'],
+                  data: skillAssessments.map((r) {
+                    Map<String, dynamic> details = <String, dynamic>{};
+                    try {
+                      final decoded = jsonDecode(r['values_json'] as String);
+                      if (decoded is Map) {
+                        details = Map<String, dynamic>.from(decoded);
+                      }
+                    } catch (_) {}
+                    final rawRatings = details['ratings'];
+                    final ratings = rawRatings is Map
+                        ? Map<String, dynamic>.from(rawRatings)
+                        : <String, dynamic>{};
+                    return [
+                      _date(r['recorded_at'] as String?),
+                      details['category']?.toString() ?? '-',
+                      details['skill']?.toString() ?? (r['test_name']?.toString() ?? '-'),
+                      ratings['الصحة الفنية']?.toString() ?? '-',
+                      ratings['سرعة التنفيذ']?.toString() ?? '-',
+                      ratings['الفاعلية']?.toString() ?? '-',
+                      ratings['الثبات والتكرارية']?.toString() ?? '-',
+                      r['result_value'] == null ? '-' : '\${r['result_value']} / 5',
+                    ];
+                  }).toList(),
+                  headerStyle: pw.TextStyle(font: bold, color: PdfColors.white, fontSize: 7),
+                  headerDecoration: const pw.BoxDecoration(color: PdfColors.blue900),
+                  cellStyle: pw.TextStyle(font: regular, fontSize: 7),
+                  cellAlignment: pw.Alignment.center,
+                  border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.5),
+                ),
+              ],
             ),
           pw.SizedBox(height: 18),
           pw.Text('تاريخ إنشاء التقرير: ${_date(DateTime.now().toIso8601String())}',
@@ -195,7 +252,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
               const SizedBox(height: 8),
               const Text(
-                'يتضمن البيانات الأساسية، الفريق ونوع المصارعة، سجل الوزن، ونتائج الاختبارات البدنية.',
+                'يتضمن البيانات الأساسية، سجل الوزن، الاختبارات البدنية، وتقييمات المهارات الفنية.',
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 22),

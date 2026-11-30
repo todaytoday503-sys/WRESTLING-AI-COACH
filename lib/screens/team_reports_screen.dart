@@ -1,10 +1,10 @@
+import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import '../database/app_database.dart';
-import '../models/athlete.dart';
 
 class TeamReportsScreen extends StatefulWidget {
   const TeamReportsScreen({super.key});
@@ -37,9 +37,8 @@ class _TeamReportsScreenState extends State<TeamReportsScreen> {
       var skills = 0;
       for (final test in tests) {
         try {
-          final raw = test['values_json']?.toString() ?? '';
-          if (raw.contains('"record_type":"skill_assessment"') ||
-              raw.contains('"record_type": "skill_assessment"')) {
+          final decoded = jsonDecode(test['values_json']?.toString() ?? '');
+          if (decoded is Map && decoded['record_type'] == 'skill_assessment') {
             skills++;
           }
         } catch (_) {}

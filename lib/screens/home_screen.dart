@@ -11,7 +11,7 @@ import 'training_screen.dart';
 import 'training_load_screen.dart';
 class HomeScreen extends StatelessWidget{
  const HomeScreen({super.key});
- @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('WRESTLING AI COACH'),actions:[IconButton(icon:const Icon(Icons.info_outline),onPressed:()=>showAboutDialog(context:context,applicationName:'WRESTLING AI COACH',applicationVersion:'1.4.0',children:const[Text('إدارة علمية لبيانات المصارعين والاختبارات وتطور الأداء.')]))]),
+ @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('WRESTLING AI COACH'),actions:[IconButton(icon:const Icon(Icons.info_outline),onPressed:()=>showAboutDialog(context:context,applicationName:'WRESTLING AI COACH',applicationVersion:'1.5.0',children:const[Text('إدارة علمية لبيانات المصارعين والاختبارات وتطور الأداء.')]))]),
  body:ListView(padding:const EdgeInsets.all(18),children:[
  Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(color:const Color(0xFF123B5D),borderRadius:BorderRadius.circular(18)),child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('مرحباً بك في منصة المدرب الذكي',style:TextStyle(color:Colors.white,fontSize:21,fontWeight:FontWeight.bold)),SizedBox(height:8),Text('إدارة علمية لبيانات المصارعين وقياس تطور الأداء',style:TextStyle(color:Colors.white70))])),
  const SizedBox(height:20),
@@ -26,7 +26,7 @@ class HomeScreen extends StatelessWidget{
  _Menu(icon:Icons.summarize,title:'تقارير الفرق PDF',sub:'ملخص المصارعين والاختبارات والمهارات لكل فريق',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const TeamReportsScreen()))),
  _Menu(icon:Icons.backup_outlined,title:'النسخ الاحتياطي والاستعادة',sub:'تصدير بيانات التطبيق واستعادتها',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const BackupScreen()))),
  const _Menu(icon:Icons.video_camera_back,title:'تحليل الفيديو بالذكاء الاصطناعي',sub:'مرحلة لاحقة',locked:true),
- const SizedBox(height:12),const Text('الإصدار 1.4.0',textAlign:TextAlign.center,style:TextStyle(color:Colors.blueGrey))
+ const SizedBox(height:12),const Text('الإصدار 1.5.0',textAlign:TextAlign.center,style:TextStyle(color:Colors.blueGrey))
  ]));
 }
 class _Menu extends StatelessWidget{final IconData icon;final String title,sub;final VoidCallback? tap;final bool locked;const _Menu({required this.icon,required this.title,required this.sub,this.tap,this.locked=false});

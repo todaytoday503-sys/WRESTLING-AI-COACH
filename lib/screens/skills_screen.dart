@@ -93,6 +93,7 @@ class _SkillsScreenState extends State<SkillsScreen> {
   bool _loading = true;
   bool _saving = false;
   String _category = 'مهارات مشتركة';
+  String _assessmentContext = 'أداء مهاري مع شريك متعاون';
   final _notes = TextEditingController();
   final Map<String, int> _ratings = {
     'الصحة الفنية': 3,
@@ -154,6 +155,7 @@ class _SkillsScreenState extends State<SkillsScreen> {
           'description': skill.description,
           'ratings': _ratings,
           'rating_scale': '1 إلى 5؛ تقييم وصفي من المدرب وليس معيارًا مقننًا',
+          'assessment_context': _assessmentContext,
           'notes': _notes.text.trim(),
         }),
         resultValue: average,
@@ -256,6 +258,26 @@ class _SkillsScreenState extends State<SkillsScreen> {
                         ),
                       ),
                       const SizedBox(height: 8),
+                      DropdownButtonFormField<String>(
+                        value: _assessmentContext,
+                        decoration: const InputDecoration(
+                          labelText: 'سياق تقييم المهارة',
+                          helperText: 'استخدم السياق نفسه عند إعادة التقييم للمقارنة.',
+                        ),
+                        items: const [
+                          'أداء مهاري دون مقاومة',
+                          'أداء مهاري مع شريك متعاون',
+                          'أداء مع مقاومة محددة',
+                          'موقف نزال / أداء حي',
+                        ].map((value) => DropdownMenuItem(
+                          value: value,
+                          child: Text(value),
+                        )).toList(),
+                        onChanged: (value) => setState(() {
+                          _assessmentContext = value ?? _assessmentContext;
+                        }),
+                      ),
+                      const SizedBox(height: 10),
                       const Text('مقياس التقدير: 1 = يحتاج إلى تطوير، 5 = أداء متقن',
                           style: TextStyle(fontWeight: FontWeight.w600)),
                       ..._ratings.keys.map((criterion) => Card(

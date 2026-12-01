@@ -67,6 +67,7 @@ class _TestsScreenState extends State<TestsScreen> {
   final List<TextEditingController> _attempts =
       List.generate(3, (_) => TextEditingController());
   final TextEditingController _notes = TextEditingController();
+  final TextEditingController _conditions = TextEditingController();
   String _stage = 'براعم';
   String _category = 'القدرة العضلية العامة';
   String _invalidAttempt = 'لا توجد';
@@ -105,6 +106,7 @@ class _TestsScreenState extends State<TestsScreen> {
       controller.clear();
     }
     _notes.clear();
+    _conditions.clear();
     _invalidAttempt = 'لا توجد';
   }
 
@@ -162,6 +164,7 @@ class _TestsScreenState extends State<TestsScreen> {
           'lower_is_better': _test!.lowerIsBetter,
           'protocol': _test!.protocol,
           'suitability': _test!.suitability,
+          'measurement_conditions': _conditions.text.trim(),
           'notes': _notes.text.trim(),
         }),
         resultValue: result,
@@ -191,6 +194,7 @@ class _TestsScreenState extends State<TestsScreen> {
       controller.dispose();
     }
     _notes.dispose();
+    _conditions.dispose();
     super.dispose();
   }
 
@@ -353,6 +357,16 @@ class _TestsScreenState extends State<TestsScreen> {
                           onChanged: (value) => setState(
                               () => _invalidAttempt = value ?? 'لا توجد'),
                         ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _conditions,
+                        maxLines: 2,
+                        decoration: const InputDecoration(
+                          labelText: 'ظروف القياس (الأداة، الأرضية، طريقة التوقيت، وزن الأداة...)',
+                          helperText: 'سجل الظروف التي يجب تكرارها عند إعادة الاختبار للمقارنة.',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
                       const SizedBox(height: 12),
                       TextField(
                         controller: _notes,

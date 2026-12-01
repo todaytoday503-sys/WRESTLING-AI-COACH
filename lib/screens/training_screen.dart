@@ -488,10 +488,18 @@ class _TrainingScreenState extends State<TrainingScreen> {
     }
   }
 
+  Future<void> _openPlanBuilder() async {
+    final created = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => const TrainingPlanBuilderScreen()),
+    );
+    if (created == true && mounted) setState(_load);
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('البرامج والوحدات التدريبية')),
-    floatingActionButton: FloatingActionButton.extended(onPressed:_addProgram,icon:const Icon(Icons.add),label:const Text('برنامج جديد')),
+    floatingActionButton: FloatingActionButton.extended(onPressed:_openPlanBuilder,icon:const Icon(Icons.auto_awesome),label:const Text('إنشاء برنامج سريع')),
     body: FutureBuilder<List<Map<String,Object?>>>(future:programs,builder:(context,snap){
       if(snap.connectionState!=ConnectionState.done)return const Center(child:CircularProgressIndicator());
       if(snap.hasError)return Center(child:Text('تعذر تحميل البرامج: ' + snap.error.toString()));

@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'knowledge_base_screen.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as path;
 import 'package:sqflite/sqflite.dart';
@@ -306,7 +307,31 @@ class _ReferenceLibraryScreenState extends State<ReferenceLibraryScreen> {
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      Text('صفحة ${page['page_number']}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                                      Row(
+                                        children: [
+                                          Expanded(child: Text('صفحة ${page['page_number']}', style: const TextStyle(fontWeight: FontWeight.bold))),
+                                          if ((item['review_status']?.toString() ?? '') == 'approved')
+                                            TextButton.icon(
+                                              icon: const Icon(Icons.post_add, size: 18),
+                                              label: const Text('إنشاء قاعدة من الصفحة'),
+                                              onPressed: () {
+                                                final excerpt = (page['page_text']?.toString() ?? '');
+                                                Navigator.pop(dialogContext);
+                                                Navigator.of(context).push(MaterialPageRoute(
+                                                  builder: (_) => KnowledgeBaseScreen(
+                                                    initialReferenceId: id,
+                                                    initialSourcePage: page['page_number'].toString(),
+                                                    initialEvidenceExcerpt: excerpt.length > 1200
+                                                        ? excerpt.substring(0, 1200)
+                                                        : excerpt,
+                                                  ),
+                                                ));
+                                              },
+                                            )
+                                          else
+                                            const Text('اعتمد المرجع أولاً', style: TextStyle(fontSize: 11, color: Colors.deepOrange)),
+                                        ],
+                                      ),
                                       const SizedBox(height: 6),
                                       SelectableText(page['page_text']?.toString() ?? ''),
                                     ],

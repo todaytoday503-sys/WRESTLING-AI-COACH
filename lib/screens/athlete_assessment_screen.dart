@@ -115,6 +115,38 @@ class _AthleteAssessmentScreenState extends State<AthleteAssessmentScreen> {
     return result;
   }
 
+  Map<String, double> _latestSkillCriterionProfile(
+      Iterable<Map<String, Object?>> skillRows) {
+    final latestBySkill = <String, Map<String, Object?>>{};
+    for (final row in skillRows) {
+      final metadata = _metadata(row);
+      final skill = metadata['skill']?.toString().trim() ?? '';
+      if (skill.isEmpty) continue;
+      final previous = latestBySkill[skill];
+      if (previous == null ||
+          (row['recorded_at']?.toString() ?? '')
+              .compareTo(previous['recorded_at']?.toString() ?? '') > 0) {
+        latestBySkill[skill] = row;
+      }
+    }
+    final totals = <String, double>{};
+    final counts = <String, int>{};
+    for (final row in latestBySkill.values) {
+      final ratings = _metadata(row)['ratings'];
+      if (ratings is! Map) continue;
+      for (final entry in ratings.entries) {
+        if (entry.value is! num) continue;
+        final key = entry.key.toString();
+        totals[key] = (totals[key] ?? 0) + (entry.value as num).toDouble();
+        counts[key] = (counts[key] ?? 0) + 1;
+      }
+    }
+    return {
+      for (final entry in totals.entries)
+        entry.key: entry.value / counts[entry.key]!,
+    };
+  }
+
   Map<String, int> _categoryCounts(Iterable<Map<String, Object?>> rows) {
     final counts = <String, int>{};
     for (final row in rows) {
@@ -226,6 +258,73 @@ class _AthleteAssessmentScreenState extends State<AthleteAssessmentScreen> {
                         const _EmptyNotice(text: 'يلزم تسجيل قياسين على الأقل للاختبار أو المهارة نفسها حتى يظهر اتجاه التغير.')
                       else
                         ...trends.map((trend) => _AssessmentTrendCard(trend: trend, dateLabel: _date(trend.date), number: _number)),
+                      const SizedBox(height: 18),
+                      Text('ملخص نقاط القوة والجوانب التي تحتاج متابعة',
+                          style: Theme.of(context).textTheme.titleMedium),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'يعتمد الملخص المهاري على أحدث تقييم لكل مهارة ومتوسط محكات التقدير المسجلة من المدرب. ويعتمد الملخص البدني على اتجاه آخر قياسين فقط؛ لذلك فهو وصف للبيانات المتاحة وليس حكمًا معياريًا.',
+                        style: TextStyle(color: Colors.blueGrey),
+                      ),
+                      const SizedBox(height: 8),
+                      Builder(builder: (context) {
+                        final profile = _latestSkillCriterionProfile(skills);
+                        final strong = profile.entries.where((e) => e.value >= 4).toList()
+                          ..sort((a, b) => b.value.compareTo(a.value));
+                        final followUp = profile.entries.where((e) => e.value <= 2).toList()
+                          ..sort((a, b) => a.value.compareTo(b.value));
+                        final physicalImproving = trends.where((t) => !t.isSkill && t.improved == true).toList();
+                        final physicalDeclining = trends.where((t) => !t.isSkill && t.improved == false).toList();
+                        final skillImproving = trends.where((t) => t.isSkill && t.improved == true).toList();
+                        final skillDeclining = trends.where((t) => t.isSkill && t.improved == false).toList();
+                        Widget line(String label, List<String> values, {bool warning = false}) {
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 6),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(warning ? Icons.flag_outlined : Icons.check_circle_outline,
+                                  size: 18, color: warning ? Colors.deepOrange : Colors.green),
+                                const SizedBox(width: 7),
+                                Expanded(child: Text('$label: ${values.isEmpty ? 'لا توجد بيانات كافية' : values.join('، ')}')),
+                              ],
+                            ),
+                          );
+                        }
+                        return Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('المؤشرات المهارية من أحدث التقييمات',
+                                  style: Theme.of(context).textTheme.titleSmall),
+                                const SizedBox(height: 7),
+                                line('محكات مرتفعة نسبيًا (4–5/5)',
+                                  strong.map((e) => '${e.key} (${e.value.toStringAsFixed(1)}/5)').toList()),
+                                line('محكات تستحق المتابعة (1–2/5)',
+                                  followUp.map((e) => '${e.key} (${e.value.toStringAsFixed(1)}/5)').toList(),
+                                  warning: true),
+                                const Divider(),
+                                Text('اتجاه الاختبارات البدنية', style: Theme.of(context).textTheme.titleSmall),
+                                const SizedBox(height: 7),
+                                line('تحسن في النتيجة', physicalImproving.map((e) => e.name).toList()),
+                                line('انخفاض في النتيجة', physicalDeclining.map((e) => e.name).toList(), warning: true),
+                                const Divider(),
+                                Text('اتجاه تقييم المهارات', style: Theme.of(context).textTheme.titleSmall),
+                                const SizedBox(height: 7),
+                                line('تحسن في التقدير', skillImproving.map((e) => e.name).toList()),
+                                line('انخفاض في التقدير', skillDeclining.map((e) => e.name).toList(), warning: true),
+                                const SizedBox(height: 4),
+                                const Text(
+                                  'قراءة بدنية–مهارية مشتركة: تُعرض الاتجاهات البدنية والمهارية جنبًا إلى جنب لمساعدة المدرب على تحديد ما يستحق الملاحظة في التدريب. التزامن لا يثبت وجود ارتباط إحصائي أو علاقة سببية بين قدرة بدنية ومهارة معينة. يلزم توحيد ظروف القياس وتكرار القياسات قبل اختبار أي علاقة.',
+                                  style: TextStyle(fontSize: 12, color: Colors.blueGrey),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      }),
                       const SizedBox(height: 14),
                       Text('أحدث نتائج الاختبارات', style: Theme.of(context).textTheme.titleMedium),
                       const SizedBox(height: 8),

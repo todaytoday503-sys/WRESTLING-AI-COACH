@@ -80,6 +80,20 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
     return <Map<String, dynamic>>[];
   }
 
+  List<String> _approvedWeeklyFocus(List<Map<String, Object?>> templates) {
+    for (final template in templates.where((t) => t['status'] == 'approved')) {
+      try {
+        final decoded = jsonDecode(template['content_json']?.toString() ?? '');
+        if (decoded is! Map || decoded['weekly_focus'] is! List) continue;
+        final focus = (decoded['weekly_focus'] as List)
+            .map((item) => item.toString().trim())
+            .where((item) => item.isNotEmpty).toList();
+        if (focus.isNotEmpty) return focus;
+      } catch (_) {}
+    }
+    return <String>[];
+  }
+
   String _phaseFor(int week, int totalWeeks, List<Map<String, dynamic>> schedule) {
     if (schedule.isNotEmpty) {
       final progress = ((week + 1) / totalWeeks) * 100;
@@ -225,6 +239,11 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
         wrestlingStyle: _style,
       );
       final programTemplates = await db.getMethodologyTemplates(templateType: 'program');
+      final weeklyTemplate = programTemplates.firstWhere(
+        (t) => t['status'] == 'approved' && _approvedWeeklyFocus([t]).isNotEmpty,
+        orElse: () => <String, Object?>{},
+      );
+      final weeklyFocus = weeklyTemplate.isEmpty ? <String>[] : _approvedWeeklyFocus([weeklyTemplate]);
       final timeTemplates = await db.getMethodologyTemplates(templateType: 'time_distribution');
       final unitTemplates = await db.getMethodologyTemplates(templateType: 'unit');
       final unitTemplateRecord = unitTemplates.firstWhere(
@@ -341,6 +360,9 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       final methodologyNote = phaseSchedule.isEmpty
           ? 'لم يُعثر على نموذج برنامج معتمد قابل للقراءة؛ تقسيم المراحل المستخدم هيكل تنظيمي مؤقت تقريبي 34/33/33، وليس توزيعًا علميًا معتمدًا.'
           : 'تم استخدام نموذج المراحل المعتمد: ${phaseTemplate['title']}.';
+      final weeklyMethodologyNote = weeklyFocus.isEmpty
+          ? 'لا يوجد نموذج معتمد لتركيز الأسابيع؛ يراجع المدرب تسلسل أهداف الوحدات أسبوعيًا.'
+          : 'تم استخدام تركيزات الأسابيع من النموذج المعتمد: ${weeklyTemplate['title']}؛ تُكرر قائمة التركيزات بالتتابع إذا زاد عدد أسابيع البرنامج عليها.';
       final timingNote = timeDistribution == null
           ? 'لا يوجد نموذج توزيع زمني معتمد مطابق لزمن الوحدة؛ تُترك أزمنة الأجزاء للمدرب.'
           : 'تم استخدام نموذج التوزيع الزمني المعتمد: ${timeTemplate['title']}.';
@@ -359,14 +381,21 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
 
       var createdUnits = 0;
       var attachedExercises = 0;
+      final weeklyUnitCounts = <int, int>{};
+      final weeklyEmptyUnitCounts = <int, int>{};
+      final weeklyMissingBlocks = <int, int>{};
       for (var week = 0; week < totalWeeks; week++) {
         final phase = _phaseFor(week, totalWeeks, phaseSchedule);
+        final weekFocus = weeklyFocus.isEmpty ? '' : weeklyFocus[week % weeklyFocus.length];
         for (var day = 0; day < sessionsPerWeek; day++) {
           final offset = week * 7 + ((day * 7) / sessionsPerWeek).floor();
           final date = _start.add(Duration(days: offset));
           if (!date.isBefore(endDate)) continue;
           final sessionNumber = week * sessionsPerWeek + day;
-          final objective = _unitObjective(unitTemplate, phase, sessionNumber);
+          final baseObjective = _unitObjective(unitTemplate, phase, sessionNumber);
+          final objective = weekFocus.isEmpty
+              ? baseObjective
+              : '$baseObjective — تركيز الأسبوع ${week + 1}: $weekFocus';
           final unitBlocks = _unitBlocks(unitTemplate, phase);
           final chosen = <Map<String, Object?>>[];
           for (var blockIndex = 0; blockIndex < unitBlocks.length; blockIndex++) {
@@ -391,6 +420,12 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           }
           final chosenPrioritySkills = commonPrioritySkills.where((skill) => chosen.any((exercise) =>
             (exercise['target_capacities']?.toString() ?? '').contains(skill))).toList();
+          final missingBlocks = unitBlocks.where((block) => !chosen.any((exercise) =>
+            exercise['_unit_block_category'] == block['category'] &&
+            (exercise['_unit_block_purpose']?.toString() ?? '') == (block['purpose'] ?? ''))).toList();
+          weeklyUnitCounts[week + 1] = (weeklyUnitCounts[week + 1] ?? 0) + 1;
+          if (chosen.isEmpty) weeklyEmptyUnitCounts[week + 1] = (weeklyEmptyUnitCounts[week + 1] ?? 0) + 1;
+          weeklyMissingBlocks[week + 1] = (weeklyMissingBlocks[week + 1] ?? 0) + missingBlocks.length;
           final chosenSummary = chosen.map((exercise) {
             final blockPurpose = exercise['_unit_block_purpose']?.toString().trim() ?? '';
             final blockCategory = exercise['_unit_block_category']?.toString() ?? exercise['category']?.toString() ?? 'غير محدد';
@@ -404,9 +439,11 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           final templateWarmup = (unitTemplate?['warmup_content'] ?? unitTemplate?['warmup'] ?? '').toString().trim();
           final templateCooldown = (unitTemplate?['cooldown_content'] ?? unitTemplate?['cooldown'] ?? '').toString().trim();
           final content = [
+            if (weekFocus.isNotEmpty) 'تركيز الأسبوع ${week + 1}: $weekFocus',
             if (templateMain.isNotEmpty) 'محتوى الجزء الرئيسي وفق نموذج الوحدة المعتمد:\n$templateMain',
             if (chosen.isNotEmpty) 'التدريبات المختارة من المكتبة المعتمدة لهذه المسودة:\n$chosenSummary',
             if (chosen.isEmpty) 'مسودة محتوى: حدد المدرب التدريبات من مكتبة المصارعة المعتمدة، ثم راجع الجرعات والتدرج قبل اعتماد الوحدة.',
+            if (missingBlocks.isNotEmpty) 'أجزاء لم تجد تدريبًا مطابقًا في المكتبة المعتمدة: ${missingBlocks.map((block) => '${block['category']}${(block['purpose'] ?? '').isNotEmpty ? ' — ${block['purpose']}' : ''}').join('، ')}. يلزم استكمال المكتبة أو اختيار التدريب يدويًا.',
             if (chosenPrioritySkills.isNotEmpty) 'ارتباط أولي بأولويات مشتركة في التقييم: ${chosenPrioritySkills.join('، ')}. تحقق من ملاءمة هذا الارتباط قبل الاعتماد.',
             'راجع ترتيب التدريبات والجرعات والأحمال قبل الاعتماد.',
           ].join('\n\n');
@@ -428,7 +465,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             warmupMinutes: timeDistribution?['warmup'],
             mainMinutes: timeDistribution?['main'],
             cooldownMinutes: timeDistribution?['cooldown'],
-            notes: 'مسودة مولدة تنظيميًا. $methodologyNote $timingNote $unitMethodologyNote الشدة والجرعات يحددها المدرب بعد مراجعة المصارعين ومحتوى الوحدة. راجع نتائج المصارعين المختارين في وصف البرنامج قبل تحديد الجرعات.\n$ruleNotes',
+            notes: 'مسودة مولدة تنظيميًا. $methodologyNote $weeklyMethodologyNote $timingNote $unitMethodologyNote ${weekFocus.isNotEmpty ? 'تركيز الأسبوع ${week + 1}: $weekFocus. ' : ''}الشدة والجرعات يحددها المدرب بعد مراجعة المصارعين ومحتوى الوحدة. راجع نتائج المصارعين المختارين في وصف البرنامج قبل تحديد الجرعات.\n$ruleNotes',
           );
           createdUnits++;
           for (var i = 0; i < chosen.length; i++) {
@@ -457,6 +494,13 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
         }
       }
 
+      final weeklyCoverageLines = List<String>.generate(totalWeeks, (index) {
+        final number = index + 1;
+        final focus = weeklyFocus.isEmpty ? 'تركيز الأسبوع يحدده المدرب' : weeklyFocus[index % weeklyFocus.length];
+        return 'الأسبوع $number — $focus: وحدات ${weeklyUnitCounts[number] ?? 0}، وحدات بلا تدريبات ${weeklyEmptyUnitCounts[number] ?? 0}، أجزاء بلا تدريب مطابق ${weeklyMissingBlocks[number] ?? 0}';
+      }).join('\\n');
+      final totalEmptyUnits = weeklyEmptyUnitCounts.values.fold<int>(0, (sum, value) => sum + value);
+      final totalMissingBlocks = weeklyMissingBlocks.values.fold<int>(0, (sum, value) => sum + value);
       if (!mounted) return;
       setState(() { _busy = false; _status = ''; });
       await showDialog<void>(
@@ -467,7 +511,9 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             'تم إنشاء البرنامج «${_name.text.trim()}» مع $createdUnits وحدة تدريبية.\n'
             'التدريبات المرتبطة من المكتبة المعتمدة: $attachedExercises.\n'
             'القواعد العلمية المعتمدة المتاحة: ${rules.length}.\n'
-            '$methodologyNote\n$timingNote\n$unitMethodologyNote\n\n'
+            '$methodologyNote\n$weeklyMethodologyNote\n$timingNote\n$unitMethodologyNote\n\n'
+            'مراجعة التغطية الأسبوعية (مؤشر تنظيمي للمراجعة):\n$weeklyCoverageLines\n'
+            'الإجمالي: وحدات بلا تدريبات $totalEmptyUnits، وأجزاء بلا تدريب مطابق $totalMissingBlocks.\n\n'
             '${suitableExercises.isEmpty ? 'تنبيه: لا توجد تدريبات معتمدة مستوفية للموقف المصارعي والتركيز الفني؛ أضفها واعتمدها من مكتبة التدريبات ثم اربطها بالوحدات.' : 'راجع التدريبات والجرعات داخل كل وحدة قبل إرسالها للاعتماد.'}\n\n'
             'تم استخدام آخر التقييمات المهارية الوصفية لإظهار جوانب المتابعة المحتملة فقط؛ لا تمثل درجة أقل من 3/5 معيارًا علميًا عامًا. لم يتم اعتماد البرنامج أو الوحدات تلقائيًا، وتظل مطابقة التدريب والجرعات والشدة والتدرج مسؤولية المدرب.',
           ),

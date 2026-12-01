@@ -56,6 +56,12 @@ class _MethodologyTemplatesScreenState extends State<MethodologyTemplatesScreen>
       if (decoded is! Map || decoded['phases'] is! List) return 'نموذج البرنامج يجب أن يحتوي phases.';
       final phases = (decoded['phases'] as List).whereType<Map>().toList();
       if (phases.isEmpty || phases.length != (decoded['phases'] as List).length) return 'أدخل مراحل صحيحة.';
+      final weeklyFocus = decoded['weekly_focus'];
+      if (weeklyFocus != null &&
+          (weeklyFocus is! List || weeklyFocus.isEmpty ||
+           weeklyFocus.any((item) => item is! String || item.trim().isEmpty))) {
+        return 'weekly_focus يجب أن تكون قائمة غير فارغة من تركيزات أسبوعية نصية.';
+      }
       var total = 0.0;
       for (final phase in phases) {
         final name = phase['name']?.toString().trim() ?? '';
@@ -140,7 +146,7 @@ class _MethodologyTemplatesScreenState extends State<MethodologyTemplatesScreen>
                 ),
                 TextField(controller: source, maxLines: 2, decoration: const InputDecoration(labelText: 'المصدر والصفحات وملاحظات التوثيق')),
                 const SizedBox(height: 8),
-                const Text('نموذج المراحل: phases تحتوي name و duration_percent، ومجموع النسب 100. نموذج التوزيع الزمني: warmup_percent و main_percent و cooldown_percent ومجموعها 100، أو أزمنة دقيقة مرتبطة بزمن وحدة محدد.', style: TextStyle(fontSize: 12)),
+                const Text('نموذج البرنامج: phases تحتوي name و duration_percent ومجموع النسب 100. يمكن إضافة weekly_focus كقائمة نصية لتركيزات الأسابيع بالترتيب. نموذج التوزيع الزمني: warmup_percent و main_percent و cooldown_percent ومجموعها 100، أو أزمنة دقيقة مرتبطة بزمن وحدة محدد.', style: TextStyle(fontSize: 12)),
               ]),
             ),
           ),

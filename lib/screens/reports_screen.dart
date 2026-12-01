@@ -34,6 +34,64 @@ class _ReportsScreenState extends State<ReportsScreen> {
     return '${parsed.day.toString().padLeft(2, '0')}/${parsed.month.toString().padLeft(2, '0')}/${parsed.year}';
   }
 
+  Map<String, double> _latestSkillCriterionProfile(
+    Iterable<Map<String, Object?>> skillRows,
+  ) {
+    final latestBySkill = <String, Map<String, Object?>>{};
+    for (final row in skillRows) {
+      Map<String, dynamic> metadata = <String, dynamic>{};
+      try {
+        final decoded = jsonDecode(row['values_json']?.toString() ?? '');
+        if (decoded is Map) metadata = Map<String, dynamic>.from(decoded);
+      } catch (_) {}
+      final skill = metadata['skill']?.toString().trim() ?? '';
+      if (skill.isEmpty) continue;
+      final previous = latestBySkill[skill];
+      if (previous == null ||
+          (row['recorded_at']?.toString() ?? '')
+                  .compareTo(previous['recorded_at']?.toString() ?? '') >
+              0) {
+        latestBySkill[skill] = row;
+      }
+    }
+    final totals = <String, double>{};
+    final counts = <String, int>{};
+    for (final row in latestBySkill.values) {
+      Map<String, dynamic> metadata = <String, dynamic>{};
+      try {
+        final decoded = jsonDecode(row['values_json']?.toString() ?? '');
+        if (decoded is Map) metadata = Map<String, dynamic>.from(decoded);
+      } catch (_) {}
+      final ratings = metadata['ratings'];
+      if (ratings is! Map) continue;
+      for (final entry in ratings.entries) {
+        if (entry.value is! num) continue;
+        final key = entry.key.toString();
+        totals[key] = (totals[key] ?? 0) + (entry.value as num).toDouble();
+        counts[key] = (counts[key] ?? 0) + 1;
+      }
+    }
+    return {
+      for (final entry in totals.entries)
+        entry.key: entry.value / counts[entry.key]!,
+    };
+  }
+
+  String _number(num? value) =>
+      value == null ? '-' : value.toStringAsFixed(value == value.roundToDouble() ? 0 : 2);
+
+  Future<bool> _isDemoAthlete(int athleteId) async {
+    final db = await AppDatabase.instance.database;
+    final rows = await db.query(
+      'demo_seed_registry',
+      columns: ['entity_id'],
+      where: 'seed_key = ? AND entity_type = ? AND entity_id = ?',
+      whereArgs: ['wac_demo_roster_v1', 'athlete', athleteId],
+      limit: 1,
+    );
+    return rows.isNotEmpty;
+  }
+
   String _trendSvg(List<double> values) {
     const width = 640.0, height = 180.0, left = 18.0, right = 18.0, top = 14.0, bottom = 14.0;
     if (values.length < 2) return '';
@@ -78,6 +136,43 @@ class _ReportsScreenState extends State<ReportsScreen> {
       }
       final trendEntries = trendGroups.entries.where((entry) => entry.value.length >= 2).toList()
         ..sort((a, b) => a.key.compareTo(b.key));
+      final isDemo = await _isDemoAthlete(athlete.id!);
+      final skillProfile = _latestSkillCriterionProfile(skillAssessments);
+      final trendSummaryRows = <List<String>>[];
+      for (final entry in trendEntries) {
+        final ordered = [...entry.value]
+          ..sort((a, b) => (a['recorded_at']?.toString() ?? '')
+              .compareTo(b['recorded_at']?.toString() ?? ''));
+        final latest = ordered.last;
+        final previous = ordered[ordered.length - 2];
+        final currentValue = latest['result_value'] as num?;
+        final previousValue = previous['result_value'] as num?;
+        if (currentValue == null || previousValue == null) continue;
+        Map<String, dynamic> metadata = <String, dynamic>{};
+        try {
+          final decoded = jsonDecode(latest['values_json']?.toString() ?? '');
+          if (decoded is Map) metadata = Map<String, dynamic>.from(decoded);
+        } catch (_) {}
+        final isSkill = metadata['record_type'] == 'skill_assessment';
+        final delta = currentValue - previousValue;
+        final lowerIsBetter = metadata['lower_is_better'];
+        final status = delta == 0
+            ? 'ثبات'
+            : isSkill
+                ? (delta > 0 ? 'ارتفاع في التقييم الوصفي' : 'انخفاض في التقييم الوصفي')
+                : lowerIsBetter is bool
+                    ? ((lowerIsBetter ? delta < 0 : delta > 0)
+                        ? 'تحسن وفق اتجاه الاختبار'
+                        : 'انخفاض وفق اتجاه الاختبار')
+                    : 'تغير مسجل؛ اتجاه الأفضلية غير محدد';
+        trendSummaryRows.add([
+          entry.key,
+          _number(previousValue),
+          _number(currentValue),
+          '${delta > 0 ? '+' : ''}${_number(delta)}',
+          status,
+        ]);
+      }
 
       final pdf = pw.Document();
       pdf.addPage(pw.MultiPage(
@@ -96,6 +191,21 @@ class _ReportsScreenState extends State<ReportsScreen> {
         ),
         build: (_) => [
           ArabicPdfText.text('تقرير ملف المصارع', font, size: 20),
+          if (isDemo) ...[
+            pw.Container(
+              width: double.infinity,
+              padding: const pw.EdgeInsets.all(8),
+              decoration: pw.BoxDecoration(
+                color: PdfColors.orange50,
+                border: pw.Border.all(color: PdfColors.orange300),
+              ),
+              child: ArabicPdfText.text(
+                'تنبيه: هذا المصارع ضمن النموذج التجريبي؛ جميع بياناته ونتائجه افتراضية وليست بيانات رياضي حقيقي أو معايير علمية.',
+                font, size: 9, color: PdfColors.deepOrange900,
+              ),
+            ),
+            pw.SizedBox(height: 10),
+          ],
           pw.SizedBox(height: 16),
           _sectionTitle('البيانات الأساسية', font),
           _line('اسم المصارع', athlete.name, font),
@@ -181,6 +291,37 @@ class _ReportsScreenState extends State<ReportsScreen> {
               fontSize: 6.5,
             ),
           ],
+          pw.SizedBox(height: 16),
+          _sectionTitle('ملخص المؤشرات والمتابعة', font),
+          ArabicPdfText.text(
+            'المؤشرات التالية وصفية ومبنية على السجلات المتاحة للمصارع. لا تمثل تصنيفاً معيارياً ولا تثبت سبباً أو علاقة إحصائية.',
+            font, size: 8, color: PdfColors.grey700,
+          ),
+          if (skillProfile.isNotEmpty) ...[
+            pw.SizedBox(height: 7),
+            ArabicPdfText.text('متوسط محكات التقييم المهاري الأحدث لكل مهارة (من 5):', font, size: 9),
+            ArabicPdfText.table(
+              ['محك التقييم', 'المتوسط الوصفي'],
+              skillProfile.entries.map((e) => [e.key, _number(e.value)]).toList(),
+              font, fontSize: 8,
+            ),
+            pw.SizedBox(height: 6),
+            ArabicPdfText.text(
+              'يمكن اعتبار الدرجات 4–5/5 جوانب مرتفعة نسبياً، و1–2/5 جوانب تستحق المتابعة داخل مقياس المدرب فقط؛ وليست حدوداً معيارية مقننة.',
+              font, size: 8, color: PdfColors.grey700,
+            ),
+          ] else
+            ArabicPdfText.text('لا تتوافر تقييمات مهارية كافية لاستخراج ملخص المحكات.', font, size: 8),
+          if (trendSummaryRows.isNotEmpty) ...[
+            pw.SizedBox(height: 10),
+            ArabicPdfText.text('مقارنة آخر قياسين لكل اختبار أو مهارة:', font, size: 9),
+            ArabicPdfText.table(
+              ['المؤشر', 'السابق', 'الأحدث', 'التغير', 'الوصف'],
+              trendSummaryRows,
+              font, fontSize: 7,
+            ),
+          ] else
+            ArabicPdfText.text('لا تتوافر قياسات متكررة كافية للمقارنة الزمنية.', font, size: 8),
           if (weights.length >= 2 || trendEntries.isNotEmpty) ...[
             pw.SizedBox(height: 16),
             _sectionTitle('منحنيات التطور التاريخي', font),

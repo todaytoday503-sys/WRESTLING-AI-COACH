@@ -1,0 +1,167 @@
+import 'package:flutter/material.dart';
+import '../database/app_database.dart';
+
+class ExerciseLibraryScreen extends StatefulWidget {
+  const ExerciseLibraryScreen({super.key});
+  @override
+  State<ExerciseLibraryScreen> createState() => _ExerciseLibraryScreenState();
+}
+
+class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
+  static const categories = ['قدرات بدنية عامة','قدرات بدنية خاصة','تدريبات وظيفية','مهارات فنية','تدريبات تكتيكية','استشفاء ووقاية'];
+  String? category;
+  String style = 'كلاهما';
+  String search = '';
+  late Future<List<Map<String, Object?>>> entries;
+
+  @override
+  void initState() { super.initState(); load(); }
+  void load() { entries = AppDatabase.instance.getExerciseLibrary(category: category, wrestlingStyle: style, search: search); }
+  void message(String s) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s))); }
+
+  Future<void> addEntry() async {
+    final name = TextEditingController();
+    final desc = TextEditingController();
+    final steps = TextEditingController();
+    final targets = TextEditingController();
+    final equipment = TextEditingController();
+    final dosage = TextEditingController();
+    final safety = TextEditingController();
+    final source = TextEditingController();
+    final author = TextEditingController();
+    final year = TextEditingController();
+    final page = TextEditingController();
+    final url = TextEditingController();
+    String cat = categories.first, ws = 'كلاهما', age = 'براعم وناشئون';
+    final ok = await showDialog<bool>(context: context, builder: (ctx) =>
+      StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
+        title: const Text('إضافة تمرين إلى المكتبة'),
+        content: SizedBox(width: 500, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: name, decoration: const InputDecoration(labelText: 'اسم التمرين *')),
+          DropdownButtonFormField<String>(value: cat, isExpanded: true, decoration: const InputDecoration(labelText: 'التصنيف'), items: categories.map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(), onChanged: (v) => setDialog(() => cat = v ?? cat)),
+          DropdownButtonFormField<String>(value: ws, decoration: const InputDecoration(labelText: 'أسلوب المصارعة'), items: const ['كلاهما','حرة','رومانية'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(), onChanged: (v) => setDialog(() => ws = v ?? ws)),
+          DropdownButtonFormField<String>(value: age, decoration: const InputDecoration(labelText: 'الفئة المستهدفة'), items: const ['براعم وناشئون','براعم','ناشئون'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(), onChanged: (v) => setDialog(() => age = v ?? age)),
+          TextField(controller: desc, maxLines: 2, decoration: const InputDecoration(labelText: 'وصف التمرين والغرض منه')),
+          TextField(controller: steps, maxLines: 3, decoration: const InputDecoration(labelText: 'خطوات الأداء')),
+          TextField(controller: targets, decoration: const InputDecoration(labelText: 'القدرات أو المهارات المستهدفة')),
+          TextField(controller: equipment, decoration: const InputDecoration(labelText: 'الأدوات المطلوبة')),
+          TextField(controller: dosage, maxLines: 2, decoration: const InputDecoration(labelText: 'ملاحظات الجرعة (تحتاج مراجعة علمية)')),
+          TextField(controller: safety, maxLines: 2, decoration: const InputDecoration(labelText: 'احتياطات السلامة والقيود')),
+          const Divider(),
+          const Align(alignment: Alignment.centerRight, child: Text('بيانات المصدر العلمي', style: TextStyle(fontWeight: FontWeight.bold))),
+          TextField(controller: source, decoration: const InputDecoration(labelText: 'عنوان المرجع')),
+          TextField(controller: author, decoration: const InputDecoration(labelText: 'المؤلف / الجهة')),
+          TextField(controller: year, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'سنة النشر')),
+          TextField(controller: page, decoration: const InputDecoration(labelText: 'رقم الصفحة / القسم')),
+          TextField(controller: url, decoration: const InputDecoration(labelText: 'رابط المصدر')),
+          const SizedBox(height: 8),
+          const Text('سيحفظ التمرين كمسودة تحتاج إلى مراجعة، ولن يعتمد تلقائيًا.', style: TextStyle(color: Colors.deepOrange)),
+        ]))),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, name.text.trim().isNotEmpty), child: const Text('حفظ كمسودة')),
+        ],
+      )),
+    );
+    if (ok == true) {
+      try {
+        await AppDatabase.instance.addExerciseLibraryEntry(
+          exerciseName: name.text, category: cat, description: desc.text,
+          executionSteps: steps.text, targetCapacities: targets.text,
+          ageGroup: age, wrestlingStyle: ws, equipment: equipment.text,
+          dosageNotes: dosage.text, safetyNotes: safety.text,
+          sourceTitle: source.text, sourceAuthor: author.text,
+          sourceYear: int.tryParse(year.text.trim()), sourcePage: page.text, sourceUrl: url.text,
+        );
+        if (mounted) setState(load);
+        message('تم الحفظ كمسودة تحتاج إلى مراجعة');
+      } catch (e) { message('تعذر الحفظ: ' + e.toString()); }
+    }
+    for (final c in [name,desc,steps,targets,equipment,dosage,safety,source,author,year,page,url]) { c.dispose(); }
+  }
+
+  String statusText(String? s) {
+    if (s == 'source_verified') return 'تم التحقق من المصدر';
+    if (s == 'coach_approved') return 'اعتماد المدرب';
+    return 'يحتاج إلى مراجعة';
+  }
+
+  Future<void> review(Map<String, Object?> item) async {
+    String selected = item['review_status'] as String? ?? 'needs_review';
+    final notes = TextEditingController(text: item['coach_notes']?.toString() ?? '');
+    final result = await showDialog<String>(context: context, builder: (ctx) =>
+      StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
+        title: Text(item['exercise_name'] as String),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Text('لا تختر «تم التحقق من المصدر» إلا بعد مراجعة المرجع وبياناته.'),
+          DropdownButtonFormField<String>(value: selected, decoration: const InputDecoration(labelText: 'حالة المراجعة'), items: const [
+            DropdownMenuItem(value: 'needs_review', child: Text('يحتاج إلى مراجعة')),
+            DropdownMenuItem(value: 'source_verified', child: Text('تم التحقق من المصدر')),
+            DropdownMenuItem(value: 'coach_approved', child: Text('اعتماد المدرب')),
+          ], onChanged: (v) => setDialog(() => selected = v ?? selected)),
+          TextField(controller: notes, maxLines: 3, decoration: const InputDecoration(labelText: 'ملاحظات المدرب')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, selected), child: const Text('حفظ')),
+        ],
+      )),
+    );
+    if (result != null) {
+      await AppDatabase.instance.updateExerciseReviewStatus(item['id'] as int, reviewStatus: result, coachNotes: notes.text);
+      if (mounted) setState(load);
+    }
+    notes.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('مكتبة التمرينات')),
+    floatingActionButton: FloatingActionButton.extended(onPressed: addEntry, icon: const Icon(Icons.add), label: const Text('إضافة تمرين')),
+    body: Column(children: [
+      Padding(padding: const EdgeInsets.all(12), child: Column(children: [
+        TextField(decoration: const InputDecoration(prefixIcon: Icon(Icons.search), labelText: 'بحث في المكتبة'), onChanged: (v) => setState(() { search = v; load(); })),
+        const SizedBox(height: 8),
+        Row(children: [
+          Expanded(child: DropdownButtonFormField<String?>(value: category, isExpanded: true, decoration: const InputDecoration(labelText: 'التصنيف'), items: [const DropdownMenuItem<String?>(value: null, child: Text('كل التصنيفات')), ...categories.map((v) => DropdownMenuItem<String?>(value: v, child: Text(v)))], onChanged: (v) => setState(() { category = v; load(); }))),
+          const SizedBox(width: 8),
+          Expanded(child: DropdownButtonFormField<String>(value: style, decoration: const InputDecoration(labelText: 'الأسلوب'), items: const ['كلاهما','حرة','رومانية'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(), onChanged: (v) => setState(() { style = v ?? 'كلاهما'; load(); }))),
+        ]),
+      ])),
+      const Padding(padding: EdgeInsets.symmetric(horizontal: 14, vertical: 4), child: Text('مكتبة مرجعية قابلة للمراجعة. لا تستخدم التمرينات أو الجرعات في بناء البرامج قبل التحقق العلمي واعتماد المدرب.', style: TextStyle(color: Colors.blueGrey))),
+      Expanded(child: FutureBuilder<List<Map<String, Object?>>>(future: entries, builder: (context, snap) {
+        if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+        if (snap.hasError) return Center(child: Text('تعذر تحميل المكتبة: ' + snap.error.toString()));
+        final rows = snap.data ?? [];
+        if (rows.isEmpty) return const Center(child: Text('المكتبة فارغة حاليًا. ستضاف التمرينات بعد التحقق من مصادرها.'));
+        return ListView.builder(padding: const EdgeInsets.fromLTRB(12,4,12,90), itemCount: rows.length, itemBuilder: (context, i) {
+          final e = rows[i];
+          return Card(child: ExpansionTile(
+            leading: const Icon(Icons.fitness_center),
+            title: Text(e['exercise_name'] as String, style: const TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: Text((e['category'] as String) + ' • ' + (e['wrestling_style'] as String) + ' • ' + statusText(e['review_status'] as String?)),
+            childrenPadding: const EdgeInsets.fromLTRB(14,0,14,12),
+            children: [
+              if ((e['description'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text(e['description'] as String)),
+              if ((e['target_capacities'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('المستهدف: ' + (e['target_capacities'] as String))),
+              if ((e['equipment'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('الأدوات: ' + (e['equipment'] as String))),
+              if ((e['safety_notes'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('السلامة: ' + (e['safety_notes'] as String))),
+              if ((e['source_title'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('المصدر: ' + (e['source_title'] as String) + ' ' + (e['source_author'] ?? '').toString() + ' ' + (e['source_year'] ?? '').toString())),
+              Row(children: [
+                TextButton.icon(onPressed: () => review(e), icon: const Icon(Icons.fact_check), label: const Text('مراجعة / اعتماد')),
+                const Spacer(),
+                IconButton(onPressed: () async {
+                  final yes = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(title: const Text('حذف التمرين'), content: const Text('هل تريد حذف هذا المدخل؟'), actions: [
+                    TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+                    FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف')),
+                  ]));
+                  if (yes == true) { await AppDatabase.instance.deleteExerciseLibraryEntry(e['id'] as int); if (mounted) setState(load); }
+                }, icon: const Icon(Icons.delete_outline, color: Colors.red)),
+              ]),
+            ],
+          ));
+        });
+      })),
+    ]),
+  );
+}

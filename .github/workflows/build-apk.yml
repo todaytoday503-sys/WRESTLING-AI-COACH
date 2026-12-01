@@ -12,6 +12,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -20,6 +21,15 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Set up Gradle dependency cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'pubspec.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -39,14 +49,15 @@ jobs:
         run: flutter pub get
       - name: Build release APK
         run: |
-          for attempt in 1 2 3 4; do
-            echo "APK build attempt $attempt of 4"
+          for attempt in 1 2 3 4 5; do
+            echo "APK build attempt $attempt of 5"
             if flutter build apk --release; then
               exit 0
             fi
-            if [ "$attempt" -lt 4 ]; then
-              echo "Build failed; waiting 30 seconds before retry"
-              sleep 30
+            if [ "$attempt" -lt 5 ]; then
+              wait_time=$((attempt * 60))
+              echo "Build failed; waiting ${wait_time} seconds before retry"
+              sleep "$wait_time"
             fi
           done
           exit 1

@@ -100,7 +100,7 @@ class _BackupScreenState extends State<BackupScreen> {
           ),
           const SizedBox(height: 8),
           const Text(
-            'احفظ نسخة من الفرق والمصارعين وسجلات الوزن والاختبارات في ملف JSON، ويمكنك استعادتها لاحقاً على هذا التطبيق.',
+            'احفظ نسخة من الفرق والمصارعين وسجلات الاختبارات والأحمال واستجابات المصارعين في ملف JSON، ويمكنك استعادتها لاحقاً على هذا التطبيق.',
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 24),

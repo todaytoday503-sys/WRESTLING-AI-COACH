@@ -17,7 +17,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach.db');
     _database = await openDatabase(
       dbPath,
-      version: 16,
+      version: 17,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -185,6 +185,28 @@ class AppDatabase {
         UNIQUE(session_id, athlete_id),
         FOREIGN KEY(session_id) REFERENCES training_sessions(id) ON DELETE CASCADE,
         FOREIGN KEY(athlete_id) REFERENCES athletes(id) ON DELETE CASCADE
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS athlete_response_records(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        athlete_id INTEGER NOT NULL,
+        session_id INTEGER NOT NULL,
+        response_stage TEXT NOT NULL CHECK(response_stage IN ('pre','post')),
+        fatigue_level INTEGER NOT NULL CHECK(fatigue_level BETWEEN 1 AND 5),
+        readiness_level INTEGER,
+        sleep_quality INTEGER,
+        mood_level INTEGER,
+        soreness_level INTEGER NOT NULL CHECK(soreness_level BETWEEN 1 AND 5),
+        pain_score INTEGER NOT NULL CHECK(pain_score BETWEEN 0 AND 10),
+        pain_location TEXT,
+        symptoms TEXT,
+        notes TEXT,
+        recorded_at TEXT NOT NULL,
+        UNIQUE(athlete_id, session_id, response_stage),
+        FOREIGN KEY(athlete_id) REFERENCES athletes(id) ON DELETE CASCADE,
+        FOREIGN KEY(session_id) REFERENCES training_sessions(id) ON DELETE CASCADE
       )
     ''');
 
@@ -585,6 +607,7 @@ class AppDatabase {
     final sessions = await db.query('training_sessions', orderBy: 'id');
     final sessionReviews = await db.query('training_session_reviews', orderBy: 'id');
     final trainingLoads = await db.query('training_load_records', orderBy: 'id');
+    final athleteResponses = await db.query('athlete_response_records', orderBy: 'id');
     final methodologyTemplates = await db.query('training_methodology_templates', orderBy: 'id');
     final exerciseLibrary = await db.query('exercise_library', orderBy: 'id');
     final sessionExercises = await db.query('session_exercises', orderBy: 'id');
@@ -606,6 +629,7 @@ class AppDatabase {
       'training_sessions': sessions,
       'training_session_reviews': sessionReviews,
       'training_load_records': trainingLoads,
+      'athlete_response_records': athleteResponses,
       'training_methodology_templates': methodologyTemplates,
       'exercise_library': exerciseLibrary,
       'session_exercises': sessionExercises,
@@ -643,6 +667,7 @@ class AppDatabase {
     final programReviews = decoded['training_program_reviews'] == null ? <Map<String, Object?>>[] : rows('training_program_reviews');
     final sessionReviews = decoded['training_session_reviews'] == null ? <Map<String, Object?>>[] : rows('training_session_reviews');
     final trainingLoads = decoded['training_load_records'] == null ? <Map<String, Object?>>[] : rows('training_load_records');
+    final athleteResponses = decoded['athlete_response_records'] == null ? <Map<String, Object?>>[] : rows('athlete_response_records');
     final methodologyTemplates = decoded['training_methodology_templates'] == null ? <Map<String, Object?>>[] : rows('training_methodology_templates');
     final exerciseLibrary = decoded['exercise_library'] == null ? <Map<String, Object?>>[] : rows('exercise_library');
     final sessionExercises = decoded['session_exercises'] == null ? <Map<String, Object?>>[] : rows('session_exercises');
@@ -654,6 +679,7 @@ class AppDatabase {
 
     final db = await database;
     await db.transaction((txn) async {
+      await txn.delete('athlete_response_records');
       await txn.delete('training_load_records');
       await txn.delete('session_exercises');
       await txn.delete('exercise_knowledge_links');
@@ -704,6 +730,9 @@ class AppDatabase {
       }
       for (final row in trainingLoads) {
         await txn.insert('training_load_records', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final row in athleteResponses) {
+        await txn.insert('athlete_response_records', row, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       for (final row in methodologyTemplates) {
         await txn.insert('training_methodology_templates', row, conflictAlgorithm: ConflictAlgorithm.replace);
@@ -1682,6 +1711,46 @@ class AppDatabase {
       WHERE l.athlete_id = ? AND s.session_date >= ? AND s.session_date < ?
     ''', [athleteId, startIso, endIso]);
     return (rows.first['total'] as num).toDouble();
+  }
+
+  Future<int> saveAthleteResponse({
+    required int athleteId, required int sessionId, required String responseStage,
+    required int fatigueLevel, int? readinessLevel, int? sleepQuality, int? moodLevel,
+    required int sorenessLevel, required int painScore,
+    String? painLocation, String? symptoms, String? notes,
+  }) async {
+    if (!{'pre','post'}.contains(responseStage)) throw ArgumentError('مرحلة تسجيل الاستجابة غير صحيحة');
+    if (fatigueLevel < 1 || fatigueLevel > 5 || sorenessLevel < 1 || sorenessLevel > 5 || painScore < 0 || painScore > 10) {
+      throw ArgumentError('راجع درجات التعب والألم');
+    }
+    if (responseStage == 'pre' && (readinessLevel == null || sleepQuality == null || moodLevel == null)) {
+      throw ArgumentError('استكمل الاستعداد والنوم والحالة المزاجية قبل الوحدة');
+    }
+    final db = await database;
+    final session = await db.query('training_sessions', columns:['id'], where:'id = ?', whereArgs:[sessionId], limit:1);
+    if (session.isEmpty) throw StateError('الوحدة التدريبية غير موجودة');
+    final athlete = await db.query('athletes', columns:['id'], where:'id = ?', whereArgs:[athleteId], limit:1);
+    if (athlete.isEmpty) throw StateError('المصارع غير موجود');
+    return db.insert('athlete_response_records', {
+      'athlete_id':athleteId, 'session_id':sessionId, 'response_stage':responseStage,
+      'fatigue_level':fatigueLevel,
+      'readiness_level':responseStage == 'pre' ? readinessLevel : null,
+      'sleep_quality':responseStage == 'pre' ? sleepQuality : null,
+      'mood_level':responseStage == 'pre' ? moodLevel : null,
+      'soreness_level':sorenessLevel, 'pain_score':painScore,
+      'pain_location':painLocation?.trim(), 'symptoms':symptoms?.trim(),
+      'notes':notes?.trim(), 'recorded_at':DateTime.now().toIso8601String(),
+    }, conflictAlgorithm:ConflictAlgorithm.replace);
+  }
+
+  Future<List<Map<String,Object?>>> getAthleteResponses(int athleteId, {int limit = 30}) async {
+    return (await database).rawQuery('''
+      SELECT r.*, s.session_date, s.objective, s.phase
+      FROM athlete_response_records r
+      JOIN training_sessions s ON s.id = r.session_id
+      WHERE r.athlete_id = ?
+      ORDER BY r.recorded_at DESC, r.id DESC LIMIT ?
+    ''', [athleteId, limit]);
   }
 
   Future<int> addAthlete(Athlete athlete) async {

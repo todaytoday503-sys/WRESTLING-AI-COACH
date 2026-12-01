@@ -17,7 +17,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach.db');
     _database = await openDatabase(
       dbPath,
-      version: 10,
+      version: 11,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -31,6 +31,7 @@ class AppDatabase {
         await _ensureExerciseColumns(db);
         await _createCurrentTables(db);
         await _ensureSessionReviewColumns(db);
+        await _ensureProgramReviewColumns(db);
       },
     );
 
@@ -82,7 +83,22 @@ class AppDatabase {
         end_date TEXT,
         objective TEXT,
         status TEXT NOT NULL DEFAULT 'نشط',
+        review_status TEXT NOT NULL DEFAULT 'draft',
+        approved_by TEXT,
+        approved_at TEXT,
+        review_notes TEXT,
         created_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS training_program_reviews(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        program_id INTEGER NOT NULL,
+        action TEXT NOT NULL CHECK(action IN ('submitted','approved','rejected','approval_revoked')),
+        coach_name TEXT NOT NULL,
+        notes TEXT,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(program_id) REFERENCES training_programs(id) ON DELETE CASCADE
       )
     ''');
     await db.execute('''
@@ -257,6 +273,34 @@ class AppDatabase {
     }
   }
 
+  Future<void> _ensureProgramReviewColumns(DatabaseExecutor db) async {
+    final tables = await db.rawQuery('PRAGMA table_info(training_programs)');
+    if (tables.isEmpty) return;
+    final columns = tables.map((row) => row['name'] as String).toSet();
+    const additions = <String, String>{
+      'review_status': "TEXT NOT NULL DEFAULT 'draft'",
+      'approved_by': 'TEXT',
+      'approved_at': 'TEXT',
+      'review_notes': 'TEXT',
+    };
+    for (final entry in additions.entries) {
+      if (!columns.contains(entry.key)) {
+        await db.execute('ALTER TABLE training_programs ADD COLUMN ${entry.key} ${entry.value}');
+      }
+    }
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS training_program_reviews(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        program_id INTEGER NOT NULL,
+        action TEXT NOT NULL CHECK(action IN ('submitted','approved','rejected','approval_revoked')),
+        coach_name TEXT NOT NULL,
+        notes TEXT,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(program_id) REFERENCES training_programs(id) ON DELETE CASCADE
+      )
+    ''');
+  }
+
   Future<void> _ensureSessionReviewColumns(DatabaseExecutor db) async {
     final tables = await db.rawQuery('PRAGMA table_info(training_sessions)');
     if (tables.isEmpty) return;
@@ -292,6 +336,7 @@ class AppDatabase {
     final weights = await db.query('weight_records', orderBy: 'id');
     final tests = await db.query('test_records', orderBy: 'id');
     final programs = await db.query('training_programs', orderBy: 'id');
+    final programReviews = await db.query('training_program_reviews', orderBy: 'id');
     final sessions = await db.query('training_sessions', orderBy: 'id');
     final sessionReviews = await db.query('training_session_reviews', orderBy: 'id');
     final trainingLoads = await db.query('training_load_records', orderBy: 'id');
@@ -307,6 +352,7 @@ class AppDatabase {
       'weight_records': weights,
       'test_records': tests,
       'training_programs': programs,
+      'training_program_reviews': programReviews,
       'training_sessions': sessions,
       'training_session_reviews': sessionReviews,
       'training_load_records': trainingLoads,
@@ -339,6 +385,7 @@ class AppDatabase {
     final tests = rows('test_records');
     final programs = decoded['training_programs'] == null ? <Map<String, Object?>>[] : rows('training_programs');
     final sessions = decoded['training_sessions'] == null ? <Map<String, Object?>>[] : rows('training_sessions');
+    final programReviews = decoded['training_program_reviews'] == null ? <Map<String, Object?>>[] : rows('training_program_reviews');
     final sessionReviews = decoded['training_session_reviews'] == null ? <Map<String, Object?>>[] : rows('training_session_reviews');
     final trainingLoads = decoded['training_load_records'] == null ? <Map<String, Object?>>[] : rows('training_load_records');
     final methodologyTemplates = decoded['training_methodology_templates'] == null ? <Map<String, Object?>>[] : rows('training_methodology_templates');
@@ -352,6 +399,7 @@ class AppDatabase {
       await txn.delete('exercise_library');
       await txn.delete('training_methodology_templates');
       await txn.delete('training_session_reviews');
+      await txn.delete('training_program_reviews');
       await txn.delete('training_sessions');
       await txn.delete('training_programs');
       await txn.delete('test_records');
@@ -373,6 +421,9 @@ class AppDatabase {
       }
       for (final row in programs) {
         await txn.insert('training_programs', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final row in programReviews) {
+        await txn.insert('training_program_reviews', row, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       for (final row in sessions) {
         final compatible = Map<String,Object?>.from(row);
@@ -718,16 +769,103 @@ class AppDatabase {
   Future<int> deleteTrainingProgram(int id) async =>
       (await database).delete('training_programs', where: 'id = ?', whereArgs: [id]);
 
+  Future<void> _invalidateProgramReview(Transaction txn, int programId, {String reason = 'تعديل الوحدات التابعة للبرنامج'}) async {
+    final rows = await txn.query('training_programs', columns: ['review_status'],
+      where: 'id = ?', whereArgs: [programId], limit: 1);
+    if (rows.isEmpty) return;
+    final wasApproved = rows.first['review_status'] == 'approved';
+    await txn.update('training_programs', {
+      'review_status': 'draft', 'approved_by': null, 'approved_at': null, 'review_notes': null,
+    }, where: 'id = ?', whereArgs: [programId]);
+    if (wasApproved) {
+      await txn.insert('training_program_reviews', {
+        'program_id': programId, 'action': 'approval_revoked', 'coach_name': 'النظام',
+        'notes': reason, 'created_at': DateTime.now().toIso8601String(),
+      });
+    }
+  }
+
+  Future<List<String>> getProgramReviewIssues(int programId) async {
+    final db = await database;
+    final programs = await db.query('training_programs', where: 'id = ?', whereArgs: [programId], limit: 1);
+    if (programs.isEmpty) return ['البرنامج غير موجود'];
+    final program = programs.first;
+    final issues = <String>[];
+    if (program['name']?.toString().trim().isNotEmpty != true) issues.add('اسم البرنامج غير محدد');
+    if (program['objective']?.toString().trim().isNotEmpty != true) issues.add('الهدف العام للبرنامج غير محدد');
+    final units = await getTrainingSessions(programId);
+    if (units.isEmpty) issues.add('يجب إضافة وحدة تدريبية واحدة على الأقل');
+    for (final unit in units) {
+      if (unit['review_status'] != 'approved') {
+        issues.add('الوحدة بتاريخ ${unit['session_date']} لم تعتمد من المدرب');
+      }
+    }
+    return issues;
+  }
+
+  Future<void> submitTrainingProgramForReview(int programId, {required String coachName, String? notes}) async {
+    if (coachName.trim().isEmpty) throw ArgumentError('اسم المدرب مطلوب');
+    final issues = await getProgramReviewIssues(programId);
+    if (issues.isNotEmpty) throw StateError(issues.join('؛ '));
+    final db = await database;
+    await db.transaction((txn) async {
+      await txn.update('training_programs', {
+        'review_status': 'pending_review', 'approved_by': null, 'approved_at': null,
+        'review_notes': notes?.trim(),
+      }, where: 'id = ?', whereArgs: [programId]);
+      await txn.insert('training_program_reviews', {
+        'program_id': programId, 'action': 'submitted', 'coach_name': coachName.trim(),
+        'notes': notes?.trim(), 'created_at': DateTime.now().toIso8601String(),
+      });
+    });
+  }
+
+  Future<void> reviewTrainingProgram(int programId, {required bool approve, required String coachName, String? notes}) async {
+    if (coachName.trim().isEmpty) throw ArgumentError('اسم المدرب مطلوب');
+    final db = await database;
+    final rows = await db.query('training_programs', columns: ['review_status'],
+      where: 'id = ?', whereArgs: [programId], limit: 1);
+    if (rows.isEmpty || rows.first['review_status'] != 'pending_review') {
+      throw StateError('يجب إرسال البرنامج للمراجعة أولاً');
+    }
+    if (approve) {
+      final issues = await getProgramReviewIssues(programId);
+      if (issues.isNotEmpty) throw StateError(issues.join('؛ '));
+    }
+    final now = DateTime.now().toIso8601String();
+    await db.transaction((txn) async {
+      await txn.update('training_programs', {
+        'review_status': approve ? 'approved' : 'rejected',
+        'approved_by': approve ? coachName.trim() : null,
+        'approved_at': approve ? now : null,
+        'review_notes': notes?.trim(),
+      }, where: 'id = ?', whereArgs: [programId]);
+      await txn.insert('training_program_reviews', {
+        'program_id': programId, 'action': approve ? 'approved' : 'rejected',
+        'coach_name': coachName.trim(), 'notes': notes?.trim(), 'created_at': now,
+      });
+    });
+  }
+
+  Future<List<Map<String, Object?>>> getTrainingProgramReviews(int programId) async =>
+      (await database).query('training_program_reviews', where: 'program_id = ?',
+        whereArgs: [programId], orderBy: 'created_at DESC, id DESC');
+
   Future<int> addTrainingSession({
     required int programId, required String sessionDate, required String phase,
     required String objective, required int durationMinutes, required String intensity,
     String? warmup, required String mainContent, String? cooldown, String? notes,
   }) async {
-    return (await database).insert('training_sessions', {
-      'program_id': programId, 'session_date': sessionDate, 'phase': phase,
-      'objective': objective.trim(), 'duration_minutes': durationMinutes,
-      'intensity': intensity, 'warmup': warmup, 'main_content': mainContent.trim(),
-      'cooldown': cooldown, 'notes': notes, 'created_at': DateTime.now().toIso8601String(),
+    final db = await database;
+    return db.transaction((txn) async {
+      final id = await txn.insert('training_sessions', {
+        'program_id': programId, 'session_date': sessionDate, 'phase': phase,
+        'objective': objective.trim(), 'duration_minutes': durationMinutes,
+        'intensity': intensity, 'warmup': warmup, 'main_content': mainContent.trim(),
+        'cooldown': cooldown, 'notes': notes, 'created_at': DateTime.now().toIso8601String(),
+      });
+      await _invalidateProgramReview(txn, programId, reason: 'إضافة وحدة تدريبية جديدة إلى البرنامج');
+      return id;
     });
   }
 
@@ -735,9 +873,11 @@ class AppDatabase {
       (await database).query('training_sessions', where: 'program_id = ?', whereArgs: [programId], orderBy: 'session_date ASC, id ASC');
 
   Future<void> _invalidateSessionReview(Transaction txn, int sessionId) async {
-    final rows = await txn.query('training_sessions', columns: ['review_status','approved_by'], where: 'id = ?', whereArgs: [sessionId], limit: 1);
+    final rows = await txn.query('training_sessions', columns: ['review_status','program_id'],
+      where: 'id = ?', whereArgs: [sessionId], limit: 1);
     if (rows.isEmpty) return;
     final wasApproved = rows.first['review_status'] == 'approved';
+    final programId = rows.first['program_id'] as int;
     await txn.update('training_sessions', {
       'review_status': 'draft', 'approved_by': null, 'approved_at': null, 'review_notes': null,
     }, where: 'id = ?', whereArgs: [sessionId]);
@@ -748,6 +888,7 @@ class AppDatabase {
         'created_at': DateTime.now().toIso8601String(),
       });
     }
+    await _invalidateProgramReview(txn, programId, reason: 'تعديل أو إعادة مراجعة وحدة تابعة للبرنامج');
   }
 
   Future<List<String>> getSessionReviewIssues(int sessionId) async {
@@ -801,6 +942,12 @@ class AppDatabase {
         'session_id':sessionId,'action':approve ? 'approved' : 'rejected',
         'coach_name':coachName.trim(),'notes':notes?.trim(),'created_at':now,
       });
+      final parent = await txn.query('training_sessions', columns: ['program_id'],
+        where: 'id = ?', whereArgs: [sessionId], limit: 1);
+      if (parent.isNotEmpty) {
+        await _invalidateProgramReview(txn, parent.first['program_id'] as int,
+          reason: 'تغيرت حالة اعتماد إحدى الوحدات التابعة للبرنامج');
+      }
     });
   }
 
@@ -810,8 +957,18 @@ class AppDatabase {
   Future<int> updateTrainingSessionStatus(int id, {required bool completed}) async =>
       (await database).update('training_sessions', {'completed': completed ? 1 : 0}, where: 'id = ?', whereArgs: [id]);
 
-  Future<int> deleteTrainingSession(int id) async =>
-      (await database).delete('training_sessions', where: 'id = ?', whereArgs: [id]);
+  Future<int> deleteTrainingSession(int id) async {
+    final db = await database;
+    return db.transaction((txn) async {
+      final rows = await txn.query('training_sessions', columns: ['program_id'],
+        where: 'id = ?', whereArgs: [id], limit: 1);
+      if (rows.isEmpty) return 0;
+      final programId = rows.first['program_id'] as int;
+      final result = await txn.delete('training_sessions', where: 'id = ?', whereArgs: [id]);
+      await _invalidateProgramReview(txn, programId, reason: 'حذف وحدة تدريبية من البرنامج');
+      return result;
+    });
+  }
 
 
   /// Saves the athlete's post-session rating of perceived exertion (0-10).

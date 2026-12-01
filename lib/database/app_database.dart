@@ -17,7 +17,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach.db');
     _database = await openDatabase(
       dbPath,
-      version: 4,
+      version: 5,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -102,6 +102,21 @@ class AppDatabase {
       )
     ''');
     await db.execute('''
+      CREATE TABLE IF NOT EXISTS training_load_records(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id INTEGER NOT NULL,
+        athlete_id INTEGER NOT NULL,
+        rpe REAL NOT NULL CHECK(rpe >= 0 AND rpe <= 10),
+        actual_duration_minutes INTEGER NOT NULL CHECK(actual_duration_minutes > 0),
+        session_load REAL NOT NULL,
+        notes TEXT,
+        recorded_at TEXT NOT NULL,
+        UNIQUE(session_id, athlete_id),
+        FOREIGN KEY(session_id) REFERENCES training_sessions(id) ON DELETE CASCADE,
+        FOREIGN KEY(athlete_id) REFERENCES athletes(id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute('''
       CREATE TABLE IF NOT EXISTS test_records(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         athlete_id INTEGER NOT NULL,
@@ -140,6 +155,7 @@ class AppDatabase {
     final tests = await db.query('test_records', orderBy: 'id');
     final programs = await db.query('training_programs', orderBy: 'id');
     final sessions = await db.query('training_sessions', orderBy: 'id');
+    final trainingLoads = await db.query('training_load_records', orderBy: 'id');
     return jsonEncode({
       'format': 'WRESTLING_AI_COACH_BACKUP',
       'version': 1,
@@ -150,6 +166,7 @@ class AppDatabase {
       'test_records': tests,
       'training_programs': programs,
       'training_sessions': sessions,
+      'training_load_records': trainingLoads,
     });
   }
 
@@ -176,9 +193,11 @@ class AppDatabase {
     final tests = rows('test_records');
     final programs = decoded['training_programs'] == null ? <Map<String, Object?>>[] : rows('training_programs');
     final sessions = decoded['training_sessions'] == null ? <Map<String, Object?>>[] : rows('training_sessions');
+    final trainingLoads = decoded['training_load_records'] == null ? <Map<String, Object?>>[] : rows('training_load_records');
 
     final db = await database;
     await db.transaction((txn) async {
+      await txn.delete('training_load_records');
       await txn.delete('training_sessions');
       await txn.delete('training_programs');
       await txn.delete('test_records');
@@ -203,6 +222,9 @@ class AppDatabase {
       }
       for (final row in sessions) {
         await txn.insert('training_sessions', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final row in trainingLoads) {
+        await txn.insert('training_load_records', row, conflictAlgorithm: ConflictAlgorithm.replace);
       }
     });
   }
@@ -243,6 +265,53 @@ class AppDatabase {
 
   Future<int> deleteTrainingSession(int id) async =>
       (await database).delete('training_sessions', where: 'id = ?', whereArgs: [id]);
+
+
+  /// Saves the athlete's post-session rating of perceived exertion (0-10).
+  /// Internal session load = session RPE × actual duration in minutes.
+  Future<int> saveTrainingLoad({
+    required int sessionId,
+    required int athleteId,
+    required double rpe,
+    required int actualDurationMinutes,
+    String? notes,
+  }) async {
+    if (rpe < 0 || rpe > 10) throw ArgumentError('يجب أن تكون قيمة RPE بين 0 و10');
+    if (actualDurationMinutes <= 0) throw ArgumentError('مدة الوحدة الفعلية يجب أن تكون أكبر من صفر');
+    final db = await database;
+    final now = DateTime.now().toIso8601String();
+    return db.insert('training_load_records', {
+      'session_id': sessionId,
+      'athlete_id': athleteId,
+      'rpe': rpe,
+      'actual_duration_minutes': actualDurationMinutes,
+      'session_load': rpe * actualDurationMinutes,
+      'notes': notes,
+      'recorded_at': now,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<List<Map<String, Object?>>> getAthleteTrainingLoads(int athleteId, {int limit = 30}) async {
+    return (await database).rawQuery('''
+      SELECT l.*, s.session_date, s.phase, s.objective, s.program_id, p.name AS program_name
+      FROM training_load_records l
+      JOIN training_sessions s ON s.id = l.session_id
+      JOIN training_programs p ON p.id = s.program_id
+      WHERE l.athlete_id = ?
+      ORDER BY s.session_date DESC, l.id DESC
+      LIMIT ?
+    ''', [athleteId, limit]);
+  }
+
+  Future<double> getAthleteTrainingLoadBetween(int athleteId, String startIso, String endIso) async {
+    final rows = await (await database).rawQuery('''
+      SELECT COALESCE(SUM(l.session_load), 0) AS total
+      FROM training_load_records l
+      JOIN training_sessions s ON s.id = l.session_id
+      WHERE l.athlete_id = ? AND s.session_date >= ? AND s.session_date < ?
+    ''', [athleteId, startIso, endIso]);
+    return (rows.first['total'] as num).toDouble();
+  }
 
   Future<int> addAthlete(Athlete athlete) async {
     return (await database).insert('athletes', athlete.toMap());

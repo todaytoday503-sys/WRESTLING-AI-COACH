@@ -8,6 +8,7 @@ import 'backup_screen.dart';
 import 'skills_screen.dart';
 import 'progress_screen.dart';
 import 'training_screen.dart';
+import 'training_load_screen.dart';
 class HomeScreen extends StatelessWidget{
  const HomeScreen({super.key});
  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('WRESTLING AI COACH'),actions:[IconButton(icon:const Icon(Icons.info_outline),onPressed:()=>showAboutDialog(context:context,applicationName:'WRESTLING AI COACH',applicationVersion:'1.2.0',children:const[Text('إدارة علمية لبيانات المصارعين والاختبارات وتطور الأداء.')]))]),
@@ -19,6 +20,7 @@ class HomeScreen extends StatelessWidget{
  _Menu(icon:Icons.fitness_center,title:'الاختبارات البدنية',sub:'تسجيل نتائج الاختبارات',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const TestsScreen()))),
  _Menu(icon:Icons.sports_martial_arts,title:'تقييم المهارات الفنية',sub:'تقييم مهارات الوقوف والأرضي والهجوم والدفاع حسب أسلوب المصارعة',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const SkillsScreen()))),
  _Menu(icon:Icons.calendar_month,title:'البرامج والوحدات التدريبية',sub:'إنشاء البرامج وتخطيط الوحدات ومتابعة التنفيذ',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const TrainingScreen()))),
+ _Menu(icon:Icons.monitor_heart,title:'متابعة الحمل التدريبي',sub:'تسجيل RPE وحساب الحمل الداخلي لكل مصارع',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const TrainingLoadScreen()))),
  _Menu(icon:Icons.show_chart,title:'متابعة تطور المصارع',sub:'مقارنة أحدث القياسات بالقياسات السابقة',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const ProgressScreen()))),
  _Menu(icon:Icons.picture_as_pdf,title:'التقارير PDF',sub:'تقرير المصارع وسجل الوزن والاختبارات',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const ReportsScreen()))),
  _Menu(icon:Icons.summarize,title:'تقارير الفرق PDF',sub:'ملخص المصارعين والاختبارات والمهارات لكل فريق',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const TeamReportsScreen()))),

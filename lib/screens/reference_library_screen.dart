@@ -245,6 +245,7 @@ class _ReferenceLibraryScreenState extends State<ReferenceLibraryScreen> {
     final query = TextEditingController();
     List<Map<String, Object?>> pages = [];
     bool loading = true;
+    bool initialLoadStarted = false;
     String? error;
     await showDialog<void>(
       context: context,
@@ -262,10 +263,11 @@ class _ReferenceLibraryScreenState extends State<ReferenceLibraryScreen> {
               setDialog(() { error = e.toString(); loading = false; });
             }
           }
-          if (loading && pages.isEmpty && error == null) {
-            // Initial load is triggered once by the dialog's first frame.
+          if (!initialLoadStarted && loading && pages.isEmpty && error == null) {
+            // Schedule the initial page load only once, even if the dialog rebuilds.
+            initialLoadStarted = true;
             WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (dialogContext.mounted && loading) loadPages();
+              if (dialogContext.mounted) loadPages();
             });
           }
           return AlertDialog(

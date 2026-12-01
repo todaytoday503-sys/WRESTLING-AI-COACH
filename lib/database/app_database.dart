@@ -1264,11 +1264,13 @@ class AppDatabase {
       ''', [sessionId]);
 
   Future<int> updateSessionExercise(int id, {
-    required String objectiveLink, required int sets, required String reps,
-    int? workSeconds, required int restSeconds, required String intensity,
+    required String objectiveLink, int? sets, String? reps,
+    int? workSeconds, int? restSeconds, String? intensity,
     String? coachNotes,
   }) async {
-    if (sets < 1 || restSeconds < 0 || (workSeconds != null && workSeconds < 1)) {
+    if ((sets != null && sets < 1) ||
+        (restSeconds != null && restSeconds < 0) ||
+        (workSeconds != null && workSeconds < 1)) {
       throw ArgumentError('تحقق من المجموعات وأزمنة العمل والراحة');
     }
     final db = await database;
@@ -1276,9 +1278,9 @@ class AppDatabase {
       final rows = await txn.query('session_exercises', columns: ['session_id'], where: 'id = ?', whereArgs: [id], limit: 1);
       if (rows.isEmpty) return 0;
       final result = await txn.update('session_exercises', {
-        'objective_link': objectiveLink.trim(), 'sets': sets, 'reps': reps.trim(),
+        'objective_link': objectiveLink.trim(), 'sets': sets, 'reps': reps?.trim(),
         'work_seconds': workSeconds, 'rest_seconds': restSeconds,
-        'intensity': intensity, 'coach_notes': coachNotes?.trim(),
+        'intensity': intensity?.trim(), 'coach_notes': coachNotes?.trim(),
       }, where: 'id = ?', whereArgs: [id]);
       await _invalidateSessionReview(txn, rows.first['session_id'] as int);
       return result;

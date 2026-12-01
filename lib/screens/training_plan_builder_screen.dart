@@ -133,7 +133,15 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       for (final athlete in selectedAthletes) {
         final records = await db.getTests(athlete.id!);
         final latestByTest = <String, Map<String, Object?>>{};
+        var skillAssessments = 0;
+        var physicalTests = 0;
         for (final record in records) {
+          final metadata = record['values_json']?.toString() ?? '';
+          if (metadata.contains('"record_type"') && metadata.contains('skill_assessment')) {
+            skillAssessments++;
+          } else {
+            physicalTests++;
+          }
           final testName = record['test_name']?.toString() ?? 'اختبار غير مسمى';
           latestByTest.putIfAbsent(testName, () => record);
         }
@@ -142,7 +150,8 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           final unit = entry.value['unit']?.toString() ?? '';
           return '${entry.key}: ${value ?? 'غير مسجل'} $unit';
         }).join('؛ ');
-        assessmentLines.add('${athlete.name} (${athlete.wrestlingStyle}) — ${recentSummary.isEmpty ? 'لا توجد نتائج اختبارات مسجلة بعد' : recentSummary}');
+        final coverage = 'سجلات القياس: ${records.length} • اختبارات بدنية: $physicalTests • تقييمات مهارية: $skillAssessments';
+        assessmentLines.add('${athlete.name} (${athlete.wrestlingStyle}) — $coverage. ${recentSummary.isEmpty ? 'لا توجد نتائج اختبارات مسجلة بعد؛ يلزم تقييم المصارع قبل تخصيص المحتوى.' : recentSummary}');
       }
 
       final endDate = DateTime(_start.year, _start.month + months, _start.day);
@@ -151,7 +160,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       final assessmentContext = assessmentLines.isEmpty
           ? 'لا توجد ملخصات اختبارات متاحة.'
           : assessmentLines.join('\n');
-      final programObjective = '${_objective.text.trim()}\nالفئة: $_ageGroup • الأسلوب: $_style\n\nملخص أحدث نتائج المصارعين المختارين (للاطلاع والمراجعة، دون تصنيف معياري):\n$assessmentContext\n\nملاحظة: مسودة تخطيط أولية قابلة للتعديل، وليست وصفة تدريبية معتمدة.';
+      final programObjective = '${_objective.text.trim()}\nالفئة: $_ageGroup • الأسلوب: $_style\n\nتحليل بيانات المصارعين المختارين (عدد السجلات وأحدث نتائج الاختبارات والتقييمات المهارية؛ للاطلاع والمراجعة دون تصنيف معياري):\n$assessmentContext\n\nملاحظة تحليلية: هذه البيانات تصف القياسات المسجلة فقط؛ لا تستنتج مستوى معياريًا أو نضجًا بيولوجيًا، ولا تُستخدم وحدها لتحديد الشدة أو الجرعات. مسودة تخطيط أولية قابلة للتعديل وليست وصفة تدريبية معتمدة.';
       final programId = await db.addTrainingProgram(
         name: _name.text.trim(),
         startDate: _start.toIso8601String(),

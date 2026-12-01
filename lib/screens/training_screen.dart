@@ -208,12 +208,12 @@ class _TrainingScreenState extends State<TrainingScreen> {
     }
     int? selected = available.first['id'] as int;
     final objective = TextEditingController();
-    final sets = TextEditingController(text: '3');
-    final reps = TextEditingController(text: '8');
+    final sets = TextEditingController();
+    final reps = TextEditingController();
     final work = TextEditingController();
-    final rest = TextEditingController(text: '60');
+    final rest = TextEditingController();
     final notes = TextEditingController();
-    String intensity = 'متوسطة';
+    String intensity = 'يحددها المدرب';
     final ok = await showDialog<bool>(context: context, builder: (ctx) =>
       StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
         title: const Text('إضافة تمرين معتمد إلى الوحدة'),
@@ -226,18 +226,18 @@ class _TrainingScreenState extends State<TrainingScreen> {
             )).toList(),
             onChanged: (v) => setDialog(() => selected = v)),
           TextField(controller: objective, decoration: const InputDecoration(labelText: 'ارتباطه بهدف الوحدة / الموقف المصارعي')),
-          TextField(controller: sets, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'المجموعات')),
-          TextField(controller: reps, decoration: const InputDecoration(labelText: 'التكرارات / المسافة')),
+          TextField(controller: sets, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'المجموعات (اختياري — يحددها المدرب)')),
+          TextField(controller: reps, decoration: const InputDecoration(labelText: 'التكرارات / المسافة (اختياري)')),
           TextField(controller: work, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن العمل بالثواني (اختياري)')),
-          TextField(controller: rest, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الراحة بالثواني')),
+          TextField(controller: rest, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الراحة بالثواني (اختياري)')),
           DropdownButtonFormField<String>(value: intensity, decoration: const InputDecoration(labelText: 'الشدة المحددة من المدرب'),
-            items: const ['منخفضة','متوسطة','مرتفعة','قصوى'].map((v) => DropdownMenuItem(value:v, child:Text(v))).toList(),
+            items: const ['يحددها المدرب','منخفضة','متوسطة','مرتفعة','قصوى'].map((v) => DropdownMenuItem(value:v, child:Text(v))).toList(),
             onChanged: (v) => setDialog(() => intensity = v ?? intensity)),
           TextField(controller: notes, maxLines: 2, decoration: const InputDecoration(labelText: 'ملاحظات المدرب')),
         ])),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, selected != null && (int.tryParse(sets.text) ?? 0) > 0 && (int.tryParse(rest.text) ?? -1) >= 0), child: const Text('ربط بالوحدة')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, selected != null && (sets.text.trim().isEmpty || (int.tryParse(sets.text) ?? 0) > 0) && (rest.text.trim().isEmpty || (int.tryParse(rest.text) ?? -1) >= 0) && (work.text.trim().isEmpty || (int.tryParse(work.text) ?? 0) > 0)), child: const Text('ربط بالوحدة')),
         ],
       )),
     );
@@ -248,7 +248,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
           orderIndex: (await AppDatabase.instance.getSessionExercises(unit['id'] as int)).length,
           objectiveLink: objective.text.trim(), sets: int.tryParse(sets.text),
           reps: reps.text.trim(), workSeconds: int.tryParse(work.text),
-          restSeconds: int.tryParse(rest.text), intensity: intensity, coachNotes: notes.text.trim(),
+          restSeconds: int.tryParse(rest.text), intensity: intensity == 'يحددها المدرب' ? null : intensity, coachNotes: notes.text.trim(),
         );
         if (mounted) setState(_load);
         _message('تم ربط التمرين بالوحدة');
@@ -259,12 +259,12 @@ class _TrainingScreenState extends State<TrainingScreen> {
 
   Future<void> _editSessionExercise(Map<String,Object?> exercise) async {
     final objective = TextEditingController(text: exercise['objective_link']?.toString() ?? '');
-    final sets = TextEditingController(text: exercise['sets']?.toString() ?? '3');
+    final sets = TextEditingController(text: exercise['sets']?.toString() ?? '');
     final reps = TextEditingController(text: exercise['reps']?.toString() ?? '');
     final work = TextEditingController(text: exercise['work_seconds']?.toString() ?? '');
-    final rest = TextEditingController(text: exercise['rest_seconds']?.toString() ?? '60');
+    final rest = TextEditingController(text: exercise['rest_seconds']?.toString() ?? '');
     final notes = TextEditingController(text: exercise['coach_notes']?.toString() ?? '');
-    String intensity = exercise['intensity']?.toString() ?? 'متوسطة';
+    String intensity = exercise['intensity']?.toString() ?? 'يحددها المدرب';
     final ok = await showDialog<bool>(context: context, builder: (ctx) =>
       StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
         title: Text('تعديل جرعة: ' + (exercise['exercise_name'] as String)),
@@ -275,22 +275,22 @@ class _TrainingScreenState extends State<TrainingScreen> {
           TextField(controller: work, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن العمل بالثواني (اختياري)')),
           TextField(controller: rest, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الراحة بالثواني')),
           DropdownButtonFormField<String>(value: intensity, decoration: const InputDecoration(labelText: 'الشدة المحددة من المدرب'),
-            items: const ['منخفضة','متوسطة','مرتفعة','قصوى'].map((v) => DropdownMenuItem(value:v, child:Text(v))).toList(),
+            items: const ['يحددها المدرب','منخفضة','متوسطة','مرتفعة','قصوى'].map((v) => DropdownMenuItem(value:v, child:Text(v))).toList(),
             onChanged: (v) => setDialog(() => intensity = v ?? intensity)),
           TextField(controller: notes, maxLines: 2, decoration: const InputDecoration(labelText: 'ملاحظات المدرب')),
         ])),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, (int.tryParse(sets.text) ?? 0) > 0 && (int.tryParse(rest.text) ?? -1) >= 0 && (work.text.trim().isEmpty || (int.tryParse(work.text) ?? 0) > 0)), child: const Text('حفظ الجرعة')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, (sets.text.trim().isEmpty || (int.tryParse(sets.text) ?? 0) > 0) && (rest.text.trim().isEmpty || (int.tryParse(rest.text) ?? -1) >= 0) && (work.text.trim().isEmpty || (int.tryParse(work.text) ?? 0) > 0)), child: const Text('حفظ الجرعة')),
         ],
       )),
     );
     if (ok == true) {
       try {
         await AppDatabase.instance.updateSessionExercise(exercise['id'] as int,
-          objectiveLink: objective.text, sets: int.parse(sets.text), reps: reps.text,
-          workSeconds: int.tryParse(work.text), restSeconds: int.parse(rest.text),
-          intensity: intensity, coachNotes: notes.text);
+          objectiveLink: objective.text, sets: int.tryParse(sets.text), reps: reps.text.trim().isEmpty ? null : reps.text,
+          workSeconds: int.tryParse(work.text), restSeconds: int.tryParse(rest.text),
+          intensity: intensity == 'يحددها المدرب' ? null : intensity, coachNotes: notes.text);
         if (mounted) setState(_load);
         _message('تم تحديث بيانات التمرين في الوحدة');
       } catch (e) { _message('تعذر تحديث التمرين: $e'); }

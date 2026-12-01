@@ -28,6 +28,7 @@ class AppDatabase {
         // Upgrade safely from earlier app versions without assuming that
         // every table from an intermediate build was already created.
         await _ensureAthleteColumns(db);
+        await _ensureExerciseColumns(db);
         await _createCurrentTables(db);
       },
     );
@@ -219,6 +220,25 @@ class AppDatabase {
     }
   }
 
+  
+  Future<void> _ensureExerciseColumns(DatabaseExecutor db) async {
+    final tables = await db.rawQuery('PRAGMA table_info(exercise_library)');
+    if (tables.isEmpty) return;
+    final columns = tables.map((row) => row['name'] as String).toSet();
+    const additions = <String, String>{
+      'wrestling_situation': 'TEXT',
+      'technical_focus': 'TEXT',
+      'common_errors': 'TEXT',
+      'progression': 'TEXT',
+      'regression': 'TEXT',
+      'contraindications': 'TEXT',
+    };
+    for (final entry in additions.entries) {
+      if (!columns.contains(entry.key)) {
+        await db.execute('ALTER TABLE exercise_library ADD COLUMN ${entry.key} ${entry.value}');
+      }
+    }
+  }
 
   Future<String> exportBackupJson() async {
     final db = await database;
@@ -459,7 +479,22 @@ class AppDatabase {
   }) async {
     const allowed = {'needs_review','source_verified','coach_approved'};
     if (!allowed.contains(reviewStatus)) throw ArgumentError('حالة المراجعة غير صحيحة');
-    return (await database).update('exercise_library', {
+    final db = await database;
+    if (reviewStatus == 'coach_approved') {
+      final rows = await db.query('exercise_library',
+        columns: ['source_title','source_author','source_year','source_page','source_url'],
+        where: 'id = ?', whereArgs: [id], limit: 1);
+      if (rows.isEmpty) throw StateError('التمرين غير موجود');
+      final source = rows.first;
+      final hasPageOrUrl = (source['source_page']?.toString().trim().isNotEmpty ?? false) ||
+          (source['source_url']?.toString().trim().isNotEmpty ?? false);
+      if ((source['source_title']?.toString().trim().isEmpty ?? true) ||
+          (source['source_author']?.toString().trim().isEmpty ?? true) ||
+          source['source_year'] == null || !hasPageOrUrl) {
+        throw StateError('لا يمكن اعتماد التمرين قبل استكمال بيانات المرجع: العنوان والمؤلف والسنة والصفحة أو الرابط');
+      }
+    }
+    return db.update('exercise_library', {
       'review_status': reviewStatus, 'coach_notes': coachNotes,
       'updated_at': DateTime.now().toIso8601String(),
     }, where: 'id = ?', whereArgs: [id]);

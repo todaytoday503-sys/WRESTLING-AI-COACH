@@ -27,6 +27,12 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
     final equipment = TextEditingController();
     final dosage = TextEditingController();
     final safety = TextEditingController();
+    final situation = TextEditingController();
+    final focus = TextEditingController();
+    final errors = TextEditingController();
+    final progression = TextEditingController();
+    final regression = TextEditingController();
+    final contraindications = TextEditingController();
     final source = TextEditingController();
     final author = TextEditingController();
     final year = TextEditingController();
@@ -44,6 +50,12 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
           TextField(controller: desc, maxLines: 2, decoration: const InputDecoration(labelText: 'وصف التمرين والغرض منه')),
           TextField(controller: steps, maxLines: 3, decoration: const InputDecoration(labelText: 'خطوات الأداء')),
           TextField(controller: targets, decoration: const InputDecoration(labelText: 'القدرات أو المهارات المستهدفة')),
+          TextField(controller: situation, maxLines: 2, decoration: const InputDecoration(labelText: 'الموقف المصارعي الذي يخدمه التمرين')),
+          TextField(controller: focus, maxLines: 2, decoration: const InputDecoration(labelText: 'التركيز الفني / التكتيكي')),
+          TextField(controller: errors, maxLines: 2, decoration: const InputDecoration(labelText: 'الأخطاء الشائعة أثناء الأداء')),
+          TextField(controller: progression, maxLines: 2, decoration: const InputDecoration(labelText: 'التدرج / زيادة الصعوبة')),
+          TextField(controller: regression, maxLines: 2, decoration: const InputDecoration(labelText: 'التبسيط / خفض الصعوبة')),
+          TextField(controller: contraindications, maxLines: 2, decoration: const InputDecoration(labelText: 'موانع الاستخدام والقيود الخاصة')),
           TextField(controller: equipment, decoration: const InputDecoration(labelText: 'الأدوات المطلوبة')),
           TextField(controller: dosage, maxLines: 2, decoration: const InputDecoration(labelText: 'ملاحظات الجرعة (تحتاج مراجعة علمية)')),
           TextField(controller: safety, maxLines: 2, decoration: const InputDecoration(labelText: 'احتياطات السلامة والقيود')),
@@ -68,6 +80,9 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
         await AppDatabase.instance.addExerciseLibraryEntry(
           exerciseName: name.text, category: cat, description: desc.text,
           executionSteps: steps.text, targetCapacities: targets.text,
+          wrestlingSituation: situation.text, technicalFocus: focus.text,
+          commonErrors: errors.text, progression: progression.text,
+          regression: regression.text, contraindications: contraindications.text,
           ageGroup: age, wrestlingStyle: ws, equipment: equipment.text,
           dosageNotes: dosage.text, safetyNotes: safety.text,
           sourceTitle: source.text, sourceAuthor: author.text,
@@ -77,7 +92,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
         message('تم الحفظ كمسودة تحتاج إلى مراجعة');
       } catch (e) { message('تعذر الحفظ: ' + e.toString()); }
     }
-    for (final c in [name,desc,steps,targets,equipment,dosage,safety,source,author,year,page,url]) { c.dispose(); }
+    for (final c in [name,desc,steps,targets,equipment,dosage,safety,situation,focus,errors,progression,regression,contraindications,source,author,year,page,url]) { c.dispose(); }
   }
 
   String statusText(String? s) {
@@ -144,6 +159,12 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
             children: [
               if ((e['description'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text(e['description'] as String)),
               if ((e['target_capacities'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('المستهدف: ' + (e['target_capacities'] as String))),
+              if ((e['wrestling_situation'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('الموقف المصارعي: ' + (e['wrestling_situation'] as String))),
+              if ((e['technical_focus'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('التركيز الفني: ' + (e['technical_focus'] as String))),
+              if ((e['common_errors'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('الأخطاء الشائعة: ' + (e['common_errors'] as String))),
+              if ((e['progression'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('التدرج: ' + (e['progression'] as String))),
+              if ((e['regression'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('التبسيط: ' + (e['regression'] as String))),
+              if ((e['contraindications'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('القيود: ' + (e['contraindications'] as String))),
               if ((e['equipment'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('الأدوات: ' + (e['equipment'] as String))),
               if ((e['safety_notes'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('السلامة: ' + (e['safety_notes'] as String))),
               if ((e['source_title'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('المصدر: ' + (e['source_title'] as String) + ' ' + (e['source_author'] ?? '').toString() + ' ' + (e['source_year'] ?? '').toString())),

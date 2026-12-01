@@ -1102,7 +1102,7 @@ class AppDatabase {
     final now = DateTime.now().toIso8601String();
     return db.update('knowledge_rules', {
       'review_status': reviewStatus,
-      'review_notes': recordedNotes,
+      'review_notes': notes?.trim(),
       'approved_by': reviewStatus == 'approved' ? reviewer.trim() : null,
       'approved_at': reviewStatus == 'approved' ? now : null,
       'updated_at': now,
@@ -1460,7 +1460,7 @@ class AppDatabase {
     await db.transaction((txn) async {
       await txn.update('training_programs', {
         'review_status': 'pending_review', 'approved_by': null, 'approved_at': null,
-        'review_notes': recordedNotes,
+        'review_notes': notes?.trim(),
       }, where: 'id = ?', whereArgs: [programId]);
       await txn.insert('training_program_reviews', {
         'program_id': programId, 'action': 'submitted', 'coach_name': coachName.trim(),
@@ -1493,7 +1493,7 @@ class AppDatabase {
         'review_status': approve ? 'approved' : 'rejected',
         'approved_by': approve ? coachName.trim() : null,
         'approved_at': approve ? now : null,
-        'review_notes': notes?.trim(),
+        'review_notes': recordedNotes,
       }, where: 'id = ?', whereArgs: [programId]);
       await txn.insert('training_program_reviews', {
         'program_id': programId, 'action': approve ? 'approved' : 'rejected',
@@ -1652,7 +1652,7 @@ class AppDatabase {
         'review_status': approve ? 'approved' : 'rejected',
         'approved_by': approve ? coachName.trim() : null,
         'approved_at': approve ? now : null,
-        'review_notes': notes?.trim(),
+        'review_notes': recordedNotes,
       }, where:'id = ?', whereArgs:[sessionId]);
       await txn.insert('training_session_reviews', {
         'session_id':sessionId,'action':approve ? 'approved' : 'rejected',

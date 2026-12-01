@@ -121,8 +121,11 @@ class _KnowledgeBaseScreenState extends State<KnowledgeBaseScreen> {
 
 
   Future<void> showRuleDetails(Map<String, Object?> item) async {
-    final sources = await AppDatabase.instance.getKnowledgeRuleSources(item['id'] as int);
-    final reviewHistory = await AppDatabase.instance.getKnowledgeRuleReviews(item['id'] as int);
+    final ruleId = item['id'] as int;
+    final sources = await AppDatabase.instance.getKnowledgeRuleSources(ruleId);
+    final reviewHistory = await AppDatabase.instance.getKnowledgeRuleReviews(ruleId);
+    final versions = await AppDatabase.instance.getKnowledgeRuleVersions(ruleId);
+    final changeLog = await AppDatabase.instance.getKnowledgeRuleChangeLog(ruleId);
     if (!mounted) return;
     showDialog<void>(context: context, builder: (ctx) => AlertDialog(
       title: Text(item['title']?.toString() ?? ''),
@@ -156,6 +159,30 @@ class _KnowledgeBaseScreenState extends State<KnowledgeBaseScreen> {
               if ((source['evidence_note']?.toString() ?? '').isNotEmpty)
                 Text('وجه الاستدلال: ${source['evidence_note']}'),
             ]),
+          )),
+          const Divider(),
+          const Text('سجل إصدارات القاعدة', style: TextStyle(fontWeight: FontWeight.bold)),
+          if (versions.isEmpty) const Text('لا توجد نسخ سابقة محفوظة؛ ستظهر هنا النسخ قبل أي تعديل لاحق.'),
+          ...versions.map((version) => Card(
+            margin: const EdgeInsets.only(top: 6),
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('نسخة سابقة — ${version['created_at']}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                Text('العنوان: ${version['title']}'),
+                Text('الحالة السابقة: ${statusLabel(version['previous_review_status']?.toString() ?? 'draft')}'),
+                Text('المعتمد السابق: ${version['previous_approved_by'] ?? 'لا يوجد'}'),
+                Text('عدّل بواسطة: ${version['changed_by'] ?? 'غير محدد'}'),
+                Text('سبب التعديل: ${version['change_reason'] ?? 'غير مسجل'}'),
+              ]),
+            ),
+          )),
+          const Divider(),
+          const Text('سجل تغييرات القاعدة', style: TextStyle(fontWeight: FontWeight.bold)),
+          if (changeLog.isEmpty) const Text('لا توجد تغييرات مسجلة.'),
+          ...changeLog.map((entry) => Padding(
+            padding: const EdgeInsets.only(top: 5),
+            child: Text('${entry['action']} — ${entry['changed_by']} — ${entry['created_at']}\\nالسبب: ${entry['change_reason']}'),
           )),
           const Divider(),
           const Text('سجل المراجعة والاعتماد', style: TextStyle(fontWeight: FontWeight.bold)),

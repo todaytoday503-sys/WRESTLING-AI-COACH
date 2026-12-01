@@ -132,6 +132,73 @@ class _TrainingScreenState extends State<TrainingScreen> {
     objective.dispose(); minutes.dispose(); warmup.dispose(); main.dispose(); cooldown.dispose(); notes.dispose();
   }
 
+  Future<void> _editSession(Map<String,Object?> unit) async {
+    final objective = TextEditingController(text: unit['objective']?.toString() ?? '');
+    final minutes = TextEditingController(text: unit['duration_minutes']?.toString() ?? '90');
+    final warmup = TextEditingController(text: unit['warmup']?.toString() ?? '');
+    final main = TextEditingController(text: unit['main_content']?.toString() ?? '');
+    final cooldown = TextEditingController(text: unit['cooldown']?.toString() ?? '');
+    final notes = TextEditingController(text: unit['notes']?.toString() ?? '');
+    DateTime date = DateTime.tryParse(unit['session_date']?.toString() ?? '') ?? DateTime.now();
+    String phase = unit['phase']?.toString() ?? 'الإعداد العام';
+    String intensity = unit['intensity']?.toString() ?? 'متوسطة';
+    const phases = ['الإعداد العام','الإعداد الخاص','ما قبل المنافسات','المنافسات','الانتقالية'];
+    const intensities = ['منخفضة','متوسطة','مرتفعة','قصوى'];
+    final ok = await showDialog<bool>(context: context, builder: (ctx) =>
+      StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
+        title: const Text('تعديل بيانات الوحدة التدريبية'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(title: const Text('تاريخ الوحدة'), subtitle: Text(_date(date)),
+            trailing: IconButton(icon: const Icon(Icons.calendar_month), onPressed: () async {
+              final x = await showDatePicker(context: ctx, initialDate: date, firstDate: DateTime(2000), lastDate: DateTime(2100));
+              if (x != null) setDialog(() => date = x);
+            })),
+          DropdownButtonFormField<String>(value: phases.contains(phase) ? phase : phases.first,
+            decoration: const InputDecoration(labelText: 'مرحلة الإعداد'),
+            items: phases.map((x) => DropdownMenuItem(value: x, child: Text(x))).toList(),
+            onChanged: (x) => setDialog(() => phase = x ?? phase)),
+          TextField(controller: objective, decoration: const InputDecoration(labelText: 'الهدف الرئيسي *')),
+          TextField(controller: minutes, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الزمن بالدقائق *')),
+          DropdownButtonFormField<String>(value: intensities.contains(intensity) ? intensity : intensities[1],
+            decoration: const InputDecoration(labelText: 'الشدة المخططة'),
+            items: intensities.map((x) => DropdownMenuItem(value: x, child: Text(x))).toList(),
+            onChanged: (x) => setDialog(() => intensity = x ?? intensity)),
+          TextField(controller: warmup, maxLines: 2, decoration: const InputDecoration(labelText: 'الإحماء')),
+          TextField(controller: main, maxLines: 4, decoration: const InputDecoration(labelText: 'الجزء الرئيسي ومحتوياته *')),
+          TextField(controller: cooldown, maxLines: 2, decoration: const InputDecoration(labelText: 'التهدئة')),
+          TextField(controller: notes, maxLines: 2, decoration: const InputDecoration(labelText: 'ملاحظات المدرب')),
+          const Text('حفظ التعديل يلغي اعتماد الوحدة والبرنامج، ويعيد الوحدة إلى غير مكتملة حتى يراجعها المدرب ويعتمدها من جديد.',
+            style: TextStyle(fontSize: 12, color: Colors.deepOrange)),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx,
+            objective.text.trim().isNotEmpty && main.text.trim().isNotEmpty &&
+            (int.tryParse(minutes.text.trim()) ?? 0) > 0),
+            child: const Text('حفظ التعديلات')),
+        ],
+      )));
+    if (ok == true) {
+      try {
+        await AppDatabase.instance.updateTrainingSession(
+          id: unit['id'] as int,
+          sessionDate: date.toIso8601String(),
+          phase: phase,
+          objective: objective.text,
+          durationMinutes: int.parse(minutes.text.trim()),
+          intensity: intensity,
+          warmup: warmup.text,
+          mainContent: main.text,
+          cooldown: cooldown.text,
+          notes: notes.text,
+        );
+        if (mounted) setState(_load);
+        _message('تم تعديل الوحدة. يلزم إرسالها للمراجعة واعتمادها من جديد.');
+      } catch (e) { _message('تعذر تعديل الوحدة: $e'); }
+    }
+    objective.dispose(); minutes.dispose(); warmup.dispose(); main.dispose(); cooldown.dispose(); notes.dispose();
+  }
+
   Future<void> _addExerciseToSession(Map<String,Object?> unit) async {
     final available = await AppDatabase.instance.getExerciseLibrary(approvedOnly: true);
     if (available.isEmpty) {
@@ -456,7 +523,10 @@ class _TrainingScreenState extends State<TrainingScreen> {
                   leading:Checkbox(value:(u['completed'] as int? ?? 0)==1,onChanged:(v)=>_toggle(u,v ?? false)),
                   title:Text(_date(DateTime.parse(u['session_date'] as String).toLocal()) + ' — ' + (u['phase'] as String)),
                   subtitle:Text((u['objective'] as String) + '\n' + u['duration_minutes'].toString() + ' دقيقة • شدة ' + (u['intensity'] as String) + '\n' + (u['main_content'] as String)),
-                  trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()=>AppDatabase.instance.deleteTrainingSession(u['id'] as int).then((_){if(mounted)setState(_load);})),
+                  trailing:Wrap(mainAxisSize:MainAxisSize.min,children:[
+                    IconButton(tooltip:'تعديل بيانات الوحدة',icon:const Icon(Icons.edit_outlined),onPressed:()=>_editSession(u)),
+                    IconButton(tooltip:'حذف الوحدة',icon:const Icon(Icons.delete_outline),onPressed:()=>AppDatabase.instance.deleteTrainingSession(u['id'] as int).then((_){if(mounted)setState(_load);})),
+                  ]),
                 ),
                 _unitReviewPanel(u),
                 FutureBuilder<List<Map<String,Object?>>>(future:AppDatabase.instance.getSessionExercises(u['id'] as int),builder:(context, exSnap) {

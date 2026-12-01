@@ -895,6 +895,43 @@ class AppDatabase {
     });
   }
 
+  /// Updates the unit's planned content and invalidates prior coach approvals.
+  Future<int> updateTrainingSession({
+    required int id,
+    required String sessionDate,
+    required String phase,
+    required String objective,
+    required int durationMinutes,
+    required String intensity,
+    String? warmup,
+    required String mainContent,
+    String? cooldown,
+    String? notes,
+  }) async {
+    if (objective.trim().isEmpty || mainContent.trim().isEmpty || durationMinutes <= 0) {
+      throw ArgumentError('الهدف والمحتوى الرئيسي والزمن الصحيح للوحدة مطلوبون');
+    }
+    final db = await database;
+    return db.transaction((txn) async {
+      final result = await txn.update('training_sessions', {
+        'session_date': sessionDate,
+        'phase': phase,
+        'objective': objective.trim(),
+        'duration_minutes': durationMinutes,
+        'intensity': intensity,
+        'warmup': warmup?.trim(),
+        'main_content': mainContent.trim(),
+        'cooldown': cooldown?.trim(),
+        'notes': notes?.trim(),
+        'completed': 0,
+      }, where: 'id = ?', whereArgs: [id]);
+      if (result > 0) {
+        await _invalidateSessionReview(txn, id);
+      }
+      return result;
+    });
+  }
+
   Future<List<Map<String, Object?>>> getTrainingSessions(int programId) async =>
       (await database).query('training_sessions', where: 'program_id = ?', whereArgs: [programId], orderBy: 'session_date ASC, id ASC');
 

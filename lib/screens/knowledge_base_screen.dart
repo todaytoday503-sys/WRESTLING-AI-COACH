@@ -137,7 +137,7 @@ class _KnowledgeBaseScreenState extends State<KnowledgeBaseScreen> {
       Padding(padding:const EdgeInsets.all(12),child:Column(children:[
         TextField(controller:search,decoration:const InputDecoration(prefixIcon:Icon(Icons.search),labelText:'بحث في القواعد'),onChanged:(_)=>setState(load)),
         const SizedBox(height:8),
-        DropdownButtonFormField<String>(value:status,decoration:const InputDecoration(labelText:'حالة القاعدة'),items:const ['الكل','draft','pending_review','approved','rejected'].map((v)=>DropdownMenuItem(value:v,child:Text(v=='الكل'?'كل الحالات':({'draft':'مسودة','pending_review':'قيد المراجعة','approved':'معتمدة','rejected':'مرفوضة'}[v]??v)))).toList(),onChanged:(v)=>setState(()=>{status=v??'الكل';load();})),
+        DropdownButtonFormField<String>(value:status,decoration:const InputDecoration(labelText:'حالة القاعدة'),items:const ['الكل','draft','pending_review','approved','rejected'].map((v)=>DropdownMenuItem(value:v,child:Text(v=='الكل'?'كل الحالات':({'draft':'مسودة','pending_review':'قيد المراجعة','approved':'معتمدة','rejected':'مرفوضة'}[v]??v)))).toList(),onChanged:(v){setState((){status=v??'الكل';load();});}),
       ])),
       Expanded(child:FutureBuilder<List<Map<String,Object?>>>(future:rules,builder:(ctx,snap){
         if(snap.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());

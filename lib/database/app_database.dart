@@ -219,6 +219,28 @@ class AppDatabase {
     ''');
 
     await db.execute('''
+      CREATE TABLE IF NOT EXISTS scientific_references(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        authors TEXT NOT NULL,
+        publication_year INTEGER,
+        publisher TEXT,
+        reference_type TEXT NOT NULL,
+        topic TEXT NOT NULL,
+        age_scope TEXT,
+        wrestling_relevance TEXT,
+        page_range TEXT,
+        doi TEXT,
+        source_url TEXT,
+        quality_notes TEXT,
+        review_status TEXT NOT NULL DEFAULT 'pending_review'
+          CHECK(review_status IN ('pending_review','source_verified','approved','rejected')),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
       CREATE TABLE IF NOT EXISTS test_records(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         athlete_id INTEGER NOT NULL,

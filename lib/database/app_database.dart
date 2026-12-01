@@ -364,7 +364,8 @@ class AppDatabase {
     final trainingLoads = await db.query('training_load_records', orderBy: 'id');
     final methodologyTemplates = await db.query('training_methodology_templates', orderBy: 'id');
     final exerciseLibrary = await db.query('exercise_library', orderBy: 'id');
-    final sessionExercises = await db.query('session_exercises', orderBy: 'id');\n    final scientificReferences = await db.query('scientific_references', orderBy: 'id');
+    final sessionExercises = await db.query('session_exercises', orderBy: 'id');
+    final scientificReferences = await db.query('scientific_references', orderBy: 'id');
     return jsonEncode({
       'format': 'WRESTLING_AI_COACH_BACKUP',
       'version': 1,
@@ -380,7 +381,8 @@ class AppDatabase {
       'training_load_records': trainingLoads,
       'training_methodology_templates': methodologyTemplates,
       'exercise_library': exerciseLibrary,
-      'session_exercises': sessionExercises,\n      'scientific_references': scientificReferences,
+      'session_exercises': sessionExercises,
+      'scientific_references': scientificReferences,
     });
   }
 
@@ -412,12 +414,14 @@ class AppDatabase {
     final trainingLoads = decoded['training_load_records'] == null ? <Map<String, Object?>>[] : rows('training_load_records');
     final methodologyTemplates = decoded['training_methodology_templates'] == null ? <Map<String, Object?>>[] : rows('training_methodology_templates');
     final exerciseLibrary = decoded['exercise_library'] == null ? <Map<String, Object?>>[] : rows('exercise_library');
-    final sessionExercises = decoded['session_exercises'] == null ? <Map<String, Object?>>[] : rows('session_exercises');\n    final scientificReferences = decoded['scientific_references'] == null ? <Map<String, Object?>>[] : rows('scientific_references');
+    final sessionExercises = decoded['session_exercises'] == null ? <Map<String, Object?>>[] : rows('session_exercises');
+    final scientificReferences = decoded['scientific_references'] == null ? <Map<String, Object?>>[] : rows('scientific_references');
 
     final db = await database;
     await db.transaction((txn) async {
       await txn.delete('training_load_records');
-      await txn.delete('session_exercises');\n      await txn.delete('scientific_references');
+      await txn.delete('session_exercises');
+      await txn.delete('scientific_references');
       await txn.delete('exercise_library');
       await txn.delete('training_methodology_templates');
       await txn.delete('training_session_reviews');

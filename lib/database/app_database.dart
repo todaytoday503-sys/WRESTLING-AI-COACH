@@ -17,7 +17,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach.db');
     _database = await openDatabase(
       dbPath,
-      version: 11,
+      version: 12,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -342,7 +342,7 @@ class AppDatabase {
     final trainingLoads = await db.query('training_load_records', orderBy: 'id');
     final methodologyTemplates = await db.query('training_methodology_templates', orderBy: 'id');
     final exerciseLibrary = await db.query('exercise_library', orderBy: 'id');
-    final sessionExercises = await db.query('session_exercises', orderBy: 'id');
+    final sessionExercises = await db.query('session_exercises', orderBy: 'id');\n    final scientificReferences = await db.query('scientific_references', orderBy: 'id');
     return jsonEncode({
       'format': 'WRESTLING_AI_COACH_BACKUP',
       'version': 1,
@@ -358,7 +358,7 @@ class AppDatabase {
       'training_load_records': trainingLoads,
       'training_methodology_templates': methodologyTemplates,
       'exercise_library': exerciseLibrary,
-      'session_exercises': sessionExercises,
+      'session_exercises': sessionExercises,\n      'scientific_references': scientificReferences,
     });
   }
 
@@ -390,12 +390,12 @@ class AppDatabase {
     final trainingLoads = decoded['training_load_records'] == null ? <Map<String, Object?>>[] : rows('training_load_records');
     final methodologyTemplates = decoded['training_methodology_templates'] == null ? <Map<String, Object?>>[] : rows('training_methodology_templates');
     final exerciseLibrary = decoded['exercise_library'] == null ? <Map<String, Object?>>[] : rows('exercise_library');
-    final sessionExercises = decoded['session_exercises'] == null ? <Map<String, Object?>>[] : rows('session_exercises');
+    final sessionExercises = decoded['session_exercises'] == null ? <Map<String, Object?>>[] : rows('session_exercises');\n    final scientificReferences = decoded['scientific_references'] == null ? <Map<String, Object?>>[] : rows('scientific_references');
 
     final db = await database;
     await db.transaction((txn) async {
       await txn.delete('training_load_records');
-      await txn.delete('session_exercises');
+      await txn.delete('session_exercises');\n      await txn.delete('scientific_references');
       await txn.delete('exercise_library');
       await txn.delete('training_methodology_templates');
       await txn.delete('training_session_reviews');
@@ -522,6 +522,96 @@ class AppDatabase {
     );
   }
 
+
+
+  /// Scientific sources are stored separately from exercise entries.
+  /// A source is never treated as approved evidence until its metadata is checked.
+  Future<int> addScientificReference({
+    required String title,
+    required String authors,
+    int? publicationYear,
+    String? publisher,
+    required String referenceType,
+    required String topic,
+    String? ageScope,
+    String? wrestlingRelevance,
+    String? pageRange,
+    String? doi,
+    String? sourceUrl,
+    String? qualityNotes,
+  }) async {
+    if (title.trim().isEmpty || authors.trim().isEmpty || topic.trim().isEmpty) {
+      throw ArgumentError('العنوان والمؤلفون والموضوع حقول مطلوبة');
+    }
+    const types = {'كتاب','بحث محكم','رسالة علمية','دليل/معيار رسمي','تقرير علمي','مصدر إلكتروني'};
+    if (!types.contains(referenceType)) throw ArgumentError('نوع المرجع غير صحيح');
+    if (publicationYear != null && (publicationYear < 1900 || publicationYear > DateTime.now().year + 1)) {
+      throw ArgumentError('سنة النشر غير منطقية');
+    }
+    final now = DateTime.now().toIso8601String();
+    return (await database).insert('scientific_references', {
+      'title': title.trim(), 'authors': authors.trim(),
+      'publication_year': publicationYear, 'publisher': publisher,
+      'reference_type': referenceType, 'topic': topic.trim(),
+      'age_scope': ageScope, 'wrestling_relevance': wrestlingRelevance,
+      'page_range': pageRange, 'doi': doi, 'source_url': sourceUrl,
+      'quality_notes': qualityNotes, 'review_status': 'pending_review',
+      'created_at': now, 'updated_at': now,
+    });
+  }
+
+  Future<List<Map<String, Object?>>> getScientificReferences({
+    String? search,
+    String? reviewStatus,
+    String? topic,
+  }) async {
+    final where = <String>[];
+    final args = <Object?>[];
+    if (search != null && search.trim().isNotEmpty) {
+      final q = '%${search.trim()}%';
+      where.add('(title LIKE ? OR authors LIKE ? OR topic LIKE ? OR publisher LIKE ?)');
+      args.addAll([q,q,q,q]);
+    }
+    if (reviewStatus != null && reviewStatus != 'الكل') {
+      where.add('review_status = ?');
+      args.add(reviewStatus);
+    }
+    if (topic != null && topic != 'كل الموضوعات') {
+      where.add('topic = ?');
+      args.add(topic);
+    }
+    return (await database).query('scientific_references',
+      where: where.isEmpty ? null : where.join(' AND '),
+      whereArgs: args.isEmpty ? null : args,
+      orderBy: 'publication_year DESC, title COLLATE NOCASE ASC');
+  }
+
+  Future<int> updateScientificReferenceStatus(
+    int id, {required String reviewStatus, String? qualityNotes}
+  ) async {
+    const allowed = {'pending_review','source_verified','approved','rejected'};
+    if (!allowed.contains(reviewStatus)) throw ArgumentError('حالة المرجع غير صحيحة');
+    final db = await database;
+    final rows = await db.query('scientific_references',
+      where: 'id = ?', whereArgs: [id], limit: 1);
+    if (rows.isEmpty) throw StateError('المرجع غير موجود');
+    final item = rows.first;
+    if (reviewStatus == 'approved') {
+      if (item['review_status'] != 'source_verified') {
+        throw StateError('يجب التحقق من المصدر أولاً قبل اعتماده');
+      }
+      if ((item['authors'] as String).trim().isEmpty ||
+          (item['title'] as String).trim().isEmpty ||
+          (item['publication_year'] == null && (item['source_url'] == null || (item['source_url'] as String).trim().isEmpty))) {
+        throw StateError('بيانات المرجع غير مكتملة');
+      }
+    }
+    return db.update('scientific_references', {
+      'review_status': reviewStatus,
+      'quality_notes': qualityNotes ?? item['quality_notes'],
+      'updated_at': DateTime.now().toIso8601String(),
+    }, where: 'id = ?', whereArgs: [id]);
+  }
 
   /// New entries remain unreviewed until a coach verifies the source and content.
   Future<int> addExerciseLibraryEntry({

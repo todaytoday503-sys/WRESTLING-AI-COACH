@@ -1,0 +1,580 @@
+import 'package:flutter/material.dart';
+import '../database/app_database.dart';
+
+class TrainingScreen extends StatefulWidget {
+  const TrainingScreen({super.key});
+  @override
+  State<TrainingScreen> createState() => _TrainingScreenState();
+}
+
+class _TrainingScreenState extends State<TrainingScreen> {
+  late Future<List<Map<String, Object?>>> programs;
+  @override
+  void initState() { super.initState(); _load(); }
+  void _load() => programs = AppDatabase.instance.getTrainingPrograms();
+  String _date(DateTime d) => d.day.toString().padLeft(2,'0') + '/' + d.month.toString().padLeft(2,'0') + '/' + d.year.toString();
+  void _message(String m) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m))); }
+
+  Future<void> _addProgram() async {
+    final name = TextEditingController();
+    final season = TextEditingController();
+    final objective = TextEditingController();
+    DateTime start = DateTime.now();
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setDialog) => AlertDialog(
+        title: const Text('إنشاء برنامج تدريبي'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: name, decoration: const InputDecoration(labelText: 'اسم البرنامج *')),
+          TextField(controller: season, decoration: const InputDecoration(labelText: 'الموسم / السنة')),
+          TextField(controller: objective, maxLines: 2, decoration: const InputDecoration(labelText: 'الهدف العام')),
+          ListTile(title: const Text('تاريخ البداية'), subtitle: Text(_date(start)), trailing: IconButton(icon: const Icon(Icons.calendar_month), onPressed: () async {
+            final x = await showDatePicker(context: ctx, initialDate: start, firstDate: DateTime(2000), lastDate: DateTime(2100));
+            if (x != null) setDialog(() => start = x);
+          })),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, name.text.trim().isNotEmpty), child: const Text('حفظ')),
+        ],
+      ),
+    ));
+    if (ok == true) {
+      try {
+        await AppDatabase.instance.addTrainingProgram(name: name.text, season: season.text.trim().isEmpty ? null : season.text.trim(), startDate: start.toIso8601String(), objective: objective.text.trim().isEmpty ? null : objective.text.trim());
+        if (mounted) setState(_load);
+      } catch (e) { _message('تعذر حفظ البرنامج: $e'); }
+    }
+    name.dispose(); season.dispose(); objective.dispose();
+  }
+
+  Future<void> _editProgram(Map<String,Object?> program) async {
+    final name = TextEditingController(text: program['name']?.toString() ?? '');
+    final season = TextEditingController(text: program['season']?.toString() ?? '');
+    final objective = TextEditingController(text: program['objective']?.toString() ?? '');
+    DateTime start = DateTime.tryParse(program['start_date']?.toString() ?? '') ?? DateTime.now();
+    DateTime? end = DateTime.tryParse(program['end_date']?.toString() ?? '');
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setDialog) => AlertDialog(
+        title: const Text('تعديل بيانات البرنامج'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: name, decoration: const InputDecoration(labelText: 'اسم البرنامج *')),
+          TextField(controller: season, decoration: const InputDecoration(labelText: 'الموسم / السنة')),
+          TextField(controller: objective, maxLines: 2, decoration: const InputDecoration(labelText: 'الهدف العام *')),
+          ListTile(title: const Text('تاريخ البداية'), subtitle: Text(_date(start)), trailing: IconButton(icon: const Icon(Icons.calendar_month), onPressed: () async {
+            final x = await showDatePicker(context: ctx, initialDate: start, firstDate: DateTime(2000), lastDate: DateTime(2100));
+            if (x != null) setDialog(() => start = x);
+          })),
+          ListTile(title: const Text('تاريخ النهاية'), subtitle: Text(end == null ? 'لم يحدد' : _date(end!)), trailing: Wrap(children: [
+            if (end != null) IconButton(icon: const Icon(Icons.clear), onPressed: () => setDialog(() => end = null)),
+            IconButton(icon: const Icon(Icons.event_available), onPressed: () async {
+              final x = await showDatePicker(context: ctx, initialDate: end ?? start, firstDate: start, lastDate: DateTime(2100));
+              if (x != null) setDialog(() => end = x);
+            }),
+          ])),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, name.text.trim().isNotEmpty && objective.text.trim().isNotEmpty && (end == null || !end!.isBefore(start))), child: const Text('حفظ التعديلات')),
+        ],
+      ),
+    ));
+    if (ok == true) {
+      try {
+        await AppDatabase.instance.updateTrainingProgram(
+          program['id'] as int, name: name.text, season: season.text,
+          startDate: start.toIso8601String(), endDate: end?.toIso8601String(),
+          objective: objective.text,
+        );
+        if (mounted) setState(_load);
+        _message('تم تحديث بيانات البرنامج، ويلزم إرساله للمراجعة واعتماده من جديد.');
+      } catch (e) { _message('تعذر تعديل البرنامج: $e'); }
+    }
+    name.dispose(); season.dispose(); objective.dispose();
+  }
+
+  Future<void> _addSession(Map<String,Object?> p) async {
+    final objective = TextEditingController();
+    final minutes = TextEditingController(text: '90');
+    final warmup = TextEditingController(text: 'إحماء عام وخاص');
+    final main = TextEditingController();
+    final cooldown = TextEditingController(text: 'تهدئة واستشفاء');
+    final notes = TextEditingController();
+    DateTime date = DateTime.now();
+    String phase = 'الإعداد العام', intensity = 'متوسطة';
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setDialog) => AlertDialog(
+        title: const Text('إضافة وحدة تدريبية'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('البرنامج: ' + (p['name'] as String), style: const TextStyle(fontWeight: FontWeight.bold)),
+          ListTile(title: const Text('تاريخ الوحدة'), subtitle: Text(_date(date)), trailing: IconButton(icon: const Icon(Icons.calendar_month), onPressed: () async {
+            final x = await showDatePicker(context: ctx, initialDate: date, firstDate: DateTime(2000), lastDate: DateTime(2100));
+            if (x != null) setDialog(() => date = x);
+          })),
+          DropdownButtonFormField<String>(value: phase, decoration: const InputDecoration(labelText: 'مرحلة الإعداد'), items: const ['الإعداد العام','الإعداد الخاص','ما قبل المنافسات','المنافسات','الانتقالية'].map((x) => DropdownMenuItem(value:x, child:Text(x))).toList(), onChanged:(x)=>setDialog(()=>phase=x ?? phase)),
+          TextField(controller: objective, decoration: const InputDecoration(labelText: 'الهدف الرئيسي *')),
+          TextField(controller: minutes, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الزمن بالدقائق')),
+          DropdownButtonFormField<String>(value: intensity, decoration: const InputDecoration(labelText: 'الشدة المخططة'), items: const ['منخفضة','متوسطة','مرتفعة','قصوى'].map((x)=>DropdownMenuItem(value:x,child:Text(x))).toList(), onChanged:(x)=>setDialog(()=>intensity=x ?? intensity)),
+          TextField(controller:warmup,maxLines:2,decoration:const InputDecoration(labelText:'الإحماء')),
+          TextField(controller:main,maxLines:4,decoration:const InputDecoration(labelText:'الجزء الرئيسي ومحتوياته *')),
+          TextField(controller:cooldown,maxLines:2,decoration:const InputDecoration(labelText:'التهدئة')),
+          TextField(controller:notes,maxLines:2,decoration:const InputDecoration(labelText:'ملاحظات المدرب')),
+        ])),
+        actions: [
+          TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),
+          FilledButton(onPressed:()=>Navigator.pop(ctx,objective.text.trim().isNotEmpty && main.text.trim().isNotEmpty && (int.tryParse(minutes.text.trim()) ?? 0)>0),child:const Text('حفظ الوحدة')),
+        ],
+      ),
+    ));
+    if (ok == true) {
+      await AppDatabase.instance.addTrainingSession(programId:p['id'] as int, sessionDate:date.toIso8601String(), phase:phase, objective:objective.text, durationMinutes:int.parse(minutes.text.trim()), intensity:intensity, warmup:warmup.text.trim(), mainContent:main.text, cooldown:cooldown.text.trim(), notes:notes.text.trim());
+      if (mounted) setState(_load);
+    }
+    objective.dispose(); minutes.dispose(); warmup.dispose(); main.dispose(); cooldown.dispose(); notes.dispose();
+  }
+
+  Future<void> _editSession(Map<String,Object?> unit) async {
+    final objective = TextEditingController(text: unit['objective']?.toString() ?? '');
+    final minutes = TextEditingController(text: unit['duration_minutes']?.toString() ?? '90');
+    final warmup = TextEditingController(text: unit['warmup']?.toString() ?? '');
+    final main = TextEditingController(text: unit['main_content']?.toString() ?? '');
+    final cooldown = TextEditingController(text: unit['cooldown']?.toString() ?? '');
+    final notes = TextEditingController(text: unit['notes']?.toString() ?? '');
+    DateTime date = DateTime.tryParse(unit['session_date']?.toString() ?? '') ?? DateTime.now();
+    String phase = unit['phase']?.toString() ?? 'الإعداد العام';
+    String intensity = unit['intensity']?.toString() ?? 'متوسطة';
+    const phases = ['الإعداد العام','الإعداد الخاص','ما قبل المنافسات','المنافسات','الانتقالية'];
+    const intensities = ['منخفضة','متوسطة','مرتفعة','قصوى'];
+    final ok = await showDialog<bool>(context: context, builder: (ctx) =>
+      StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
+        title: const Text('تعديل بيانات الوحدة التدريبية'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(title: const Text('تاريخ الوحدة'), subtitle: Text(_date(date)),
+            trailing: IconButton(icon: const Icon(Icons.calendar_month), onPressed: () async {
+              final x = await showDatePicker(context: ctx, initialDate: date, firstDate: DateTime(2000), lastDate: DateTime(2100));
+              if (x != null) setDialog(() => date = x);
+            })),
+          DropdownButtonFormField<String>(value: phases.contains(phase) ? phase : phases.first,
+            decoration: const InputDecoration(labelText: 'مرحلة الإعداد'),
+            items: phases.map((x) => DropdownMenuItem(value: x, child: Text(x))).toList(),
+            onChanged: (x) => setDialog(() => phase = x ?? phase)),
+          TextField(controller: objective, decoration: const InputDecoration(labelText: 'الهدف الرئيسي *')),
+          TextField(controller: minutes, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الزمن بالدقائق *')),
+          DropdownButtonFormField<String>(value: intensities.contains(intensity) ? intensity : intensities[1],
+            decoration: const InputDecoration(labelText: 'الشدة المخططة'),
+            items: intensities.map((x) => DropdownMenuItem(value: x, child: Text(x))).toList(),
+            onChanged: (x) => setDialog(() => intensity = x ?? intensity)),
+          TextField(controller: warmup, maxLines: 2, decoration: const InputDecoration(labelText: 'الإحماء')),
+          TextField(controller: main, maxLines: 4, decoration: const InputDecoration(labelText: 'الجزء الرئيسي ومحتوياته *')),
+          TextField(controller: cooldown, maxLines: 2, decoration: const InputDecoration(labelText: 'التهدئة')),
+          TextField(controller: notes, maxLines: 2, decoration: const InputDecoration(labelText: 'ملاحظات المدرب')),
+          const Text('حفظ التعديل يلغي اعتماد الوحدة والبرنامج، ويعيد الوحدة إلى غير مكتملة حتى يراجعها المدرب ويعتمدها من جديد.',
+            style: TextStyle(fontSize: 12, color: Colors.deepOrange)),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx,
+            objective.text.trim().isNotEmpty && main.text.trim().isNotEmpty &&
+            (int.tryParse(minutes.text.trim()) ?? 0) > 0),
+            child: const Text('حفظ التعديلات')),
+        ],
+      )));
+    if (ok == true) {
+      try {
+        await AppDatabase.instance.updateTrainingSession(
+          id: unit['id'] as int,
+          sessionDate: date.toIso8601String(),
+          phase: phase,
+          objective: objective.text,
+          durationMinutes: int.parse(minutes.text.trim()),
+          intensity: intensity,
+          warmup: warmup.text,
+          mainContent: main.text,
+          cooldown: cooldown.text,
+          notes: notes.text,
+        );
+        if (mounted) setState(_load);
+        _message('تم تعديل الوحدة. يلزم إرسالها للمراجعة واعتمادها من جديد.');
+      } catch (e) { _message('تعذر تعديل الوحدة: $e'); }
+    }
+    objective.dispose(); minutes.dispose(); warmup.dispose(); main.dispose(); cooldown.dispose(); notes.dispose();
+  }
+
+  Future<void> _addExerciseToSession(Map<String,Object?> unit) async {
+    final available = await AppDatabase.instance.getExerciseLibrary(approvedOnly: true);
+    if (available.isEmpty) {
+      _message('لا توجد تمرينات معتمدة من المدرب. راجع المكتبة واعتمد التمرين أولاً.');
+      return;
+    }
+    int? selected = available.first['id'] as int;
+    final objective = TextEditingController();
+    final sets = TextEditingController(text: '3');
+    final reps = TextEditingController(text: '8');
+    final work = TextEditingController();
+    final rest = TextEditingController(text: '60');
+    final notes = TextEditingController();
+    String intensity = 'متوسطة';
+    final ok = await showDialog<bool>(context: context, builder: (ctx) =>
+      StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
+        title: const Text('إضافة تمرين معتمد إلى الوحدة'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<int>(value: selected, isExpanded: true,
+            decoration: const InputDecoration(labelText: 'التمرين المعتمد'),
+            items: available.map((e) => DropdownMenuItem<int>(
+              value: e['id'] as int,
+              child: Text(e['exercise_name'] as String, overflow: TextOverflow.ellipsis),
+            )).toList(),
+            onChanged: (v) => setDialog(() => selected = v)),
+          TextField(controller: objective, decoration: const InputDecoration(labelText: 'ارتباطه بهدف الوحدة / الموقف المصارعي')),
+          TextField(controller: sets, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'المجموعات')),
+          TextField(controller: reps, decoration: const InputDecoration(labelText: 'التكرارات / المسافة')),
+          TextField(controller: work, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن العمل بالثواني (اختياري)')),
+          TextField(controller: rest, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الراحة بالثواني')),
+          DropdownButtonFormField<String>(value: intensity, decoration: const InputDecoration(labelText: 'الشدة المحددة من المدرب'),
+            items: const ['منخفضة','متوسطة','مرتفعة','قصوى'].map((v) => DropdownMenuItem(value:v, child:Text(v))).toList(),
+            onChanged: (v) => setDialog(() => intensity = v ?? intensity)),
+          TextField(controller: notes, maxLines: 2, decoration: const InputDecoration(labelText: 'ملاحظات المدرب')),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, selected != null && (int.tryParse(sets.text) ?? 0) > 0 && (int.tryParse(rest.text) ?? -1) >= 0), child: const Text('ربط بالوحدة')),
+        ],
+      )),
+    );
+    if (ok == true && selected != null) {
+      try {
+        await AppDatabase.instance.addExerciseToSession(
+          sessionId: unit['id'] as int, exerciseId: selected!,
+          orderIndex: (await AppDatabase.instance.getSessionExercises(unit['id'] as int)).length,
+          objectiveLink: objective.text.trim(), sets: int.tryParse(sets.text),
+          reps: reps.text.trim(), workSeconds: int.tryParse(work.text),
+          restSeconds: int.tryParse(rest.text), intensity: intensity, coachNotes: notes.text.trim(),
+        );
+        if (mounted) setState(_load);
+        _message('تم ربط التمرين بالوحدة');
+      } catch (e) { _message('تعذر ربط التمرين: $e'); }
+    }
+    objective.dispose(); sets.dispose(); reps.dispose(); work.dispose(); rest.dispose(); notes.dispose();
+  }
+
+  Future<void> _editSessionExercise(Map<String,Object?> exercise) async {
+    final objective = TextEditingController(text: exercise['objective_link']?.toString() ?? '');
+    final sets = TextEditingController(text: exercise['sets']?.toString() ?? '3');
+    final reps = TextEditingController(text: exercise['reps']?.toString() ?? '');
+    final work = TextEditingController(text: exercise['work_seconds']?.toString() ?? '');
+    final rest = TextEditingController(text: exercise['rest_seconds']?.toString() ?? '60');
+    final notes = TextEditingController(text: exercise['coach_notes']?.toString() ?? '');
+    String intensity = exercise['intensity']?.toString() ?? 'متوسطة';
+    final ok = await showDialog<bool>(context: context, builder: (ctx) =>
+      StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
+        title: Text('تعديل جرعة: ' + (exercise['exercise_name'] as String)),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: objective, maxLines: 2, decoration: const InputDecoration(labelText: 'الارتباط بهدف الوحدة والموقف المصارعي')),
+          TextField(controller: sets, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'المجموعات')),
+          TextField(controller: reps, decoration: const InputDecoration(labelText: 'التكرارات / المسافة')),
+          TextField(controller: work, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن العمل بالثواني (اختياري)')),
+          TextField(controller: rest, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الراحة بالثواني')),
+          DropdownButtonFormField<String>(value: intensity, decoration: const InputDecoration(labelText: 'الشدة المحددة من المدرب'),
+            items: const ['منخفضة','متوسطة','مرتفعة','قصوى'].map((v) => DropdownMenuItem(value:v, child:Text(v))).toList(),
+            onChanged: (v) => setDialog(() => intensity = v ?? intensity)),
+          TextField(controller: notes, maxLines: 2, decoration: const InputDecoration(labelText: 'ملاحظات المدرب')),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, (int.tryParse(sets.text) ?? 0) > 0 && (int.tryParse(rest.text) ?? -1) >= 0 && (work.text.trim().isEmpty || (int.tryParse(work.text) ?? 0) > 0)), child: const Text('حفظ الجرعة')),
+        ],
+      )),
+    );
+    if (ok == true) {
+      try {
+        await AppDatabase.instance.updateSessionExercise(exercise['id'] as int,
+          objectiveLink: objective.text, sets: int.parse(sets.text), reps: reps.text,
+          workSeconds: int.tryParse(work.text), restSeconds: int.parse(rest.text),
+          intensity: intensity, coachNotes: notes.text);
+        if (mounted) setState(_load);
+        _message('تم تحديث بيانات التمرين في الوحدة');
+      } catch (e) { _message('تعذر تحديث التمرين: $e'); }
+    }
+    objective.dispose(); sets.dispose(); reps.dispose(); work.dispose(); rest.dispose(); notes.dispose();
+  }
+
+  Future<void> _moveSessionExercise(Map<String,Object?> unit, int from, int to) async {
+    try {
+      await AppDatabase.instance.moveSessionExercise(unit['id'] as int, from, to);
+      if (mounted) setState(_load);
+    } catch (e) { _message('تعذر تغيير ترتيب التمرين: $e'); }
+  }
+
+  Widget _unitExerciseSummary(List<Map<String, Object?>> exercises) {
+    final counts = <String, int>{};
+    for (final exercise in exercises) {
+      final category = exercise['category']?.toString() ?? 'غير مصنف';
+      counts[category] = (counts[category] ?? 0) + 1;
+    }
+    final missingObjective = exercises.where((e) =>
+      e['objective_link']?.toString().trim().isNotEmpty != true).length;
+    final missingSituation = exercises.where((e) =>
+      e['wrestling_situation']?.toString().trim().isNotEmpty != true).length;
+    final missingFocus = exercises.where((e) =>
+      e['technical_focus']?.toString().trim().isNotEmpty != true).length;
+    final hasGaps = missingObjective + missingSituation + missingFocus > 0;
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text('ملخص الوحدة: ${exercises.length} تمرين',
+            style: const TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 6),
+          Wrap(spacing: 6, runSpacing: 4, children: counts.entries.map((entry) =>
+            Chip(label: Text('${entry.key}: ${entry.value}'))).toList()),
+          const Divider(),
+          Text(hasGaps ? 'مراجعة مطلوبة قبل اعتماد المدرب:' :
+            'اكتملت الحقول الأساسية للمراجعة الأولية.'),
+          if (missingObjective > 0)
+            Text('• ${missingObjective} تمرين دون ارتباط واضح بهدف الوحدة'),
+          if (missingSituation > 0)
+            Text('• ${missingSituation} تمرين دون تحديد الموقف المصارعي'),
+          if (missingFocus > 0)
+            Text('• ${missingFocus} تمرين دون تحديد التركيز الفني'),
+          const Text('هذا الملخص أداة مراجعة تنظيمية، ولا يقرر صحة الجرعات أو ملاءمتها العلمية تلقائيًا.',
+            style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
+        ]),
+      ),
+    );
+  }
+  Future<void> _unitReviewDialog(Map<String,Object?> unit, String action) async {
+    final coach = TextEditingController();
+    final notes = TextEditingController();
+    final title = action == 'submit' ? 'إرسال الوحدة للمراجعة' : action == 'approve' ? 'اعتماد الوحدة التدريبية' : 'رفض الوحدة التدريبية';
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: Text(title),
+      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: coach, decoration: const InputDecoration(labelText: 'اسم المدرب / المراجع *')),
+        TextField(controller: notes, maxLines: 3, decoration: const InputDecoration(labelText: 'ملاحظات المراجعة')),
+      ])),
+      actions: [
+        TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),
+        FilledButton(onPressed:()=>Navigator.pop(ctx,coach.text.trim().isNotEmpty),child:Text(action == 'approve' ? 'اعتماد' : action == 'reject' ? 'تأكيد الرفض' : 'إرسال')),
+      ],
+    ));
+    if (ok == true) {
+      try {
+        if (action == 'submit') {
+          await AppDatabase.instance.submitTrainingSessionForReview(unit['id'] as int, coachName: coach.text, notes: notes.text);
+          _message('تم إرسال الوحدة للمراجعة');
+        } else {
+          await AppDatabase.instance.reviewTrainingSession(unit['id'] as int, approve: action == 'approve', coachName: coach.text, notes: notes.text);
+          _message(action == 'approve' ? 'تم اعتماد الوحدة' : 'تم تسجيل رفض الوحدة');
+        }
+        if (mounted) setState(_load);
+      } catch (e) { _message('تعذر إتمام المراجعة: $e'); }
+    }
+    coach.dispose(); notes.dispose();
+  }
+
+  Widget _unitReviewPanel(Map<String,Object?> unit) {
+    final status = unit['review_status']?.toString() ?? 'draft';
+    const labels = {'draft':'مسودة — لم تُرسل للمراجعة','pending_review':'قيد مراجعة المدرب','approved':'معتمدة من المدرب','rejected':'مرفوضة — تحتاج إلى تعديل'};
+    final approvedBy = unit['approved_by']?.toString();
+    final approvedAt = unit['approved_at']?.toString();
+    return Card(margin: const EdgeInsets.fromLTRB(10, 0, 10, 8), child: Padding(padding: const EdgeInsets.all(10), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text('اعتماد الوحدة: ${labels[status] ?? status}', style: const TextStyle(fontWeight: FontWeight.bold)),
+      if (status == 'approved') Text('اعتمدها: ${approvedBy ?? '—'} • ${approvedAt == null ? '—' : _date(DateTime.parse(approvedAt).toLocal())}'),
+      if ((unit['review_notes']?.toString().trim().isNotEmpty ?? false)) Text('ملاحظات: ${unit['review_notes']}'),
+      Wrap(spacing: 8, runSpacing: 4, children: [
+        if (status != 'pending_review' && status != 'approved') OutlinedButton.icon(onPressed:()=>_unitReviewDialog(unit,'submit'), icon:const Icon(Icons.send), label:const Text('إرسال للمراجعة')),
+        if (status == 'pending_review') ...[
+          FilledButton.icon(onPressed:()=>_unitReviewDialog(unit,'approve'), icon:const Icon(Icons.verified), label:const Text('اعتماد المدرب')),
+          OutlinedButton.icon(onPressed:()=>_unitReviewDialog(unit,'reject'), icon:const Icon(Icons.close), label:const Text('رفض')),
+        ],
+      ]),
+      FutureBuilder<List<Map<String,Object?>>>(future:AppDatabase.instance.getTrainingSessionReviews(unit['id'] as int), builder:(context,snap) {
+        final history = snap.data ?? [];
+        if (history.isEmpty) return const SizedBox.shrink();
+        return ExpansionTile(tilePadding: EdgeInsets.zero, title:Text('سجل المراجعة (${history.length})'), children:history.map((r)=>ListTile(dense:true,
+          title:Text('${r['action'] == 'submitted' ? 'إرسال للمراجعة' : r['action'] == 'approved' ? 'اعتماد' : r['action'] == 'rejected' ? 'رفض' : 'إلغاء اعتماد'} — ${r['coach_name']}'),
+          subtitle:Text('${r['created_at']}${(r['notes']?.toString().isNotEmpty ?? false) ? ' • ${r['notes']}' : ''}'))).toList());
+      }),
+      const Text('أي تعديل على تمرينات الوحدة أو ترتيبها أو جرعاتها يلغي الاعتماد السابق تلقائيًا.', style: TextStyle(fontSize:12, color:Colors.blueGrey)),
+    ])));
+  }
+
+  Future<void> _programReviewDialog(Map<String,Object?> program, String action) async {
+    final coach = TextEditingController();
+    final notes = TextEditingController();
+    final title = action == 'submit' ? 'إرسال البرنامج للمراجعة' :
+      action == 'approve' ? 'اعتماد البرنامج التدريبي' : 'رفض البرنامج التدريبي';
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: Text(title),
+      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: coach, decoration: const InputDecoration(labelText: 'اسم المدرب / المراجع *')),
+        TextField(controller: notes, maxLines: 3, decoration: const InputDecoration(labelText: 'ملاحظات المراجعة')),
+      ])),
+      actions: [
+        TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),
+        FilledButton(onPressed:()=>Navigator.pop(ctx,coach.text.trim().isNotEmpty),
+          child:Text(action == 'approve' ? 'اعتماد' : action == 'reject' ? 'تأكيد الرفض' : 'إرسال')),
+      ],
+    ));
+    if (ok == true) {
+      try {
+        if (action == 'submit') {
+          await AppDatabase.instance.submitTrainingProgramForReview(program['id'] as int,
+            coachName: coach.text, notes: notes.text);
+          _message('تم إرسال البرنامج للمراجعة');
+        } else {
+          await AppDatabase.instance.reviewTrainingProgram(program['id'] as int,
+            approve: action == 'approve', coachName: coach.text, notes: notes.text);
+          _message(action == 'approve' ? 'تم اعتماد البرنامج التدريبي' : 'تم تسجيل رفض البرنامج');
+        }
+        if (mounted) setState(_load);
+      } catch (e) { _message('تعذر إتمام مراجعة البرنامج: $e'); }
+    }
+    coach.dispose(); notes.dispose();
+  }
+
+  Widget _programReviewPanel(Map<String,Object?> program) {
+    final status = program['review_status']?.toString() ?? 'draft';
+    const labels = {'draft':'مسودة — لم ترسل للمراجعة',
+      'pending_review':'قيد مراجعة المدرب','approved':'معتمد من المدرب',
+      'rejected':'مرفوض — يحتاج إلى تعديل'};
+    final approvedBy = program['approved_by']?.toString();
+    final approvedAt = program['approved_at']?.toString();
+    return Card(margin: const EdgeInsets.fromLTRB(8, 8, 8, 10), child: Padding(
+      padding: const EdgeInsets.all(10), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('اعتماد البرنامج: ${labels[status] ?? status}',
+          style: const TextStyle(fontWeight: FontWeight.bold)),
+        if (status == 'approved') Text('اعتمده: ${approvedBy ?? '—'} • ${approvedAt == null ? '—' : _date(DateTime.parse(approvedAt).toLocal())}'),
+        if ((program['review_notes']?.toString().trim().isNotEmpty ?? false))
+          Text('ملاحظات: ${program['review_notes']}'),
+        Wrap(spacing: 8, runSpacing: 4, children: [
+          if (status != 'pending_review' && status != 'approved')
+            OutlinedButton.icon(onPressed:()=>_programReviewDialog(program,'submit'),
+              icon:const Icon(Icons.send),label:const Text('إرسال البرنامج للمراجعة')),
+          if (status == 'pending_review') ...[
+            FilledButton.icon(onPressed:()=>_programReviewDialog(program,'approve'),
+              icon:const Icon(Icons.verified),label:const Text('اعتماد المدرب')),
+            OutlinedButton.icon(onPressed:()=>_programReviewDialog(program,'reject'),
+              icon:const Icon(Icons.close),label:const Text('رفض')),
+          ],
+        ]),
+        FutureBuilder<List<Map<String,Object?>>>(future:AppDatabase.instance.getTrainingProgramReviews(program['id'] as int),
+          builder:(context,snap) {
+            final history = snap.data ?? [];
+            if (history.isEmpty) return const SizedBox.shrink();
+            return ExpansionTile(tilePadding: EdgeInsets.zero,
+              title:Text('سجل مراجعة البرنامج (${history.length})'),
+              children:history.map((r)=>ListTile(dense:true,
+                title:Text('${r['action'] == 'submitted' ? 'إرسال للمراجعة' : r['action'] == 'approved' ? 'اعتماد' : r['action'] == 'rejected' ? 'رفض' : 'إلغاء اعتماد'} — ${r['coach_name']}'),
+                subtitle:Text('${r['created_at']}${(r['notes']?.toString().isNotEmpty ?? false) ? ' • ${r['notes']}' : ''}'))).toList());
+          }),
+        const Text('لا يعتمد البرنامج إلا بعد اعتماد جميع وحداته. وأي إضافة أو حذف أو إعادة مراجعة لوحدة تابعة تلغي اعتماد البرنامج تلقائيًا.',
+          style: TextStyle(fontSize:12,color:Colors.blueGrey)),
+      ]),
+    ));
+  }
+
+  Future<void> _deleteProgram(Map<String,Object?> p) async {
+    final yes = await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('حذف البرنامج'),content:Text('سيتم حذف البرنامج «' + (p['name'] as String) + '» ووحداته التابعة. هل تريد المتابعة؟'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حذف'))]));
+    if (yes == true) { await AppDatabase.instance.deleteTrainingProgram(p['id'] as int); if(mounted)setState(_load); }
+  }
+
+  Future<void> _toggle(Map<String,Object?> unit, bool value) async {
+    try {
+      await AppDatabase.instance.updateTrainingSessionStatus(unit['id'] as int, completed:value);
+      if(mounted)setState(_load);
+    } catch (e) {
+      _message(e.toString().replaceFirst('Bad state: ', ''));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('البرامج والوحدات التدريبية')),
+    floatingActionButton: FloatingActionButton.extended(onPressed:_addProgram,icon:const Icon(Icons.add),label:const Text('برنامج جديد')),
+    body: FutureBuilder<List<Map<String,Object?>>>(future:programs,builder:(context,snap){
+      if(snap.connectionState!=ConnectionState.done)return const Center(child:CircularProgressIndicator());
+      if(snap.hasError)return Center(child:Text('تعذر تحميل البرامج: ' + snap.error.toString()));
+      final rows=snap.data ?? [];
+      if(rows.isEmpty)return const Center(child:Text('لا توجد برامج تدريبية. أنشئ أول برنامج للبدء.'));
+      return ListView(padding:const EdgeInsets.fromLTRB(12,12,12,90),children:[
+        const Card(child:Padding(padding:EdgeInsets.all(12),child:Text('أنشئ البرنامج أولاً، ثم أضف وحداته وحدد المرحلة والهدف والزمن والشدة والمحتوى.'))),
+        ...rows.map((p)=>Card(child:ExpansionTile(
+          key:PageStorageKey('program-' + p['id'].toString()),
+          leading:const Icon(Icons.calendar_month),
+          title:Text(p['name'] as String,style:const TextStyle(fontWeight:FontWeight.bold)),
+          subtitle:Text('البداية: ' + _date(DateTime.parse(p['start_date'] as String).toLocal()) + ' • ' + (p['season']?.toString() ?? 'بدون موسم')),
+          childrenPadding:const EdgeInsets.fromLTRB(12,0,12,12),
+          children:[
+            if((p['objective'] as String?)?.isNotEmpty==true) Align(alignment:Alignment.centerRight,child:Text('الهدف: ' + (p['objective'] as String))),
+            _programReviewPanel(p),
+            Row(children:[
+              Expanded(child:OutlinedButton.icon(onPressed:()=>_addSession(p),icon:const Icon(Icons.add),label:const Text('إضافة وحدة'))),
+              IconButton(tooltip:'تعديل بيانات البرنامج',onPressed:()=>_editProgram(p),icon:const Icon(Icons.edit_outlined)),
+              IconButton(tooltip:'حذف البرنامج',onPressed:()=>_deleteProgram(p),icon:const Icon(Icons.delete_outline,color:Colors.red)),
+            ]),
+            FutureBuilder<List<Map<String,Object?>>>(future:AppDatabase.instance.getTrainingSessions(p['id'] as int),builder:(context,units){
+              if(units.connectionState!=ConnectionState.done)return const LinearProgressIndicator();
+              final list=units.data ?? [];
+              if(list.isEmpty)return const Padding(padding:EdgeInsets.all(8),child:Text('لم تتم إضافة وحدات لهذا البرنامج بعد'));
+              return Column(children:list.map((u)=>Card(child:Column(children:[
+                ListTile(
+                  isThreeLine:true,
+                  leading:Checkbox(value:(u['completed'] as int? ?? 0)==1,onChanged:(v)=>_toggle(u,v ?? false)),
+                  title:Text(_date(DateTime.parse(u['session_date'] as String).toLocal()) + ' — ' + (u['phase'] as String)),
+                  subtitle:Text((u['objective'] as String) + '\n' + u['duration_minutes'].toString() + ' دقيقة • شدة ' + (u['intensity'] as String) + '\n' + (u['main_content'] as String)),
+                  trailing:Wrap(children:[
+                    IconButton(tooltip:'تعديل بيانات الوحدة',icon:const Icon(Icons.edit_outlined),onPressed:()=>_editSession(u)),
+                    IconButton(tooltip:'حذف الوحدة',icon:const Icon(Icons.delete_outline),onPressed:()=>AppDatabase.instance.deleteTrainingSession(u['id'] as int).then((_){if(mounted)setState(_load);})),
+                  ]),
+                ),
+                _unitReviewPanel(u),
+                FutureBuilder<List<Map<String,Object?>>>(future:AppDatabase.instance.getSessionExercises(u['id'] as int),builder:(context, exSnap) {
+                  if (exSnap.connectionState != ConnectionState.done) return const LinearProgressIndicator();
+                  if (exSnap.hasError) return Text('تعذر تحميل تمرينات الوحدة: ${exSnap.error}');
+                  final attached = exSnap.data ?? [];
+                  return Padding(padding:const EdgeInsets.fromLTRB(12,0,12,8),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+                    if(attached.isNotEmpty) _unitExerciseSummary(attached),
+                    if(attached.isNotEmpty) ...attached.asMap().entries.map((entry) {
+                      final index = entry.key, e = entry.value;
+                      return Card(margin: const EdgeInsets.symmetric(vertical: 3), child: ListTile(
+                        dense:true, leading:CircleAvatar(radius:14,child:Text('${index + 1}')),
+                        title:Text(e['exercise_name'] as String),
+                        subtitle:Text(
+                          'التصنيف: ${e['category'] ?? '—'}\n'
+                          'الموقف المصارعي: ${e['wrestling_situation']?.toString().trim().isNotEmpty == true ? e['wrestling_situation'] : 'غير محدد'}\n'
+                          'التركيز الفني: ${e['technical_focus']?.toString().trim().isNotEmpty == true ? e['technical_focus'] : 'غير محدد'}\n'
+                          'الجرعة: ${e['sets'] ?? '—'} مجموعات • ${e['reps'] ?? '—'} تكرارات • عمل ${e['work_seconds'] ?? '—'} ث • راحة ${e['rest_seconds'] ?? '—'} ث • شدة ${e['intensity'] ?? '—'}'
+                          + ((e['objective_link']?.toString().trim().isNotEmpty ?? false) ? '\nالهدف: ${e['objective_link']}' : ''),
+                        ),
+                        isThreeLine: true,
+                        trailing:PopupMenuButton<String>(onSelected:(action) async {
+                          if (action == 'edit') await _editSessionExercise(e);
+                          if (action == 'up' && index > 0) await _moveSessionExercise(u,index,index-1);
+                          if (action == 'down' && index < attached.length-1) await _moveSessionExercise(u,index,index+1);
+                          if (action == 'remove') {
+                            final yes = await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+                              title:const Text('إزالة التمرين من الوحدة'),
+                              content:Text('إزالة «${e['exercise_name']}» من هذه الوحدة؟ سيظل محفوظًا في المكتبة.'),
+                              actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('إزالة'))]));
+                            if (yes == true) { await AppDatabase.instance.removeExerciseFromSession(e['id'] as int); if(mounted)setState(_load); }
+                          }
+                        },itemBuilder:(ctx)=>[
+                          const PopupMenuItem(value:'edit',child:Text('تعديل الجرعة والهدف')),
+                          PopupMenuItem(value:'up',enabled:index>0,child:const Text('تحريك لأعلى')),
+                          PopupMenuItem(value:'down',enabled:index<attached.length-1,child:const Text('تحريك لأسفل')),
+                          const PopupMenuItem(value:'remove',child:Text('إزالة من الوحدة')),
+                        ]),
+                      ));
+                    }),
+                    Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()=>_addExerciseToSession(u),icon:const Icon(Icons.add),label:const Text('إضافة تمرين من المكتبة المعتمدة'))),
+                  ]));
+                }),
+              ]))).toList());
+            }),
+          ],
+        ))),
+      ]);
+    }),
+  );
+}

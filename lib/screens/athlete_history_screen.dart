@@ -1,0 +1,7 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import '../database/app_database.dart';
+import '../models/athlete.dart';
+class AthleteHistoryScreen extends StatefulWidget{final Athlete athlete;const AthleteHistoryScreen({super.key,required this.athlete});@override State<AthleteHistoryScreen> createState()=>_AthleteHistoryScreenState();}
+class _AthleteHistoryScreenState extends State<AthleteHistoryScreen>{late Future<List<Map<String,Object?>>> records;@override void initState(){super.initState();records=AppDatabase.instance.getTests(widget.athlete.id!);}
+ @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:Text('سجل اختبارات '+widget.athlete.name)),body:FutureBuilder(future:records,builder:(c,s){if(!s.hasData)return const Center(child:CircularProgressIndicator());if(s.data!.isEmpty)return const Center(child:Text('لا توجد نتائج محفوظة'));return ListView.builder(padding:const EdgeInsets.all(12),itemCount:s.data!.length,itemBuilder:(c,i){final r=s.data![i];final d=DateTime.parse(r['recorded_at'] as String).toLocal();Map<String,dynamic> v={};try{v=jsonDecode(r['values_json'] as String) as Map<String,dynamic>;}catch(_){}final attempts=(v['attempts'] as List?)?.join('، ')??'';return Card(child:ListTile(leading:const Icon(Icons.assessment),title:Text(r['test_name'] as String),subtitle:Text('التاريخ: '+d.day.toString()+'/'+d.month.toString()+'/'+d.year.toString()+'\nالمحاولات: '+attempts),trailing:Text(r['result_value']==null?'—':r['result_value'].toString()+' '+((r['unit'] as String?) ?? ''))));});}));}

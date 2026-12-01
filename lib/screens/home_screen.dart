@@ -1,0 +1,40 @@
+import 'package:flutter/material.dart';
+import 'athletes_screen.dart';
+import 'onboarding_screen.dart';
+import 'tests_screen.dart';
+import 'teams_screen.dart';
+import 'reports_screen.dart';
+import 'team_reports_screen.dart';
+import 'backup_screen.dart';
+import 'skills_screen.dart';
+import 'progress_screen.dart';
+import 'training_screen.dart';
+import 'training_load_screen.dart';
+import 'exercise_library_screen.dart';
+import 'reference_library_screen.dart';
+import 'knowledge_base_screen.dart';
+class HomeScreen extends StatelessWidget{
+ const HomeScreen({super.key});
+ @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('WAC'),actions:[IconButton(tooltip:'تعليمات البرنامج',icon:const Icon(Icons.help_outline),onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const OnboardingScreen(replay:true,showInstructions:true))))]),
+ body:ListView(padding:const EdgeInsets.all(18),children:[
+ Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(color:const Color(0xFF123B5D),borderRadius:BorderRadius.circular(18)),child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('مرحباً بك في منصة المدرب الذكي',style:TextStyle(color:Colors.white,fontSize:21,fontWeight:FontWeight.bold)),SizedBox(height:8),Text('إدارة علمية لبيانات المصارعين وقياس تطور الأداء',style:TextStyle(color:Colors.white70))])),
+ const SizedBox(height:20),
+ _Menu(icon:Icons.groups,title:'إدارة المصارعين',sub:'الملفات الشخصية وسجل الوزن والاختبارات',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const AthletesScreen()))),
+ _Menu(icon:Icons.group_work,title:'إدارة الفرق',sub:'إنشاء الفرق ومتابعتها',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const TeamsScreen()))),
+ _Menu(icon:Icons.fitness_center,title:'الاختبارات البدنية',sub:'تسجيل نتائج الاختبارات',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const TestsScreen()))),
+ _Menu(icon:Icons.sports_martial_arts,title:'تقييم المهارات الفنية',sub:'تقييم مهارات الوقوف والأرضي والهجوم والدفاع حسب أسلوب المصارعة',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const SkillsScreen()))),
+ _Menu(icon:Icons.calendar_month,title:'البرامج والوحدات التدريبية',sub:'إنشاء البرامج وتخطيط الوحدات ومتابعة التنفيذ',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const TrainingScreen()))),
+ _Menu(icon:Icons.library_books,title:'مكتبة التمرينات',sub:'تنظيم التمرينات ومراجعتها قبل اعتمادها',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const ExerciseLibraryScreen()))),
+ _Menu(icon:Icons.menu_book,title:'المراجع العلمية',sub:'إدارة المصادر العلمية والتحقق منها واعتمادها',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const ReferenceLibraryScreen()))),
+ _Menu(icon:Icons.account_tree,title:'قاعدة المعرفة التدريبية',sub:'قواعد علمية مرتبطة بمراجع وصفحات معتمدة',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const KnowledgeBaseScreen()))),
+ _Menu(icon:Icons.monitor_heart,title:'متابعة الحمل التدريبي',sub:'تسجيل RPE وحساب الحمل الداخلي لكل مصارع',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const TrainingLoadScreen()))),
+ _Menu(icon:Icons.show_chart,title:'متابعة تطور المصارع',sub:'مقارنة أحدث القياسات بالقياسات السابقة',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const ProgressScreen()))),
+ _Menu(icon:Icons.picture_as_pdf,title:'التقارير PDF',sub:'تقرير المصارع وسجل الوزن والاختبارات',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const ReportsScreen()))),
+ _Menu(icon:Icons.summarize,title:'تقارير الفرق PDF',sub:'ملخص المصارعين والاختبارات والمهارات لكل فريق',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const TeamReportsScreen()))),
+ _Menu(icon:Icons.backup_outlined,title:'النسخ الاحتياطي والاستعادة',sub:'تصدير بيانات التطبيق واستعادتها',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const BackupScreen()))),
+ const _Menu(icon:Icons.video_camera_back,title:'تحليل الفيديو بالذكاء الاصطناعي',sub:'مرحلة لاحقة',locked:true),
+ const SizedBox(height:12),const Text('WAC • Wrestling AI Coach',textAlign:TextAlign.center,style:TextStyle(color:Colors.blueGrey))
+ ]));
+}
+class _Menu extends StatelessWidget{final IconData icon;final String title,sub;final VoidCallback? tap;final bool locked;const _Menu({required this.icon,required this.title,required this.sub,this.tap,this.locked=false});
+ @override Widget build(BuildContext context)=>Card(margin:const EdgeInsets.only(bottom:12),child:ListTile(leading:CircleAvatar(backgroundColor:const Color(0xFFE4EDF4),child:Icon(icon,color:const Color(0xFF123B5D))),title:Text(title,style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text(sub),trailing:Icon(locked?Icons.lock_outline:Icons.chevron_left),onTap:tap));}

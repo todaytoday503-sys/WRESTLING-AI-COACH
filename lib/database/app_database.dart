@@ -1102,7 +1102,7 @@ class AppDatabase {
     final now = DateTime.now().toIso8601String();
     return db.update('knowledge_rules', {
       'review_status': reviewStatus,
-      'review_notes': notes?.trim(),
+      'review_notes': recordedNotes,
       'approved_by': reviewStatus == 'approved' ? reviewer.trim() : null,
       'approved_at': reviewStatus == 'approved' ? now : null,
       'updated_at': now,
@@ -1460,7 +1460,7 @@ class AppDatabase {
     await db.transaction((txn) async {
       await txn.update('training_programs', {
         'review_status': 'pending_review', 'approved_by': null, 'approved_at': null,
-        'review_notes': notes?.trim(),
+        'review_notes': recordedNotes,
       }, where: 'id = ?', whereArgs: [programId]);
       await txn.insert('training_program_reviews', {
         'program_id': programId, 'action': 'submitted', 'coach_name': coachName.trim(),
@@ -1469,8 +1469,14 @@ class AppDatabase {
     });
   }
 
-  Future<void> reviewTrainingProgram(int programId, {required bool approve, required String coachName, String? notes}) async {
+  Future<void> reviewTrainingProgram(int programId, {required bool approve, required String coachName, required bool acknowledgedRead, required bool acceptedResponsibility, String? notes}) async {
     if (coachName.trim().isEmpty) throw ArgumentError('اسم المدرب مطلوب');
+    if (approve && (!acknowledgedRead || !acceptedResponsibility)) {
+      throw StateError('يلزم إقرار المدرب بقراءة البرنامج وتحمل مسؤولية قرار اعتماده وتطبيقه');
+    }
+    final recordedNotes = approve
+        ? '${notes?.trim() ?? ''}\\nإقرار المدرب: قرأت البرنامج وراجعته، وأتحمل مسؤولية قرار اعتماده وتطبيقه.'
+        : notes?.trim();
     final db = await database;
     final rows = await db.query('training_programs', columns: ['review_status'],
       where: 'id = ?', whereArgs: [programId], limit: 1);
@@ -1491,7 +1497,7 @@ class AppDatabase {
       }, where: 'id = ?', whereArgs: [programId]);
       await txn.insert('training_program_reviews', {
         'program_id': programId, 'action': approve ? 'approved' : 'rejected',
-        'coach_name': coachName.trim(), 'notes': notes?.trim(), 'created_at': now,
+        'coach_name': coachName.trim(), 'notes': recordedNotes, 'created_at': now,
       });
     });
   }
@@ -1625,8 +1631,14 @@ class AppDatabase {
     });
   }
 
-  Future<void> reviewTrainingSession(int sessionId, {required bool approve, required String coachName, String? notes}) async {
+  Future<void> reviewTrainingSession(int sessionId, {required bool approve, required String coachName, required bool acknowledgedRead, required bool acceptedResponsibility, String? notes}) async {
     if (coachName.trim().isEmpty) throw ArgumentError('اسم المدرب مطلوب');
+    if (approve && (!acknowledgedRead || !acceptedResponsibility)) {
+      throw StateError('يلزم إقرار المدرب بقراءة الوحدة وتحمل مسؤولية قرار اعتمادها وتطبيقها');
+    }
+    final recordedNotes = approve
+        ? '${notes?.trim() ?? ''}\\nإقرار المدرب: قرأت الوحدة وراجعت محتوياتها، وأتحمل مسؤولية قرار اعتمادها وتطبيقها.'
+        : notes?.trim();
     final db = await database;
     final rows = await db.query('training_sessions', columns:['review_status'], where:'id = ?', whereArgs:[sessionId], limit:1);
     if (rows.isEmpty || rows.first['review_status'] != 'pending_review') throw StateError('يجب إرسال الوحدة للمراجعة أولاً');
@@ -1644,7 +1656,7 @@ class AppDatabase {
       }, where:'id = ?', whereArgs:[sessionId]);
       await txn.insert('training_session_reviews', {
         'session_id':sessionId,'action':approve ? 'approved' : 'rejected',
-        'coach_name':coachName.trim(),'notes':notes?.trim(),'created_at':now,
+        'coach_name':coachName.trim(),'notes':recordedNotes,'created_at':now,
       });
       final parent = await txn.query('training_sessions', columns: ['program_id'],
         where: 'id = ?', whereArgs: [sessionId], limit: 1);

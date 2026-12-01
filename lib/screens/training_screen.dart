@@ -379,17 +379,36 @@ class _TrainingScreenState extends State<TrainingScreen> {
   Future<void> _unitReviewDialog(Map<String,Object?> unit, String action) async {
     final coach = TextEditingController();
     final notes = TextEditingController();
+    bool acknowledgedRead = false;
+    bool acceptedResponsibility = false;
     final title = action == 'submit' ? 'إرسال الوحدة للمراجعة' : action == 'approve' ? 'اعتماد الوحدة التدريبية' : 'رفض الوحدة التدريبية';
-    final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
-      title: Text(title),
-      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        TextField(controller: coach, decoration: const InputDecoration(labelText: 'اسم المدرب / المراجع *')),
-        TextField(controller: notes, maxLines: 3, decoration: const InputDecoration(labelText: 'ملاحظات المراجعة')),
-      ])),
-      actions: [
-        TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),
-        FilledButton(onPressed:()=>Navigator.pop(ctx,coach.text.trim().isNotEmpty),child:Text(action == 'approve' ? 'اعتماد' : action == 'reject' ? 'تأكيد الرفض' : 'إرسال')),
-      ],
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setDialog) => AlertDialog(
+        title: Text(title),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: coach, decoration: const InputDecoration(labelText: 'اسم المدرب المسؤول *')),
+          if (action == 'approve') ...[
+            const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text(
+              'إقرار المدرب: أؤكد أنني قرأت الوحدة التدريبية وراجعت أهدافها وتدريباتها وجرعاتها وتوزيعها الزمني وملاحظات السلامة، وأتحمل مسؤولية قراري باعتمادها وتطبيقها.',
+              style: TextStyle(fontWeight: FontWeight.w600))),
+            CheckboxListTile(value: acknowledgedRead, controlAffinity: ListTileControlAffinity.leading,
+              contentPadding: EdgeInsets.zero, title: const Text('أقر بأنني قرأت الوحدة وراجعت جميع تفاصيلها.'),
+              onChanged: (value) => setDialog(() => acknowledgedRead = value ?? false)),
+            CheckboxListTile(value: acceptedResponsibility, controlAffinity: ListTileControlAffinity.leading,
+              contentPadding: EdgeInsets.zero, title: const Text('أوافق على اعتماد الوحدة وأتحمل مسؤولية قرار تطبيقها.'),
+              onChanged: (value) => setDialog(() => acceptedResponsibility = value ?? false)),
+          ],
+          TextField(controller: notes, maxLines: 3, decoration: const InputDecoration(labelText: 'ملاحظات المراجعة')),
+        ])),
+        actions: [
+          TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),
+          FilledButton(
+            onPressed: coach.text.trim().isNotEmpty &&
+                (action != 'approve' || (acknowledgedRead && acceptedResponsibility))
+                ? ()=>Navigator.pop(ctx,true) : null,
+            child:Text(action == 'approve' ? 'أوافق وأعتمد الوحدة' : action == 'reject' ? 'تأكيد الرفض' : 'إرسال')),
+        ],
+      ),
     ));
     if (ok == true) {
       try {
@@ -397,11 +416,13 @@ class _TrainingScreenState extends State<TrainingScreen> {
           await AppDatabase.instance.submitTrainingSessionForReview(unit['id'] as int, coachName: coach.text, notes: notes.text);
           _message('تم إرسال الوحدة للمراجعة');
         } else {
-          await AppDatabase.instance.reviewTrainingSession(unit['id'] as int, approve: action == 'approve', coachName: coach.text, notes: notes.text);
-          _message(action == 'approve' ? 'تم اعتماد الوحدة' : 'تم تسجيل رفض الوحدة');
+          await AppDatabase.instance.reviewTrainingSession(unit['id'] as int,
+            approve: action == 'approve', coachName: coach.text,
+            acknowledgedRead: acknowledgedRead, acceptedResponsibility: acceptedResponsibility, notes: notes.text);
+          _message(action == 'approve' ? 'تم اعتماد الوحدة بعد إقرار المدرب' : 'تم تسجيل رفض الوحدة');
         }
         if (mounted) setState(_load);
-      } catch (e) { _message('تعذر إتمام المراجعة: $e'); }
+      } catch (e) { _message('تعذر إتمام مراجعة الوحدة: $e'); }
     }
     coach.dispose(); notes.dispose();
   }
@@ -436,19 +457,37 @@ class _TrainingScreenState extends State<TrainingScreen> {
   Future<void> _programReviewDialog(Map<String,Object?> program, String action) async {
     final coach = TextEditingController();
     final notes = TextEditingController();
+    bool acknowledgedRead = false;
+    bool acceptedResponsibility = false;
     final title = action == 'submit' ? 'إرسال البرنامج للمراجعة' :
       action == 'approve' ? 'اعتماد البرنامج التدريبي' : 'رفض البرنامج التدريبي';
-    final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
-      title: Text(title),
-      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        TextField(controller: coach, decoration: const InputDecoration(labelText: 'اسم المدرب / المراجع *')),
-        TextField(controller: notes, maxLines: 3, decoration: const InputDecoration(labelText: 'ملاحظات المراجعة')),
-      ])),
-      actions: [
-        TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),
-        FilledButton(onPressed:()=>Navigator.pop(ctx,coach.text.trim().isNotEmpty),
-          child:Text(action == 'approve' ? 'اعتماد' : action == 'reject' ? 'تأكيد الرفض' : 'إرسال')),
-      ],
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setDialog) => AlertDialog(
+        title: Text(title),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: coach, decoration: const InputDecoration(labelText: 'اسم المدرب المسؤول *')),
+          if (action == 'approve') ...[
+            const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text(
+              'إقرار المدرب: أؤكد أنني قرأت البرنامج التدريبي وراجعت أهدافه ومراحله وخطته ووحداته التابعة، وأتحمل مسؤولية قراري باعتماده وتطبيقه.',
+              style: TextStyle(fontWeight: FontWeight.w600))),
+            CheckboxListTile(value: acknowledgedRead, controlAffinity: ListTileControlAffinity.leading,
+              contentPadding: EdgeInsets.zero, title: const Text('أقر بأنني قرأت البرنامج وراجعت جميع وحداته.'),
+              onChanged: (value) => setDialog(() => acknowledgedRead = value ?? false)),
+            CheckboxListTile(value: acceptedResponsibility, controlAffinity: ListTileControlAffinity.leading,
+              contentPadding: EdgeInsets.zero, title: const Text('أوافق على اعتماد البرنامج وأتحمل مسؤولية قرار تطبيقه.'),
+              onChanged: (value) => setDialog(() => acceptedResponsibility = value ?? false)),
+          ],
+          TextField(controller: notes, maxLines: 3, decoration: const InputDecoration(labelText: 'ملاحظات المراجعة')),
+        ])),
+        actions: [
+          TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),
+          FilledButton(
+            onPressed: coach.text.trim().isNotEmpty &&
+                (action != 'approve' || (acknowledgedRead && acceptedResponsibility))
+                ? ()=>Navigator.pop(ctx,true) : null,
+            child:Text(action == 'approve' ? 'أوافق وأعتمد البرنامج' : action == 'reject' ? 'تأكيد الرفض' : 'إرسال')),
+        ],
+      ),
     ));
     if (ok == true) {
       try {
@@ -458,8 +497,9 @@ class _TrainingScreenState extends State<TrainingScreen> {
           _message('تم إرسال البرنامج للمراجعة');
         } else {
           await AppDatabase.instance.reviewTrainingProgram(program['id'] as int,
-            approve: action == 'approve', coachName: coach.text, notes: notes.text);
-          _message(action == 'approve' ? 'تم اعتماد البرنامج التدريبي' : 'تم تسجيل رفض البرنامج');
+            approve: action == 'approve', coachName: coach.text,
+            acknowledgedRead: acknowledgedRead, acceptedResponsibility: acceptedResponsibility, notes: notes.text);
+          _message(action == 'approve' ? 'تم اعتماد البرنامج بعد إقرار المدرب' : 'تم تسجيل رفض البرنامج');
         }
         if (mounted) setState(_load);
       } catch (e) { _message('تعذر إتمام مراجعة البرنامج: $e'); }

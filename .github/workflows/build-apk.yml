@@ -27,6 +27,8 @@ jobs:
           cache: true
       - name: Generate Android project files
         run: flutter create --platforms=android --org com.wrestlingaicoach .
+      - name: Set Android launcher name
+        run: sed -i 's/android:label="wrestling_ai_coach"/android:label="WAC"/' android/app/src/main/AndroidManifest.xml
       - name: Download embedded Arabic font
         run: |
           mkdir -p assets/fonts

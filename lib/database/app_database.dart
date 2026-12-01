@@ -35,6 +35,8 @@ class AppDatabase {
       },
     );
 
+    // Seed the isolated sample roster once; the registry prevents duplicates.
+    await ensureDemoDataset();
     return _database!;
   }
 
@@ -506,7 +508,7 @@ class AppDatabase {
             };
             final avg=ratings.values.reduce((a,b)=>a+b)/ratings.length;
             await txn.insert('test_records', {
-              'athlete_id':athleteId,'test_name':'تقييم مهارة: '+skill['name'],
+              'athlete_id':athleteId,'test_name':'تقييم مهارة: ${skill['name'] ?? 'مهارة غير محددة'}',
               'values_json':jsonEncode({
                 'record_type':'skill_assessment','category':skill['category'],
                 'wrestling_style':style,'skill':skill['name'],

@@ -1,0 +1,268 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+
+import '../database/app_database.dart';
+import '../models/athlete.dart';
+
+class AthleteAssessmentScreen extends StatefulWidget {
+  const AthleteAssessmentScreen({super.key});
+
+  @override
+  State<AthleteAssessmentScreen> createState() => _AthleteAssessmentScreenState();
+}
+
+class _AthleteAssessmentScreenState extends State<AthleteAssessmentScreen> {
+  List<Athlete> _athletes = [];
+  Athlete? _selected;
+  List<Map<String, Object?>> _records = [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAthletes();
+  }
+
+  Future<void> _loadAthletes() async {
+    try {
+      final athletes = await AppDatabase.instance.getAthletes();
+      if (!mounted) return;
+      setState(() {
+        _athletes = athletes;
+        _selected = athletes.isEmpty ? null : athletes.first;
+        _loading = false;
+      });
+      if (_selected != null) await _loadRecords();
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _loadRecords() async {
+    final athlete = _selected;
+    if (athlete?.id == null) return;
+    setState(() => _loading = true);
+    try {
+      final records = await AppDatabase.instance.getTests(athlete!.id!);
+      if (!mounted) return;
+      setState(() {
+        _records = records;
+        _loading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Map<String, dynamic> _metadata(Map<String, Object?> row) {
+    try {
+      final decoded = jsonDecode(row['values_json']?.toString() ?? '');
+      if (decoded is Map<String, dynamic>) return decoded;
+    } catch (_) {}
+    return <String, dynamic>{};
+  }
+
+  bool _isSkill(Map<String, Object?> row) =>
+      _metadata(row)['record_type'] == 'skill_assessment';
+
+  String _date(Object? value) {
+    final date = DateTime.tryParse(value?.toString() ?? '')?.toLocal();
+    if (date == null) return 'غير محدد';
+    return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+  }
+
+  String _number(Object? value) {
+    if (value is! num) return 'غير مسجلة';
+    return value.toStringAsFixed(value == value.roundToDouble() ? 0 : 2);
+  }
+
+  Map<String, int> _categoryCounts(Iterable<Map<String, Object?>> rows) {
+    final counts = <String, int>{};
+    for (final row in rows) {
+      final category = _metadata(row)['category']?.toString().trim() ?? '';
+      if (category.isNotEmpty) counts[category] = (counts[category] ?? 0) + 1;
+    }
+    return counts;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final physical = _records.where((row) => !_isSkill(row)).toList();
+    final skills = _records.where(_isSkill).toList();
+    final physicalNames = physical
+        .map((row) => row['test_name']?.toString() ?? '')
+        .where((name) => name.isNotEmpty)
+        .toSet();
+    final skillNames = skills
+        .map((row) => _metadata(row)['skill']?.toString() ?? '')
+        .where((name) => name.isNotEmpty)
+        .toSet();
+    final categories = _categoryCounts(physical);
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('ملف التقييم الشامل')),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _athletes.isEmpty
+              ? const Center(child: Text('أضف مصارعًا أولاً لعرض ملف تقييمه'))
+              : RefreshIndicator(
+                  onRefresh: _loadRecords,
+                  child: ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      DropdownButtonFormField<Athlete>(
+                        value: _selected,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'المصارع',
+                          border: OutlineInputBorder(),
+                        ),
+                        items: _athletes
+                            .map((athlete) => DropdownMenuItem(
+                                  value: athlete,
+                                  child: Text('${athlete.name} — ${athlete.wrestlingStyle}'),
+                                ))
+                            .toList(),
+                        onChanged: (value) async {
+                          setState(() => _selected = value);
+                          await _loadRecords();
+                        },
+                      ),
+                      const SizedBox(height: 14),
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _selected!.name,
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
+                              const SizedBox(height: 4),
+                              Text('أسلوب المصارعة: ${_selected!.wrestlingStyle}'),
+                              Text('سنوات الخبرة المسجلة: ${_selected!.trainingExperienceYears?.toString() ?? 'غير مسجلة'}'),
+                              Text('عدد سجلات القياس: ${_records.length}'),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(child: _SummaryTile(label: 'اختبارات بدنية مسجلة', value: physicalNames.length.toString(), icon: Icons.fitness_center)),
+                          const SizedBox(width: 8),
+                          Expanded(child: _SummaryTile(label: 'مهارات جرى تقييمها', value: skillNames.length.toString(), icon: Icons.sports_martial_arts)),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      _SummaryTile(
+                        label: 'آخر قياس مسجل',
+                        value: _records.isEmpty ? 'لا توجد قياسات' : _date(_records.first['recorded_at']),
+                        icon: Icons.event_available,
+                      ),
+                      const SizedBox(height: 18),
+                      Text('مجالات الاختبارات البدنية المسجلة', style: Theme.of(context).textTheme.titleMedium),
+                      const SizedBox(height: 8),
+                      if (categories.isEmpty)
+                        const _EmptyNotice(text: 'لم تسجل اختبارات بدنية لهذا المصارع بعد.')
+                      else
+                        ...categories.entries.map((entry) => Card(
+                              child: ListTile(
+                                leading: const Icon(Icons.assessment_outlined),
+                                title: Text(entry.key),
+                                trailing: Chip(label: Text('${entry.value} قياس')),
+                              ),
+                            )),
+                      const SizedBox(height: 14),
+                      Text('أحدث نتائج الاختبارات', style: Theme.of(context).textTheme.titleMedium),
+                      const SizedBox(height: 8),
+                      if (physical.isEmpty)
+                        const _EmptyNotice(text: 'لا توجد نتائج بدنية مسجلة.')
+                      else
+                        ...physical.take(8).map((row) => Card(
+                              child: ListTile(
+                                title: Text(row['test_name']?.toString() ?? 'اختبار'),
+                                subtitle: Text('التاريخ: ${_date(row['recorded_at'])}'),
+                                trailing: Text('${_number(row['result_value'])} ${row['unit'] ?? ''}'),
+                              ),
+                            )),
+                      const SizedBox(height: 14),
+                      Text('آخر تقييمات المهارات', style: Theme.of(context).textTheme.titleMedium),
+                      const SizedBox(height: 8),
+                      if (skills.isEmpty)
+                        const _EmptyNotice(text: 'لم تسجل تقييمات مهارية لهذا المصارع بعد.')
+                      else
+                        ...skills.take(8).map((row) {
+                          final meta = _metadata(row);
+                          final ratings = meta['ratings'];
+                          final ratingCount = ratings is Map ? ratings.length : 0;
+                          return Card(
+                            child: ListTile(
+                              leading: const Icon(Icons.sports_martial_arts),
+                              title: Text(meta['skill']?.toString() ?? row['test_name']?.toString() ?? 'مهارة'),
+                              subtitle: Text('السياق: ${meta['assessment_context'] ?? 'غير محدد'}\nالتاريخ: ${_date(row['recorded_at'])}'),
+                              isThreeLine: true,
+                              trailing: Text('${_number(row['result_value'])}/5'),
+                            ),
+                          );
+                        }),
+                      const SizedBox(height: 12),
+                      const _EmptyNotice(
+                        text: 'هذا الملف يجمع القياسات المسجلة فقط. لا يصدر حكمًا معياريًا على مستوى المصارع، ولا ينشئ توصية تدريبية آلية. يلزم توحيد بروتوكولات القياس وتوفير معايير مرجعية مناسبة قبل تفسير المستوى.',
+                        warning: true,
+                      ),
+                    ],
+                  ),
+                ),
+    );
+  }
+}
+
+class _SummaryTile extends StatelessWidget {
+  final String label;
+  final String value;
+  final IconData icon;
+
+  const _SummaryTile({required this.label, required this.value, required this.icon});
+
+  @override
+  Widget build(BuildContext context) => Card(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              Icon(icon, color: Theme.of(context).colorScheme.primary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(label, style: Theme.of(context).textTheme.bodySmall),
+                    const SizedBox(height: 3),
+                    Text(value, style: Theme.of(context).textTheme.titleMedium),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+}
+
+class _EmptyNotice extends StatelessWidget {
+  final String text;
+  final bool warning;
+
+  const _EmptyNotice({required this.text, this.warning = false});
+
+  @override
+  Widget build(BuildContext context) => Card(
+        color: warning ? Theme.of(context).colorScheme.errorContainer : null,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Text(text),
+        ),
+      );
+}

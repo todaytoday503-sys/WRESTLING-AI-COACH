@@ -137,6 +137,52 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
         : 'تنمية الانتقال بين الهجوم والدفاع واتخاذ القرار في مواقف المصارعة';
   }
 
+  Map<String, dynamic>? _approvedUnitTemplate(List<Map<String, Object?>> templates) {
+    for (final template in templates.where((t) => t['status'] == 'approved')) {
+      try {
+        final decoded = jsonDecode(template['content_json']?.toString() ?? '');
+        if (decoded is! Map) continue;
+        final data = Map<String, dynamic>.from(decoded);
+        final blocks = data['main_blocks'];
+        final objectives = data['objectives'] ?? data['session_objectives'];
+        final hasContent = ['warmup_content', 'main_content', 'cooldown_content',
+          'warmup', 'main', 'cooldown'].any((key) =>
+            data[key]?.toString().trim().isNotEmpty ?? false);
+        if (hasContent || blocks is List || objectives is List) return data;
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  List<String> _unitCategories(Map<String, dynamic>? template, String phase) {
+    const allowed = {'قدرات بدنية عامة','قدرات بدنية خاصة','تدريبات وظيفية',
+      'مهارات فنية','تدريبات تكتيكية','استشفاء ووقاية'};
+    final blocks = template?['main_blocks'];
+    if (blocks is List) {
+      final categories = blocks.whereType<Map>()
+          .map((item) => item['category']?.toString().trim() ?? '')
+          .where((value) => allowed.contains(value)).toSet().toList();
+      if (categories.isNotEmpty) return categories;
+    }
+    if (phase == 'الإعداد العام') return const ['قدرات بدنية خاصة', 'تدريبات وظيفية', 'مهارات فنية'];
+    if (phase == 'الإعداد الخاص') return const ['قدرات بدنية خاصة', 'مهارات فنية', 'تدريبات تكتيكية'];
+    return const ['مهارات فنية', 'تدريبات تكتيكية', 'استشفاء ووقاية'];
+  }
+
+  String _unitObjective(Map<String, dynamic>? template, String phase, int sessionNumber) {
+    final objectives = template?['objectives'] ?? template?['session_objectives'];
+    if (objectives is List) {
+      final values = objectives.map((v) => v.toString().trim()).where((v) => v.isNotEmpty).toList();
+      if (values.isNotEmpty) return values[sessionNumber % values.length];
+    }
+    final phaseObjectives = template?['phase_objectives'];
+    if (phaseObjectives is Map && phaseObjectives[phase] != null &&
+        phaseObjectives[phase].toString().trim().isNotEmpty) {
+      return phaseObjectives[phase].toString().trim();
+    }
+    return _objectiveFor(phase, sessionNumber);
+  }
+
   Future<void> _generate() async {
     final months = int.tryParse(_months.text.trim()) ?? 0;
     final sessionsPerWeek = int.tryParse(_sessions.text.trim()) ?? 0;
@@ -170,6 +216,12 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       );
       final programTemplates = await db.getMethodologyTemplates(templateType: 'program');
       final timeTemplates = await db.getMethodologyTemplates(templateType: 'time_distribution');
+      final unitTemplates = await db.getMethodologyTemplates(templateType: 'unit');
+      final unitTemplateRecord = unitTemplates.firstWhere(
+        (t) => t['status'] == 'approved' && _approvedUnitTemplate([t]) != null,
+        orElse: () => <String, Object?>{},
+      );
+      final unitTemplate = unitTemplateRecord.isEmpty ? null : _approvedUnitTemplate([unitTemplateRecord]);
       // Keep the displayed source title tied to the exact valid template used.
       final phaseTemplate = programTemplates.firstWhere(
         (t) => t['status'] == 'approved' && _approvedPhaseSchedule([t]).isNotEmpty,
@@ -277,11 +329,14 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           ? 'لا توجد ملخصات اختبارات متاحة.'
           : assessmentLines.join('\n');
       final methodologyNote = phaseSchedule.isEmpty
-          ? 'لم يُعثر على نموذج برنامج معتمد قابل للقراءة؛ تقسيم المراحل المستخدم هيكل تنظيمي مؤقت متساوٍ، وليس توزيعًا علميًا معتمدًا.'
+          ? 'لم يُعثر على نموذج برنامج معتمد قابل للقراءة؛ تقسيم المراحل المستخدم هيكل تنظيمي مؤقت تقريبي 34/33/33، وليس توزيعًا علميًا معتمدًا.'
           : 'تم استخدام نموذج المراحل المعتمد: ${phaseTemplate['title']}.';
       final timingNote = timeDistribution == null
           ? 'لا يوجد نموذج توزيع زمني معتمد مطابق لزمن الوحدة؛ تُترك أزمنة الأجزاء للمدرب.'
           : 'تم استخدام نموذج التوزيع الزمني المعتمد: ${timeTemplate['title']}.';
+      final unitMethodologyNote = unitTemplateRecord.isEmpty
+          ? 'لا يوجد نموذج وحدة معتمد صالح؛ تُستخدم بنية مسودة تحتاج مراجعة المدرب.'
+          : 'تم استخدام نموذج الوحدة المعتمد: ${unitTemplateRecord['title']}.';
       final programObjective = '${_objective.text.trim()}\nالفئة: $_ageGroup • الأسلوب: $_style\n$methodologyNote\n$timingNote\n\nتحليل بيانات المصارعين المختارين (عدد السجلات وأحدث نتائج الاختبارات والتقييمات المهارية؛ للاطلاع والمراجعة دون تصنيف معياري):\n$assessmentContext\n\nملاحظة تحليلية: هذه البيانات تصف القياسات المسجلة فقط؛ لا تستنتج مستوى معياريًا أو نضجًا بيولوجيًا، ولا تُستخدم وحدها لتحديد الشدة أو الجرعات. مسودة تخطيط أولية قابلة للتعديل وليست وصفة تدريبية معتمدة.';
       final programId = await db.addTrainingProgram(
         name: _name.text.trim(),
@@ -301,12 +356,8 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           final date = _start.add(Duration(days: offset));
           if (!date.isBefore(endDate)) continue;
           final sessionNumber = week * sessionsPerWeek + day;
-          final objective = _objectiveFor(phase, sessionNumber);
-          final categoryOrder = phase == 'الإعداد العام'
-              ? const ['قدرات بدنية خاصة', 'تدريبات وظيفية', 'مهارات فنية']
-              : phase == 'الإعداد الخاص'
-                  ? const ['قدرات بدنية خاصة', 'مهارات فنية', 'تدريبات تكتيكية']
-                  : const ['مهارات فنية', 'تدريبات تكتيكية', 'استشفاء ووقاية'];
+          final objective = _unitObjective(unitTemplate, phase, sessionNumber);
+          final categoryOrder = _unitCategories(unitTemplate, phase);
           final chosen = <Map<String, Object?>>[];
           for (final category in categoryOrder) {
             final candidates = suitableExercises.where((e) => e['category'] == category).toList();
@@ -330,10 +381,16 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           final chosenSummary = chosen.map((exercise) =>
             '• ${exercise['exercise_name'] ?? 'تدريب'} — الموقف: ${exercise['wrestling_situation']} — التركيز الفني: ${exercise['technical_focus']} — المستهدف: ${exercise['target_capacities'] ?? 'غير محدد'}'
           ).join('\n');
-          final content = chosen.isEmpty
-              ? 'مسودة محتوى: حدد المدرب التدريبات من مكتبة المصارعة المعتمدة، ثم راجع الجرعات والتدرج قبل اعتماد الوحدة.'
-              : 'التدريبات المختارة من المكتبة المعتمدة لهذه المسودة:\n$chosenSummary\nراجع ترتيبها والجرعات والأحمال قبل الاعتماد.' +
-                (chosenPrioritySkills.isEmpty ? '' : '\nارتباط أولي بأولويات مشتركة في التقييم: ${chosenPrioritySkills.join('، ')}. تحقق من ملاءمة هذا الارتباط قبل الاعتماد.');
+          final templateMain = (unitTemplate?['main_content'] ?? unitTemplate?['main'] ?? '').toString().trim();
+          final templateWarmup = (unitTemplate?['warmup_content'] ?? unitTemplate?['warmup'] ?? '').toString().trim();
+          final templateCooldown = (unitTemplate?['cooldown_content'] ?? unitTemplate?['cooldown'] ?? '').toString().trim();
+          final content = [
+            if (templateMain.isNotEmpty) 'محتوى الجزء الرئيسي وفق نموذج الوحدة المعتمد:\n$templateMain',
+            if (chosen.isNotEmpty) 'التدريبات المختارة من المكتبة المعتمدة لهذه المسودة:\n$chosenSummary',
+            if (chosen.isEmpty) 'مسودة محتوى: حدد المدرب التدريبات من مكتبة المصارعة المعتمدة، ثم راجع الجرعات والتدرج قبل اعتماد الوحدة.',
+            if (chosenPrioritySkills.isNotEmpty) 'ارتباط أولي بأولويات مشتركة في التقييم: ${chosenPrioritySkills.join('، ')}. تحقق من ملاءمة هذا الارتباط قبل الاعتماد.',
+            'راجع ترتيب التدريبات والجرعات والأحمال قبل الاعتماد.',
+          ].join('\n\n');
           final ruleNotes = rules.take(2).map((r) => '• ${r['title']}: ${r['rule_text']}').join('\n');
           final sessionId = await db.addTrainingSession(
             programId: programId,
@@ -342,13 +399,17 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             objective: objective,
             durationMinutes: minutes,
             intensity: 'غير محددة - يراجعها المدرب',
-            warmup: 'يحدد المدرب الإحماء العام والخاص بما يتناسب مع هدف الوحدة وحالة المصارعين.',
+            warmup: templateWarmup.isEmpty
+                ? 'يحدد المدرب الإحماء العام والخاص بما يتناسب مع هدف الوحدة وحالة المصارعين.'
+                : templateWarmup,
             mainContent: content,
-            cooldown: 'تهدئة واستعادة تدريجية؛ يحدد المدرب الوسائل المناسبة.',
+            cooldown: templateCooldown.isEmpty
+                ? 'تهدئة واستعادة تدريجية؛ يحدد المدرب الوسائل المناسبة.'
+                : templateCooldown,
             warmupMinutes: timeDistribution?['warmup'],
             mainMinutes: timeDistribution?['main'],
             cooldownMinutes: timeDistribution?['cooldown'],
-            notes: 'مسودة مولدة تنظيميًا. $methodologyNote $timingNote  الشدة غير محددة ويقررها المدرب بعد مراجعة المصارعين ومحتوى الوحدة. راجع نتائج المصارعين المختارين في وصف البرنامج قبل تحديد الجرعات.\n$ruleNotes',
+            notes: 'مسودة مولدة تنظيميًا. $methodologyNote $timingNote $unitMethodologyNote الشدة والجرعات يحددها المدرب بعد مراجعة المصارعين ومحتوى الوحدة. راجع نتائج المصارعين المختارين في وصف البرنامج قبل تحديد الجرعات.\n$ruleNotes',
           );
           createdUnits++;
           for (var i = 0; i < chosen.length; i++) {
@@ -377,7 +438,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             'تم إنشاء البرنامج «${_name.text.trim()}» مع $createdUnits وحدة تدريبية.\n'
             'التدريبات المرتبطة من المكتبة المعتمدة: $attachedExercises.\n'
             'القواعد العلمية المعتمدة المتاحة: ${rules.length}.\n'
-            '$methodologyNote\n$timingNote\n\n'
+            '$methodologyNote\n$timingNote\n$unitMethodologyNote\n\n'
             '${suitableExercises.isEmpty ? 'تنبيه: لا توجد تدريبات معتمدة مستوفية للموقف المصارعي والتركيز الفني؛ أضفها واعتمدها من مكتبة التدريبات ثم اربطها بالوحدات.' : 'راجع التدريبات والجرعات داخل كل وحدة قبل إرسالها للاعتماد.'}\n\n'
             'تم استخدام آخر التقييمات المهارية الوصفية لإظهار جوانب المتابعة المحتملة فقط؛ لا تمثل درجة أقل من 3/5 معيارًا علميًا عامًا. لم يتم اعتماد البرنامج أو الوحدات تلقائيًا، وتظل مطابقة التدريب والجرعات والشدة والتدرج مسؤولية المدرب.',
           ),
@@ -508,7 +569,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           ),
           const SizedBox(height: 8),
           const Text(
-            'ملاحظة تخطيطية: تقسيم المدة إلى إعداد عام ثم إعداد خاص ثم ما قبل المنافسات هو تقسيم أولي قابل للتعديل، وليس توزيعًا علميًا نهائيًا. لا تُستنتج الشدة أو الجرعة من هذا التقسيم.',
+            'ملاحظة تخطيطية: يستخدم المولّد النماذج المعتمدة المتاحة فقط. عند غياب نموذج معتمد صالح، يعرض بنية تنظيمية أولية للمراجعة ولا يخترع جرعات أو شدات أو نسبًا تدريبية.',
             style: TextStyle(fontSize: 12, color: Colors.blueGrey),
           ),
         ],

@@ -65,6 +65,26 @@ class _MethodologyTemplatesScreenState extends State<MethodologyTemplatesScreen>
       }
       if ((total - 100).abs() > 0.5) return 'مجموع نسب المراحل يجب أن يساوي 100%.';
     }
+    if (type == 'unit') {
+      if (decoded is! Map) return 'نموذج الوحدة يجب أن يكون كائن JSON.';
+      final data = Map<String, dynamic>.from(decoded);
+      final textKeys = ['warmup_content','main_content','cooldown_content','warmup','main','cooldown'];
+      final hasText = textKeys.any((key) => data[key] is String && data[key].toString().trim().isNotEmpty);
+      final objectives = data['objectives'] ?? data['session_objectives'];
+      final hasObjectives = objectives is List && objectives.isNotEmpty &&
+          objectives.every((item) => item is String && item.trim().isNotEmpty);
+      final blocks = data['main_blocks'];
+      const allowedCategories = {'قدرات بدنية عامة','قدرات بدنية خاصة','تدريبات وظيفية','مهارات فنية','تدريبات تكتيكية','استشفاء ووقاية'};
+      final validBlocks = blocks is List && blocks.isNotEmpty &&
+          blocks.every((item) => item is Map &&
+            allowedCategories.contains(item['category']) &&
+            (item['purpose'] == null || item['purpose'] is String));
+      if (!hasText && !hasObjectives && !validBlocks) {
+        return 'أضف محتوى للإحماء أو الجزء الرئيسي أو التهدئة، أو أهدافًا للوحدات، أو main_blocks بتصنيفات صحيحة.';
+      }
+      if (blocks != null && !validBlocks) return 'تحقق من main_blocks: يجب أن يحتوي كل جزء على category من التصنيفات المعتمدة، وpurpose اختياري.';
+      if (objectives != null && !hasObjectives) return 'قائمة objectives يجب أن تحتوي أهدافًا نصية غير فارغة.';
+    }
     if (type == 'time_distribution') {
       if (decoded is! Map) return 'التوزيع الزمني يجب أن يكون كائن JSON.';
       final d = Map<String, dynamic>.from(decoded);
@@ -164,6 +184,14 @@ class _MethodologyTemplatesScreenState extends State<MethodologyTemplatesScreen>
   }
 
   Future<void> changeStatus(Map<String, Object?> item, String next) async {
+    if (next == 'approved') {
+      final type = item['template_type']?.toString() ?? '';
+      final issue = validateTemplate(type, item['content_json']?.toString() ?? '');
+      if (issue != null) {
+        message('لا يمكن اعتماد النموذج: $issue');
+        return;
+      }
+    }
     final reviewer = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,

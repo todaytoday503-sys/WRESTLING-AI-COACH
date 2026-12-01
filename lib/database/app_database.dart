@@ -17,7 +17,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach.db');
     _database = await openDatabase(
       dbPath,
-      version: 13,
+      version: 14,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -263,6 +263,19 @@ class AppDatabase {
     ''');
 
     await db.execute('''
+      CREATE TABLE IF NOT EXISTS exercise_knowledge_links(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        exercise_id INTEGER NOT NULL,
+        rule_id INTEGER NOT NULL,
+        coach_note TEXT,
+        created_at TEXT NOT NULL,
+        UNIQUE(exercise_id, rule_id),
+        FOREIGN KEY(exercise_id) REFERENCES exercise_library(id) ON DELETE CASCADE,
+        FOREIGN KEY(rule_id) REFERENCES knowledge_rules(id) ON DELETE RESTRICT
+      )
+    ''');
+
+    await db.execute('''
       CREATE TABLE IF NOT EXISTS knowledge_rule_sources(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         rule_id INTEGER NOT NULL,
@@ -403,6 +416,7 @@ class AppDatabase {
     final scientificReferences = await db.query('scientific_references', orderBy: 'id');
     final knowledgeRules = await db.query('knowledge_rules', orderBy: 'id');
     final knowledgeRuleSources = await db.query('knowledge_rule_sources', orderBy: 'id');
+    final exerciseKnowledgeLinks = await db.query('exercise_knowledge_links', orderBy: 'id');
     return jsonEncode({
       'format': 'WRESTLING_AI_COACH_BACKUP',
       'version': 1,
@@ -422,6 +436,7 @@ class AppDatabase {
       'scientific_references': scientificReferences,
       'knowledge_rules': knowledgeRules,
       'knowledge_rule_sources': knowledgeRuleSources,
+      'exercise_knowledge_links': exerciseKnowledgeLinks,
     });
   }
 
@@ -457,11 +472,13 @@ class AppDatabase {
     final scientificReferences = decoded['scientific_references'] == null ? <Map<String, Object?>>[] : rows('scientific_references');
     final knowledgeRules = decoded['knowledge_rules'] == null ? <Map<String, Object?>>[] : rows('knowledge_rules');
     final knowledgeRuleSources = decoded['knowledge_rule_sources'] == null ? <Map<String, Object?>>[] : rows('knowledge_rule_sources');
+    final exerciseKnowledgeLinks = decoded['exercise_knowledge_links'] == null ? <Map<String, Object?>>[] : rows('exercise_knowledge_links');
 
     final db = await database;
     await db.transaction((txn) async {
       await txn.delete('training_load_records');
       await txn.delete('session_exercises');
+      await txn.delete('exercise_knowledge_links');
       await txn.delete('knowledge_rule_sources');
       await txn.delete('knowledge_rules');
       await txn.delete('scientific_references');
@@ -520,6 +537,9 @@ class AppDatabase {
       }
       for (final row in knowledgeRuleSources) {
         await txn.insert('knowledge_rule_sources', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final row in exerciseKnowledgeLinks) {
+        await txn.insert('exercise_knowledge_links', row, conflictAlgorithm: ConflictAlgorithm.replace);
       }
     });
   }
@@ -691,6 +711,43 @@ class AppDatabase {
 
   /// Knowledge rules are stored separately from references and exercises.
   /// Approval requires at least one approved reference with an exact page/section.
+  Future<int> linkApprovedKnowledgeRuleToExercise({
+    required int exerciseId,
+    required int ruleId,
+    String? coachNote,
+  }) async {
+    final db = await database;
+    final exercises = await db.query('exercise_library',
+      columns: ['id'], where: "id = ? AND review_status = 'coach_approved'",
+      whereArgs: [exerciseId], limit: 1);
+    if (exercises.isEmpty) throw StateError('يجب اعتماد التمرين من المدرب أولاً');
+    final rules = await db.query('knowledge_rules',
+      columns: ['id'], where: "id = ? AND review_status = 'approved'",
+      whereArgs: [ruleId], limit: 1);
+    if (rules.isEmpty) throw StateError('لا يمكن ربط التمرين إلا بقاعدة علمية معتمدة');
+    final now = DateTime.now().toIso8601String();
+    return db.insert('exercise_knowledge_links', {
+      'exercise_id': exerciseId, 'rule_id': ruleId,
+      'coach_note': coachNote?.trim(), 'created_at': now,
+    }, conflictAlgorithm: ConflictAlgorithm.abort);
+  }
+
+  Future<List<Map<String, Object?>>> getExerciseKnowledgeLinks(int exerciseId) async =>
+      (await database).rawQuery('''
+        SELECT l.id AS link_id, l.coach_note, l.created_at,
+               k.id AS rule_id, k.title, k.rule_text, k.domain,
+               k.application_conditions, k.cautions, k.age_group,
+               k.wrestling_style, k.evidence_level
+        FROM exercise_knowledge_links l
+        JOIN knowledge_rules k ON k.id = l.rule_id
+        WHERE l.exercise_id = ? AND k.review_status = 'approved'
+        ORDER BY k.domain, k.title
+      ''', [exerciseId]);
+
+  Future<int> unlinkKnowledgeRuleFromExercise(int linkId) async =>
+      (await database).delete('exercise_knowledge_links',
+        where: 'id = ?', whereArgs: [linkId]);
+
   Future<int> addKnowledgeRule({
     required String title,
     required String ruleText,

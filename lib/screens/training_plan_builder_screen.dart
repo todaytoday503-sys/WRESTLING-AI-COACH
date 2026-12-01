@@ -132,6 +132,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
         throw StateError('يوجد مصارعون لا يتوافق أسلوبهم مع أسلوب البرنامج المحدد ($_style): $names. اختر مصارعين من الأسلوب نفسه أو غيّر أسلوب البرنامج.');
       }
       final assessmentLines = <String>[];
+      final athletePrioritySkills = <Set<String>>[];
       for (final athlete in selectedAthletes) {
         final records = await db.getTests(athlete.id!);
         final latestByTest = <String, Map<String, Object?>>{};
@@ -161,6 +162,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           return '${entry.key}: ${value ?? 'غير مسجل'} $unit';
         }).join('؛ ');
         final weakSkills = <String>[];
+        final weakSkillNames = <String>[];
         final dimensionTotals = <String, List<double>>{};
         for (final entry in latestSkillByName.entries) {
           final ratings = entry.value['ratings'];
@@ -169,7 +171,10 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                 .whereType<double>().toList();
             if (values.isNotEmpty) {
               final average = values.reduce((a, b) => a + b) / values.length;
-              if (average < 3.0) weakSkills.add('${entry.key} (${average.toStringAsFixed(1)}/5)');
+              if (average < 3.0) {
+                weakSkills.add('${entry.key} (${average.toStringAsFixed(1)}/5)');
+                weakSkillNames.add(entry.key);
+              }
             }
             ratings.forEach((key, value) {
               final score = double.tryParse(value.toString());
@@ -186,8 +191,19 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           if (weakSkills.isNotEmpty) 'مهارات تحتاج متابعة وفق آخر تقييم وصفي: ${weakSkills.take(3).join('، ')}',
           if (weakDimensions.isNotEmpty) 'جوانب تقييم أقل من 3/5: ${weakDimensions.take(3).map((e) => '${e.key} (${e.value.toStringAsFixed(1)}/5)').join('، ')}',
         ].join(' • ');
+        athletePrioritySkills.add(weakSkillNames.toSet());
         final coverage = 'سجلات القياس: ${records.length} • اختبارات بدنية: $physicalTests • تقييمات مهارية: $skillAssessments';
         assessmentLines.add('${athlete.name} (${athlete.wrestlingStyle}) — $coverage. ${recentSummary.isEmpty ? 'لا توجد نتائج اختبارات مسجلة بعد؛ يلزم تقييم المصارع قبل تخصيص المحتوى.' : recentSummary}. ${prioritySummary.isEmpty ? 'لا توجد أولويات مهارية منخفضة محددة من البيانات المتاحة.' : prioritySummary}.');
+      }
+
+      // A shared group plan is matched only to priorities common to every selected athlete.
+      // For a single-athlete plan, that athlete's latest low descriptive skill ratings are used.
+      final commonPrioritySkills = <String>{};
+      if (athletePrioritySkills.isNotEmpty) {
+        commonPrioritySkills.addAll(athletePrioritySkills.first);
+        for (final priorities in athletePrioritySkills.skip(1)) {
+          commonPrioritySkills.removeWhere((skill) => !priorities.contains(skill));
+        }
       }
 
       final endDate = DateTime(_start.year, _start.month + months, _start.day);
@@ -224,15 +240,27 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           final chosen = <Map<String, Object?>>[];
           for (final category in categoryOrder) {
             final candidates = suitableExercises.where((e) => e['category'] == category).toList();
-            if (candidates.isNotEmpty) {
-              final index = (sessionNumber + categoryOrder.indexOf(category)) % candidates.length;
-              final candidate = candidates[index];
+            // Match only explicit skill names entered by the coach in target capacities.
+            // No fuzzy text matching or inferred skill-to-exercise relationship is used.
+            final priorityCandidates = candidates.where((exercise) {
+              final targets = exercise['target_capacities']?.toString() ?? '';
+              return commonPrioritySkills.any((skill) => skill.isNotEmpty && targets.contains(skill));
+            }).toList();
+            final candidatePool = priorityCandidates.isNotEmpty ? priorityCandidates : candidates;
+            if (candidatePool.isNotEmpty) {
+              final index = priorityCandidates.isNotEmpty
+                  ? (sessionNumber + categoryOrder.indexOf(category)) % candidatePool.length
+                  : (sessionNumber + categoryOrder.indexOf(category)) % candidatePool.length;
+              final candidate = candidatePool[index];
               if (!chosen.any((x) => x['id'] == candidate['id'])) chosen.add(candidate);
             }
           }
+          final chosenPrioritySkills = commonPrioritySkills.where((skill) => chosen.any((exercise) =>
+            (exercise['target_capacities']?.toString() ?? '').contains(skill))).toList();
           final content = chosen.isEmpty
               ? 'مسودة محتوى: حدد المدرب التمرينات من مكتبة المصارعة المعتمدة، ثم راجع الجرعات والتدرج قبل اعتماد الوحدة.'
-              : 'تم اختيار تمرينات من المكتبة المعتمدة لهذه المسودة. راجع ترتيبها والجرعات والأحمال قبل الاعتماد.';
+              : 'تم اختيار تمرينات من المكتبة المعتمدة لهذه المسودة. راجع ترتيبها والجرعات والأحمال قبل الاعتماد.' +
+                (chosenPrioritySkills.isEmpty ? '' : '\nارتباط أولي بأولويات مشتركة في التقييم: ${chosenPrioritySkills.join('، ')}. تحقق من ملاءمة هذا الارتباط قبل الاعتماد.');
           final ruleNotes = rules.take(2).map((r) => '• ${r['title']}: ${r['rule_text']}').join('\n');
           final sessionId = await db.addTrainingSession(
             programId: programId,
@@ -254,7 +282,9 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               exerciseId: exercise['id'] as int,
               orderIndex: i,
               objectiveLink: '${exercise['wrestling_situation']} • ${exercise['technical_focus']}',
-              coachNotes: 'اختيار أولي من المكتبة المعتمدة؛ يحدد المدرب المجموعات والتكرارات والعمل والراحة والشدة.',
+              coachNotes: chosenPrioritySkills.isEmpty
+                  ? 'اختيار أولي من المكتبة المعتمدة؛ يحدد المدرب المجموعات والتكرارات والعمل والراحة والشدة.'
+                  : 'تطابق نصي صريح مع مهارة مشتركة تحتاج متابعة: ${chosenPrioritySkills.join('، ')}. هذه قرينة تنظيمية أولية وليست إثباتًا لفاعلية التمرين؛ يتحقق المدرب من الصلة الفنية قبل الاعتماد، ويحدد الجرعات.',
             );
             attachedExercises++;
           }

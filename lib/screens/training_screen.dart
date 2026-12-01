@@ -523,7 +523,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                   leading:Checkbox(value:(u['completed'] as int? ?? 0)==1,onChanged:(v)=>_toggle(u,v ?? false)),
                   title:Text(_date(DateTime.parse(u['session_date'] as String).toLocal()) + ' — ' + (u['phase'] as String)),
                   subtitle:Text((u['objective'] as String) + '\n' + u['duration_minutes'].toString() + ' دقيقة • شدة ' + (u['intensity'] as String) + '\n' + (u['main_content'] as String)),
-                  trailing:Wrap(mainAxisSize:MainAxisSize.min,children:[
+                  trailing:Wrap(children:[
                     IconButton(tooltip:'تعديل بيانات الوحدة',icon:const Icon(Icons.edit_outlined),onPressed:()=>_editSession(u)),
                     IconButton(tooltip:'حذف الوحدة',icon:const Icon(Icons.delete_outline),onPressed:()=>AppDatabase.instance.deleteTrainingSession(u['id'] as int).then((_){if(mounted)setState(_load);})),
                   ]),

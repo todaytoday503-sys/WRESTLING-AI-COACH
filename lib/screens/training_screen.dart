@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../database/app_database.dart';
+import 'training_plan_builder_screen.dart';
 
 class TrainingScreen extends StatefulWidget {
   const TrainingScreen({super.key});
@@ -491,7 +492,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
   Future<void> _openPlanBuilder() async {
     final created = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(builder: (_) => const TrainingPlanBuilderScreen()),
+      MaterialPageRoute(builder: (_) => TrainingPlanBuilderScreen()),
     );
     if (created == true && mounted) setState(_load);
   }

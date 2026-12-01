@@ -108,7 +108,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
         name: _name.text.trim(),
         startDate: _start.toIso8601String(),
         endDate: endDate.toIso8601String(),
-        season: 'خطة $_months شهر - $_ageGroup - $_style',
+        season: 'خطة ${_months.text} شهر - $_ageGroup - $_style',
         objective: programObjective,
       );
 

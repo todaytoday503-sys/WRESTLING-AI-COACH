@@ -479,6 +479,33 @@ class AppDatabase {
     }
   }
 
+  Future<void> _ensureReferenceFileColumns(DatabaseExecutor db) async {
+    final rows = await db.rawQuery('PRAGMA table_info(scientific_references)');
+    final columns = rows.map((row) => row['name'] as String).toSet();
+    const additions = <String, String>{
+      'file_path': 'TEXT',
+      'file_name': 'TEXT',
+      'file_size': 'INTEGER',
+      'processing_status': "TEXT NOT NULL DEFAULT 'metadata_only'",
+      'extracted_character_count': 'INTEGER NOT NULL DEFAULT 0',
+    };
+    for (final entry in additions.entries) {
+      if (!columns.contains(entry.key)) {
+        await db.execute('ALTER TABLE scientific_references ADD COLUMN ${entry.key} ${entry.value}');
+      }
+    }
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS scientific_reference_pages(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        reference_id INTEGER NOT NULL,
+        page_number INTEGER NOT NULL,
+        page_text TEXT NOT NULL,
+        FOREIGN KEY(reference_id) REFERENCES scientific_references(id) ON DELETE CASCADE,
+        UNIQUE(reference_id, page_number)
+      )
+    ''');
+  }
+
   static const String _demoSeedKey = 'wac_demo_roster_v1';
   static const String demoTeamName = 'WAC • نموذج تجريبي • 10 مصارعين';
 

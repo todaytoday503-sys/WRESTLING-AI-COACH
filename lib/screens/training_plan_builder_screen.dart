@@ -154,19 +154,29 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
     return null;
   }
 
-  List<String> _unitCategories(Map<String, dynamic>? template, String phase) {
+  List<Map<String, String>> _unitBlocks(Map<String, dynamic>? template, String phase) {
     const allowed = {'قدرات بدنية عامة','قدرات بدنية خاصة','تدريبات وظيفية',
       'مهارات فنية','تدريبات تكتيكية','استشفاء ووقاية'};
-    final blocks = template?['main_blocks'];
-    if (blocks is List) {
-      final categories = blocks.whereType<Map>()
-          .map((item) => item['category']?.toString().trim() ?? '')
-          .where((value) => allowed.contains(value)).toSet().toList();
-      if (categories.isNotEmpty) return categories;
+    final rawBlocks = template?['main_blocks'];
+    if (rawBlocks is List) {
+      // Preserve order and repeated categories: two blocks may serve different purposes.
+      final blocks = rawBlocks.whereType<Map>().map((item) {
+        return <String, String>{
+          'category': item['category']?.toString().trim() ?? '',
+          'purpose': item['purpose']?.toString().trim() ?? '',
+        };
+      }).where((item) => allowed.contains(item['category'])).toList();
+      if (blocks.isNotEmpty) return blocks;
     }
-    if (phase == 'الإعداد العام') return const ['قدرات بدنية خاصة', 'تدريبات وظيفية', 'مهارات فنية'];
-    if (phase == 'الإعداد الخاص') return const ['قدرات بدنية خاصة', 'مهارات فنية', 'تدريبات تكتيكية'];
-    return const ['مهارات فنية', 'تدريبات تكتيكية', 'استشفاء ووقاية'];
+    final categories = phase == 'الإعداد العام'
+        ? const ['قدرات بدنية خاصة', 'تدريبات وظيفية', 'مهارات فنية']
+        : phase == 'الإعداد الخاص'
+            ? const ['قدرات بدنية خاصة', 'مهارات فنية', 'تدريبات تكتيكية']
+            : const ['مهارات فنية', 'تدريبات تكتيكية', 'استشفاء ووقاية'];
+    return categories.map((category) => <String, String>{
+      'category': category,
+      'purpose': '',
+    }).toList();
   }
 
   String _unitObjective(Map<String, dynamic>? template, String phase, int sessionNumber) {
@@ -337,7 +347,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       final unitMethodologyNote = unitTemplateRecord.isEmpty
           ? 'لا يوجد نموذج وحدة معتمد صالح؛ تُستخدم بنية مسودة تحتاج مراجعة المدرب.'
           : 'تم استخدام نموذج الوحدة المعتمد: ${unitTemplateRecord['title']}.';
-      final programObjective = '${_objective.text.trim()}\nالفئة: $_ageGroup • الأسلوب: $_style\n$methodologyNote\n$timingNote\n\nتحليل بيانات المصارعين المختارين (عدد السجلات وأحدث نتائج الاختبارات والتقييمات المهارية؛ للاطلاع والمراجعة دون تصنيف معياري):\n$assessmentContext\n\nملاحظة تحليلية: هذه البيانات تصف القياسات المسجلة فقط؛ لا تستنتج مستوى معياريًا أو نضجًا بيولوجيًا، ولا تُستخدم وحدها لتحديد الشدة أو الجرعات. مسودة تخطيط أولية قابلة للتعديل وليست وصفة تدريبية معتمدة.';
+      final programObjective = '${_objective.text.trim()}\nالفئة: $_ageGroup • الأسلوب: $_style\n$methodologyNote\n$timingNote\n$unitMethodologyNote\n\nتحليل بيانات المصارعين المختارين (عدد السجلات وأحدث نتائج الاختبارات والتقييمات المهارية؛ للاطلاع والمراجعة دون تصنيف معياري):\n$assessmentContext\n\nملاحظة تحليلية: هذه البيانات تصف القياسات المسجلة فقط؛ لا تستنتج مستوى معياريًا أو نضجًا بيولوجيًا، ولا تُستخدم وحدها لتحديد الشدة أو الجرعات. مسودة تخطيط أولية قابلة للتعديل وليست وصفة تدريبية معتمدة.';
       final programId = await db.addTrainingProgram(
         name: _name.text.trim(),
         startDate: _start.toIso8601String(),
@@ -357,30 +367,39 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           if (!date.isBefore(endDate)) continue;
           final sessionNumber = week * sessionsPerWeek + day;
           final objective = _unitObjective(unitTemplate, phase, sessionNumber);
-          final categoryOrder = _unitCategories(unitTemplate, phase);
+          final unitBlocks = _unitBlocks(unitTemplate, phase);
           final chosen = <Map<String, Object?>>[];
-          for (final category in categoryOrder) {
+          for (var blockIndex = 0; blockIndex < unitBlocks.length; blockIndex++) {
+            final block = unitBlocks[blockIndex];
+            final category = block['category']!;
+            final purpose = block['purpose'] ?? '';
             final candidates = suitableExercises.where((e) => e['category'] == category).toList();
-            // Match only explicit skill names entered by the coach in target capacities.
-            // No fuzzy text matching or inferred skill-to-exercise relationship is used.
+            // Skill matching remains explicit; a block purpose is shown to the coach,
+            // not treated as proof that an exercise is suitable.
             final priorityCandidates = candidates.where((exercise) {
               final targets = exercise['target_capacities']?.toString() ?? '';
               return commonPrioritySkills.any((skill) => skill.isNotEmpty && targets.contains(skill));
             }).toList();
             final candidatePool = priorityCandidates.isNotEmpty ? priorityCandidates : candidates;
             if (candidatePool.isNotEmpty) {
-              final index = priorityCandidates.isNotEmpty
-                  ? (sessionNumber + categoryOrder.indexOf(category)) % candidatePool.length
-                  : (sessionNumber + categoryOrder.indexOf(category)) % candidatePool.length;
-              final candidate = candidatePool[index];
+              final index = (sessionNumber + blockIndex) % candidatePool.length;
+              final candidate = Map<String, Object?>.from(candidatePool[index])
+                ..['_unit_block_category'] = category
+                ..['_unit_block_purpose'] = purpose;
               if (!chosen.any((x) => x['id'] == candidate['id'])) chosen.add(candidate);
             }
           }
           final chosenPrioritySkills = commonPrioritySkills.where((skill) => chosen.any((exercise) =>
             (exercise['target_capacities']?.toString() ?? '').contains(skill))).toList();
-          final chosenSummary = chosen.map((exercise) =>
-            '• ${exercise['exercise_name'] ?? 'تدريب'} — الموقف: ${exercise['wrestling_situation']} — التركيز الفني: ${exercise['technical_focus']} — المستهدف: ${exercise['target_capacities'] ?? 'غير محدد'}'
-          ).join('\n');
+          final chosenSummary = chosen.map((exercise) {
+            final blockPurpose = exercise['_unit_block_purpose']?.toString().trim() ?? '';
+            final blockCategory = exercise['_unit_block_category']?.toString() ?? exercise['category']?.toString() ?? 'غير محدد';
+            return '• ${exercise['exercise_name'] ?? 'تدريب'} — جزء الوحدة: $blockCategory'
+                '${blockPurpose.isNotEmpty ? ' — غرض الجزء: $blockPurpose' : ''}'
+                ' — الموقف: ${exercise['wrestling_situation']}'
+                ' — التركيز الفني: ${exercise['technical_focus']}'
+                ' — المستهدف: ${exercise['target_capacities'] ?? 'غير محدد'}';
+          }).join('\\n');
           final templateMain = (unitTemplate?['main_content'] ?? unitTemplate?['main'] ?? '').toString().trim();
           final templateWarmup = (unitTemplate?['warmup_content'] ?? unitTemplate?['warmup'] ?? '').toString().trim();
           final templateCooldown = (unitTemplate?['cooldown_content'] ?? unitTemplate?['cooldown'] ?? '').toString().trim();
@@ -418,10 +437,20 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               sessionId: sessionId,
               exerciseId: exercise['id'] as int,
               orderIndex: i,
-              objectiveLink: '${exercise['wrestling_situation']} • ${exercise['technical_focus']}',
-              coachNotes: chosenPrioritySkills.isEmpty
-                  ? 'اختيار أولي من المكتبة المعتمدة؛ يحدد المدرب المجموعات والتكرارات والعمل والراحة والشدة.'
-                  : 'تطابق نصي صريح مع مهارة مشتركة تحتاج متابعة: ${chosenPrioritySkills.join('، ')}. هذه قرينة تنظيمية أولية وليست إثباتًا لفاعلية التدريب؛ يتحقق المدرب من الصلة الفنية قبل الاعتماد، ويحدد الجرعات.',
+              objectiveLink: [
+                if ((exercise['_unit_block_category']?.toString().isNotEmpty ?? false))
+                  'جزء الوحدة: ${exercise['_unit_block_category']}',
+                if ((exercise['_unit_block_purpose']?.toString().trim().isNotEmpty ?? false))
+                  'غرض الجزء: ${exercise['_unit_block_purpose']}',
+                exercise['wrestling_situation']?.toString() ?? '',
+                exercise['technical_focus']?.toString() ?? '',
+              ].where((value) => value.trim().isNotEmpty).join(' • '),
+              coachNotes: [
+                'اختيار أولي من المكتبة المعتمدة؛ يراجع المدرب توافق التدريب مع هدف الوحدة وغرض الجزء والموقف المصارعي.',
+                if (chosenPrioritySkills.isNotEmpty)
+                  'تطابق نصي صريح مع مهارة مشتركة تحتاج متابعة: ${chosenPrioritySkills.join('، ')}. هذه قرينة تنظيمية أولية وليست إثباتًا لفاعلية التدريب.',
+                'يحدد المدرب المجموعات والتكرارات والعمل والراحة والشدة والتدرج قبل الاعتماد.',
+              ].join(' '),
             );
             attachedExercises++;
           }

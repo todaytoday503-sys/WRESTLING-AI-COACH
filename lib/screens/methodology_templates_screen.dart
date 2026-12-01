@@ -78,7 +78,8 @@ class _MethodologyTemplatesScreenState extends State<MethodologyTemplatesScreen>
       final validBlocks = blocks is List && blocks.isNotEmpty &&
           blocks.every((item) => item is Map &&
             allowedCategories.contains(item['category']) &&
-            (item['purpose'] == null || item['purpose'] is String));
+            (item['purpose'] == null ||
+              (item['purpose'] is String && item['purpose'].toString().trim().isNotEmpty)));
       if (!hasText && !hasObjectives && !validBlocks) {
         return 'أضف محتوى للإحماء أو الجزء الرئيسي أو التهدئة، أو أهدافًا للوحدات، أو main_blocks بتصنيفات صحيحة.';
       }

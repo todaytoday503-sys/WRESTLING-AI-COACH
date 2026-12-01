@@ -17,7 +17,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach.db');
     _database = await openDatabase(
       dbPath,
-      version: 14,
+      version: 15,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -48,6 +48,14 @@ class AppDatabase {
       )
     ''');
 
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS demo_seed_registry(
+        seed_key TEXT NOT NULL, entity_type TEXT NOT NULL,
+        entity_id INTEGER NOT NULL, created_at TEXT NOT NULL,
+        PRIMARY KEY(seed_key, entity_type, entity_id)
+      )
+    ''');
     await db.execute('''
       CREATE TABLE IF NOT EXISTS athletes(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -399,6 +407,160 @@ class AppDatabase {
     ''');
   }
 
+
+  static const String _demoSeedKey = 'wac_demo_roster_v1';
+  static const String demoTeamName = 'WAC • نموذج تجريبي • 10 مصارعين';
+
+  Future<void> ensureDemoDataset() async {
+    final db = await database;
+    await db.transaction((txn) async {
+      final marker = await txn.query('demo_seed_registry', columns: ['entity_id'],
+        where: 'seed_key = ? AND entity_type = ?', whereArgs: [_demoSeedKey, 'seed'], limit: 1);
+      if (marker.isNotEmpty) return;
+      final now = DateTime.now().toIso8601String();
+      var teamName = demoTeamName;
+      final collision = await txn.query('teams', columns: ['id'], where: 'name = ?', whereArgs: [teamName], limit: 1);
+      if (collision.isNotEmpty) teamName = '$demoTeamName (نسخة التطبيق)';
+      final teamId = await txn.insert('teams', {'name': teamName, 'season': 'نموذج تجريبي - ليس فريقًا حقيقيًا', 'created_at': now});
+      await txn.insert('demo_seed_registry', {'seed_key': _demoSeedKey, 'entity_type': 'team', 'entity_id': teamId, 'created_at': now});
+
+      const roster = <Map<String, Object>>[
+        {'name':'لاعب تجريبي 01','birth':'2014-03-12','height':139.0,'experience':0.5,'style':'حرة','stage':'براعم'},
+        {'name':'لاعب تجريبي 02','birth':'2014-09-21','height':142.0,'experience':1.0,'style':'رومانية','stage':'براعم'},
+        {'name':'لاعب تجريبي 03','birth':'2015-01-08','height':136.0,'experience':0.5,'style':'حرة','stage':'براعم'},
+        {'name':'لاعب تجريبي 04','birth':'2014-06-17','height':145.0,'experience':1.5,'style':'رومانية','stage':'براعم'},
+        {'name':'لاعب تجريبي 05','birth':'2015-04-03','height':138.0,'experience':0.5,'style':'حرة','stage':'براعم'},
+        {'name':'لاعب تجريبي 06','birth':'2012-03-14','height':157.0,'experience':2.0,'style':'رومانية','stage':'ناشئين'},
+        {'name':'لاعب تجريبي 07','birth':'2011-08-25','height':163.0,'experience':3.0,'style':'حرة','stage':'ناشئين'},
+        {'name':'لاعب تجريبي 08','birth':'2012-10-02','height':154.0,'experience':1.5,'style':'رومانية','stage':'ناشئين'},
+        {'name':'لاعب تجريبي 09','birth':'2011-05-19','height':168.0,'experience':3.5,'style':'حرة','stage':'ناشئين'},
+        {'name':'لاعب تجريبي 10','birth':'2012-01-30','height':160.0,'experience':2.5,'style':'رومانية','stage':'ناشئين'},
+      ];
+      final ids = <int>[];
+      for (final x in roster) {
+        final id = await txn.insert('athletes', {
+          'name':x['name'],'birth_date':x['birth'],'height_cm':x['height'],
+          'training_experience_years':x['experience'],'biological_maturity':null,
+          'notes':'بيانات تجريبية افتراضية للاختبار فقط؛ ليست بيانات لاعب حقيقي ولا تستخدم لاتخاذ قرار تدريبي.',
+          'created_at':now,'team_id':teamId,'wrestling_style':x['style'],
+        });
+        ids.add(id);
+        await txn.insert('demo_seed_registry', {'seed_key':_demoSeedKey,'entity_type':'athlete','entity_id':id,'created_at':now});
+      }
+      const tests = <Map<String, Object>>[
+        {'name':'الوثب العريض من الثبات','category':'القدرة العضلية العامة','unit':'سم','base':130.0,'step':3.2,'gain':2.2,'lower':false,'protocol':'بروتوكول توضيحي افتراضي للاختبار فقط.'},
+        {'name':'الوثب العمودي','category':'القدرة العضلية العامة','unit':'سم','base':22.0,'step':1.15,'gain':0.9,'lower':false,'protocol':'بروتوكول توضيحي افتراضي للاختبار فقط.'},
+        {'name':'رمي الكرة الطبية من الجلوس','category':'القدرة العضلية العامة','unit':'م','base':2.8,'step':0.12,'gain':0.08,'lower':false,'protocol':'قيمة افتراضية؛ وزن الكرة غير موثق لقياس ميداني.'},
+        {'name':'قوة القبضة - اليد اليمنى','category':'القوة العضلية العامة','unit':'كجم','base':14.0,'step':1.25,'gain':0.55,'lower':false,'protocol':'قيمة افتراضية؛ القياس الحقيقي يتطلب جهازًا معايرًا.'},
+        {'name':'اختبار الضغط','category':'تحمل القوة العامة','unit':'تكرار','base':8.0,'step':1.6,'gain':1.0,'lower':false,'protocol':'تكرارات افتراضية وليست حدودًا معيارية للعمر.'},
+        {'name':'الثبات الأمامي Plank','category':'تحمل القوة العامة','unit':'ثانية','base':25.0,'step':4.8,'gain':3.0,'lower':false,'protocol':'مدة افتراضية لتجربة التطبيق فقط.'},
+        {'name':'عدو 10 أمتار','category':'السرعة العامة','unit':'ثانية','base':2.45,'step':-0.035,'gain':-0.025,'lower':true,'protocol':'توقيت افتراضي؛ القياس الحقيقي يتطلب طريقة موحدة.'},
+        {'name':'التحرك في وضع المصارعة - مسار محدد','category':'السرعة والرشاقة الخاصة','unit':'ثانية','base':8.8,'step':-0.12,'gain':-0.08,'lower':true,'protocol':'مسار توضيحي افتراضي وليس بروتوكولًا معياريًا.'},
+      ];
+      const dates = <String>['2026-09-01','2026-10-01','2026-11-01'];
+      const shared = <Map<String,String>>[
+        {'name':'الوقفة الأساسية والتحكم في المسافة','category':'مهارات مشتركة'},
+        {'name':'التحرك والتمركز على البساط','category':'مهارات مشتركة'},
+        {'name':'مسك المنافس والتحكم في الذراعين','category':'مهارات مشتركة'},
+        {'name':'تغيير المستوى والخداع الحركي','category':'مهارات مشتركة'},
+        {'name':'الانتقال بين الهجوم والدفاع','category':'التحولات واتخاذ القرار'},
+      ];
+      for (var ai=0; ai<roster.length; ai++) {
+        final athlete=roster[ai]; final athleteId=ids[ai]; final style=athlete['style'] as String;
+        final weightBase=(athlete['stage']=='براعم'?32.0:48.0)+ai*2.1;
+        for (var period=0; period<dates.length; period++) {
+          final date=DateTime.parse(dates[period]+'T10:00:00').toIso8601String();
+          await txn.insert('weight_records', {'athlete_id':athleteId,'weight_kg':double.parse((weightBase+period*0.25).toStringAsFixed(1)),'measured_at':date,'notes':'بيانات تجريبية افتراضية للاختبار فقط.'});
+          for (final def in tests) {
+            final value=double.parse(((def['base'] as double)+ai*(def['step'] as double)+period*(def['gain'] as double)).toStringAsFixed(2));
+            await txn.insert('test_records', {
+              'athlete_id':athleteId,'test_name':def['name'],
+              'values_json':jsonEncode({
+                'category':def['category'],'stage':athlete['stage'],'wrestling_style':style,
+                'attempts':[value],'invalidAttempt':false,'attempt_count':1,
+                'lower_is_better':def['lower'],'protocol':def['protocol'],
+                'suitability':'بيانات افتراضية لتجربة التطبيق فقط؛ ليست توصية باختيار الاختبار.',
+                'measurement_conditions':'بيانات تجريبية افتراضية للاختبار فقط؛ ليست قياسًا حقيقيًا.',
+                'notes':'لا تستخدم هذه القيمة للحكم على مستوى المصارع أو وصف حمل تدريبي.','demo_data':true,
+              }),
+              'result_value':value,'unit':def['unit'],'recorded_at':date,'notes':'بيانات تجريبية افتراضية للاختبار فقط.',
+            });
+          }
+          final specific = style=='حرة'
+            ? <Map<String,String>>[
+                {'name':'الاختراق للهجوم على الرجلين','category':'هجوم من الوقوف'},
+                {'name':'الدفاع ضد الاختراق','category':'دفاع وهجوم مضاد'},
+              ]
+            : <Map<String,String>>[
+                {'name':'الرميات من مسك الجذع والذراع','category':'مهارات المصارعة الرومانية'},
+                {'name':'الرمي من مسكة الذراع والرأس','category':'مهارات المصارعة الرومانية'},
+              ];
+          final skills=<Map<String,String>>[...shared,...specific];
+          for (var si=0; si<skills.length; si++) {
+            final skill=skills[si];
+            final ratings=<String,int>{
+              'الصحة الفنية':2+((ai+period+si)%4),
+              'سرعة التنفيذ':2+((ai+period+si+1)%4),
+              'الفاعلية':2+((ai+period+si+2)%4),
+              'الثبات والتكرارية':2+((ai+period+si+3)%4),
+            };
+            final avg=ratings.values.reduce((a,b)=>a+b)/ratings.length;
+            await txn.insert('test_records', {
+              'athlete_id':athleteId,'test_name':'تقييم مهارة: '+skill['name'],
+              'values_json':jsonEncode({
+                'record_type':'skill_assessment','category':skill['category'],
+                'wrestling_style':style,'skill':skill['name'],
+                'description':'تقييم وصفي افتراضي لتجربة عرض سجل المهارات فقط.',
+                'ratings':ratings,'rating_scale':'1 إلى 5؛ بيانات تجريبية وليست معيارًا مقننًا',
+                'assessment_context':'أداء مهاري مع شريك متعاون',
+                'notes':'بيانات تجريبية افتراضية للاختبار فقط؛ ليست تقييم مدرب حقيقي.','demo_data':true,
+              }),
+              'result_value':avg,'unit':'متوسط وصفي / 5','recorded_at':date,
+              'notes':'بيانات تجريبية افتراضية للاختبار فقط.',
+            });
+          }
+        }
+      }
+      await txn.insert('demo_seed_registry', {'seed_key':_demoSeedKey,'entity_type':'seed','entity_id':1,'created_at':now});
+    });
+  }
+
+  Future<Map<String,Object?>> getDemoDatasetSummary() async {
+    final db=await database;
+    final marker=await db.query('demo_seed_registry',columns:['entity_id'],where:'seed_key = ? AND entity_type = ?',whereArgs:[_demoSeedKey,'seed'],limit:1);
+    if(marker.isEmpty) return {'exists':false,'athlete_count':0,'test_count':0,'weight_count':0,'team_name':demoTeamName};
+    final ar=await db.query('demo_seed_registry',columns:['entity_id'],where:'seed_key = ? AND entity_type = ?',whereArgs:[_demoSeedKey,'athlete']);
+    final tr=await db.query('demo_seed_registry',columns:['entity_id'],where:'seed_key = ? AND entity_type = ?',whereArgs:[_demoSeedKey,'team'],limit:1);
+    final ids=ar.map((r)=>r['entity_id'] as int).toList();
+    var tc=0; var wc=0;
+    if(ids.isNotEmpty){
+      final marks=List.filled(ids.length,'?').join(',');
+      final t=await db.rawQuery('SELECT COUNT(*) AS c FROM test_records WHERE athlete_id IN ($marks)',ids);
+      final w=await db.rawQuery('SELECT COUNT(*) AS c FROM weight_records WHERE athlete_id IN ($marks)',ids);
+      tc=(t.first['c'] as num).toInt(); wc=(w.first['c'] as num).toInt();
+    }
+    var name=demoTeamName;
+    if(tr.isNotEmpty){final row=await db.query('teams',columns:['name'],where:'id = ?',whereArgs:[tr.first['entity_id']],limit:1);if(row.isNotEmpty)name=row.first['name'] as String;}
+    return {'exists':true,'athlete_count':ids.length,'test_count':tc,'weight_count':wc,'team_name':name};
+  }
+
+  Future<void> deleteDemoDataset() async {
+    final db=await database;
+    await db.transaction((txn) async {
+      final entries=await txn.query('demo_seed_registry',where:'seed_key = ?',whereArgs:[_demoSeedKey]);
+      final ids=entries.where((r)=>r['entity_type']=='athlete').map((r)=>r['entity_id'] as int).toList();
+      for(final id in ids){
+        await txn.delete('weight_records',where:'athlete_id = ?',whereArgs:[id]);
+        await txn.delete('test_records',where:'athlete_id = ?',whereArgs:[id]);
+        await txn.delete('athletes',where:'id = ?',whereArgs:[id]);
+      }
+      for(final row in entries.where((r)=>r['entity_type']=='team')){
+        await txn.delete('teams',where:'id = ?',whereArgs:[row['entity_id']]);
+      }
+      await txn.delete('demo_seed_registry',where:'seed_key = ?',whereArgs:[_demoSeedKey]);
+    });
+  }
+
   Future<String> exportBackupJson() async {
     final db = await database;
     final teams = await db.query('teams', orderBy: 'id');
@@ -417,6 +579,7 @@ class AppDatabase {
     final knowledgeRules = await db.query('knowledge_rules', orderBy: 'id');
     final knowledgeRuleSources = await db.query('knowledge_rule_sources', orderBy: 'id');
     final exerciseKnowledgeLinks = await db.query('exercise_knowledge_links', orderBy: 'id');
+    final demoSeedRegistry = await db.query('demo_seed_registry', orderBy: 'seed_key, entity_type, entity_id');
     return jsonEncode({
       'format': 'WRESTLING_AI_COACH_BACKUP',
       'version': 1,
@@ -437,6 +600,7 @@ class AppDatabase {
       'knowledge_rules': knowledgeRules,
       'knowledge_rule_sources': knowledgeRuleSources,
       'exercise_knowledge_links': exerciseKnowledgeLinks,
+      'demo_seed_registry': demoSeedRegistry,
     });
   }
 
@@ -473,6 +637,7 @@ class AppDatabase {
     final knowledgeRules = decoded['knowledge_rules'] == null ? <Map<String, Object?>>[] : rows('knowledge_rules');
     final knowledgeRuleSources = decoded['knowledge_rule_sources'] == null ? <Map<String, Object?>>[] : rows('knowledge_rule_sources');
     final exerciseKnowledgeLinks = decoded['exercise_knowledge_links'] == null ? <Map<String, Object?>>[] : rows('exercise_knowledge_links');
+    final demoSeedRegistry = decoded['demo_seed_registry'] == null ? <Map<String, Object?>>[] : rows('demo_seed_registry');
 
     final db = await database;
     await db.transaction((txn) async {
@@ -492,12 +657,16 @@ class AppDatabase {
       await txn.delete('weight_records');
       await txn.delete('athletes');
       await txn.delete('teams');
+      await txn.delete('demo_seed_registry');
 
       for (final row in teams) {
         await txn.insert('teams', row, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       for (final row in athletes) {
         await txn.insert('athletes', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final row in demoSeedRegistry) {
+        await txn.insert('demo_seed_registry', row, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       for (final row in weights) {
         await txn.insert('weight_records', row, conflictAlgorithm: ConflictAlgorithm.replace);

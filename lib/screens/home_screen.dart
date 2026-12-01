@@ -14,6 +14,7 @@ import 'exercise_library_screen.dart';
 import 'reference_library_screen.dart';
 import 'knowledge_base_screen.dart';
 import 'athlete_assessment_screen.dart';
+import 'demo_data_screen.dart';
 class HomeScreen extends StatelessWidget{
  const HomeScreen({super.key});
  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('WAC'),actions:[IconButton(tooltip:'تعليمات البرنامج',icon:const Icon(Icons.help_outline),onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const OnboardingScreen(replay:true,showInstructions:true))))]),
@@ -22,6 +23,7 @@ class HomeScreen extends StatelessWidget{
  const SizedBox(height:20),
  _Menu(icon:Icons.groups,title:'إدارة المصارعين',sub:'الملفات الشخصية وسجل الوزن والاختبارات',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const AthletesScreen()))),
  _Menu(icon:Icons.group_work,title:'إدارة الفرق',sub:'إنشاء الفرق ومتابعتها',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const TeamsScreen()))),
+ _Menu(icon:Icons.science_outlined,title:'النموذج التجريبي (10 مصارعين)',sub:'بيانات افتراضية لتجربة الاختبارات والتقييمات والتقارير',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const DemoDataScreen()))),
  _Menu(icon:Icons.fact_check,title:'ملف التقييم الشامل',sub:'ملخص القياسات البدنية والمهارية لكل مصارع',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const AthleteAssessmentScreen()))),
  _Menu(icon:Icons.fitness_center,title:'الاختبارات البدنية',sub:'تسجيل نتائج الاختبارات',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const TestsScreen()))),
  _Menu(icon:Icons.sports_martial_arts,title:'تقييم المهارات الفنية',sub:'تقييم مهارات الوقوف والأرضي والهجوم والدفاع حسب أسلوب المصارعة',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const SkillsScreen()))),

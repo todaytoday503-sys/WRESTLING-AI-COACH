@@ -17,7 +17,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach.db');
     _database = await openDatabase(
       dbPath,
-      version: 17,
+      version: 18,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -32,6 +32,7 @@ class AppDatabase {
         await _createCurrentTables(db);
         await _ensureSessionReviewColumns(db);
         await _ensureProgramReviewColumns(db);
+        await _ensureSessionTimingColumns(db);
       },
     );
 
@@ -134,6 +135,9 @@ class AppDatabase {
         warmup TEXT,
         main_content TEXT NOT NULL,
         cooldown TEXT,
+        warmup_minutes INTEGER,
+        main_minutes INTEGER,
+        cooldown_minutes INTEGER,
         notes TEXT,
         actual_rpe REAL,
         completed INTEGER NOT NULL DEFAULT 0,
@@ -442,6 +446,21 @@ class AppDatabase {
     ''');
   }
 
+
+  Future<void> _ensureSessionTimingColumns(DatabaseExecutor db) async {
+    final rows = await db.rawQuery('PRAGMA table_info(training_sessions)');
+    final columns = rows.map((row) => row['name'] as String).toSet();
+    const additions = <String, String>{
+      'warmup_minutes': 'INTEGER',
+      'main_minutes': 'INTEGER',
+      'cooldown_minutes': 'INTEGER',
+    };
+    for (final entry in additions.entries) {
+      if (!columns.contains(entry.key)) {
+        await db.execute('ALTER TABLE training_sessions ADD COLUMN ${entry.key} ${entry.value}');
+      }
+    }
+  }
 
   static const String _demoSeedKey = 'wac_demo_roster_v1';
   static const String demoTeamName = 'WAC • نموذج تجريبي • 10 مصارعين';
@@ -1483,6 +1502,7 @@ class AppDatabase {
     required int programId, required String sessionDate, required String phase,
     required String objective, required int durationMinutes, required String intensity,
     String? warmup, required String mainContent, String? cooldown, String? notes,
+    int? warmupMinutes, int? mainMinutes, int? cooldownMinutes,
   }) async {
     final db = await database;
     return db.transaction((txn) async {
@@ -1490,7 +1510,9 @@ class AppDatabase {
         'program_id': programId, 'session_date': sessionDate, 'phase': phase,
         'objective': objective.trim(), 'duration_minutes': durationMinutes,
         'intensity': intensity, 'warmup': warmup, 'main_content': mainContent.trim(),
-        'cooldown': cooldown, 'notes': notes, 'created_at': DateTime.now().toIso8601String(),
+        'cooldown': cooldown, 'warmup_minutes': warmupMinutes,
+        'main_minutes': mainMinutes, 'cooldown_minutes': cooldownMinutes,
+        'notes': notes, 'created_at': DateTime.now().toIso8601String(),
       });
       await _invalidateProgramReview(txn, programId, reason: 'إضافة وحدة تدريبية جديدة إلى البرنامج');
       return id;
@@ -1509,6 +1531,9 @@ class AppDatabase {
     required String mainContent,
     String? cooldown,
     String? notes,
+    int? warmupMinutes,
+    int? mainMinutes,
+    int? cooldownMinutes,
   }) async {
     if (objective.trim().isEmpty || mainContent.trim().isEmpty || durationMinutes <= 0) {
       throw ArgumentError('الهدف والمحتوى الرئيسي والزمن الصحيح للوحدة مطلوبون');
@@ -1524,6 +1549,9 @@ class AppDatabase {
         'warmup': warmup?.trim(),
         'main_content': mainContent.trim(),
         'cooldown': cooldown?.trim(),
+        'warmup_minutes': warmupMinutes,
+        'main_minutes': mainMinutes,
+        'cooldown_minutes': cooldownMinutes,
         'notes': notes?.trim(),
         'completed': 0,
       }, where: 'id = ?', whereArgs: [id]);
@@ -1564,6 +1592,15 @@ class AppDatabase {
     final issues = <String>[];
     if ((unit['objective']?.toString().trim().isEmpty ?? true)) issues.add('الهدف الرئيسي للوحدة غير محدد');
     if ((unit['main_content']?.toString().trim().isEmpty ?? true)) issues.add('محتوى الجزء الرئيسي غير محدد');
+    final timingValues = <Object?>[unit['warmup_minutes'], unit['main_minutes'], unit['cooldown_minutes']];
+    if (timingValues.any((v) => v != null)) {
+      final minutes = timingValues.map((v) => v is num ? v.toInt() : null).toList();
+      if (minutes.any((v) => v == null || v <= 0)) {
+        issues.add('إذا حُدد زمن أجزاء الوحدة، يجب تحديد زمن الإحماء والجزء الرئيسي والتهدئة جميعًا بقيم موجبة');
+      } else if (minutes.fold<int>(0, (sum, value) => sum + value!) != (unit['duration_minutes'] as num).toInt()) {
+        issues.add('مجموع أزمنة أجزاء الوحدة يجب أن يساوي زمن الوحدة الكلي');
+      }
+    }
     final exercises = await getSessionExercises(sessionId);
     if (exercises.isEmpty) issues.add('يجب إضافة تدريب واحد معتمد على الأقل');
     for (final e in exercises) {

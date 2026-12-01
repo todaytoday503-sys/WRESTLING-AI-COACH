@@ -100,6 +100,9 @@ class _TrainingScreenState extends State<TrainingScreen> {
     final main = TextEditingController();
     final cooldown = TextEditingController(text: 'تهدئة واستشفاء');
     final notes = TextEditingController();
+    final warmupMinutes = TextEditingController();
+    final mainMinutes = TextEditingController();
+    final cooldownMinutes = TextEditingController();
     DateTime date = DateTime.now();
     String phase = 'الإعداد العام', intensity = 'متوسطة';
     final ok = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
@@ -113,7 +116,13 @@ class _TrainingScreenState extends State<TrainingScreen> {
           })),
           DropdownButtonFormField<String>(value: phase, decoration: const InputDecoration(labelText: 'مرحلة الإعداد'), items: const ['الإعداد العام','الإعداد الخاص','ما قبل المنافسات','المنافسات','الانتقالية'].map((x) => DropdownMenuItem(value:x, child:Text(x))).toList(), onChanged:(x)=>setDialog(()=>phase=x ?? phase)),
           TextField(controller: objective, decoration: const InputDecoration(labelText: 'الهدف الرئيسي *')),
-          TextField(controller: minutes, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الزمن بالدقائق')),
+          TextField(controller: minutes, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الزمن الكلي بالدقائق')),
+          const Divider(),
+          const Text('التوزيع الزمني لأجزاء الوحدة (اختياري — يحدده المدرب)', style: TextStyle(fontWeight: FontWeight.bold)),
+          TextField(controller: warmupMinutes, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن الإحماء بالدقائق')),
+          TextField(controller: mainMinutes, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن الجزء الرئيسي بالدقائق')),
+          TextField(controller: cooldownMinutes, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن التهدئة بالدقائق')),
+          const Text('مجموع الأجزاء الثلاثة يجب أن يساوي الزمن الكلي. لا توجد نسب مفروضة مسبقًا.', style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
           DropdownButtonFormField<String>(value: intensity, decoration: const InputDecoration(labelText: 'الشدة المخططة'), items: const ['منخفضة','متوسطة','مرتفعة','قصوى'].map((x)=>DropdownMenuItem(value:x,child:Text(x))).toList(), onChanged:(x)=>setDialog(()=>intensity=x ?? intensity)),
           TextField(controller:warmup,maxLines:2,decoration:const InputDecoration(labelText:'الإحماء')),
           TextField(controller:main,maxLines:4,decoration:const InputDecoration(labelText:'الجزء الرئيسي ومحتوياته *')),
@@ -122,15 +131,21 @@ class _TrainingScreenState extends State<TrainingScreen> {
         ])),
         actions: [
           TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),
-          FilledButton(onPressed:()=>Navigator.pop(ctx,objective.text.trim().isNotEmpty && main.text.trim().isNotEmpty && (int.tryParse(minutes.text.trim()) ?? 0)>0),child:const Text('حفظ الوحدة')),
+          FilledButton(onPressed:()=>Navigator.pop(ctx,objective.text.trim().isNotEmpty && main.text.trim().isNotEmpty && (int.tryParse(minutes.text.trim()) ?? 0)>0 &&
+            ((warmupMinutes.text.trim().isEmpty && mainMinutes.text.trim().isEmpty && cooldownMinutes.text.trim().isEmpty) ||
+              (int.tryParse(warmupMinutes.text.trim()) != null && int.tryParse(warmupMinutes.text.trim())! > 0 &&
+               int.tryParse(mainMinutes.text.trim()) != null && int.tryParse(mainMinutes.text.trim())! > 0 &&
+               int.tryParse(cooldownMinutes.text.trim()) != null && int.tryParse(cooldownMinutes.text.trim())! > 0 &&
+               int.tryParse(warmupMinutes.text.trim())! + int.tryParse(mainMinutes.text.trim())! + int.tryParse(cooldownMinutes.text.trim())! == int.tryParse(minutes.text.trim())))),child:const Text('حفظ الوحدة')),
         ],
       ),
     ));
     if (ok == true) {
-      await AppDatabase.instance.addTrainingSession(programId:p['id'] as int, sessionDate:date.toIso8601String(), phase:phase, objective:objective.text, durationMinutes:int.parse(minutes.text.trim()), intensity:intensity, warmup:warmup.text.trim(), mainContent:main.text, cooldown:cooldown.text.trim(), notes:notes.text.trim());
+      await AppDatabase.instance.addTrainingSession(programId:p['id'] as int, sessionDate:date.toIso8601String(), phase:phase, objective:objective.text, durationMinutes:int.parse(minutes.text.trim()), intensity:intensity, warmup:warmup.text.trim(), mainContent:main.text, cooldown:cooldown.text.trim(), notes:notes.text.trim(), warmupMinutes:int.tryParse(warmupMinutes.text.trim()), mainMinutes:int.tryParse(mainMinutes.text.trim()), cooldownMinutes:int.tryParse(cooldownMinutes.text.trim()));
       if (mounted) setState(_load);
     }
     objective.dispose(); minutes.dispose(); warmup.dispose(); main.dispose(); cooldown.dispose(); notes.dispose();
+    warmupMinutes.dispose(); mainMinutes.dispose(); cooldownMinutes.dispose();
   }
 
   Future<void> _editSession(Map<String,Object?> unit) async {
@@ -140,6 +155,9 @@ class _TrainingScreenState extends State<TrainingScreen> {
     final main = TextEditingController(text: unit['main_content']?.toString() ?? '');
     final cooldown = TextEditingController(text: unit['cooldown']?.toString() ?? '');
     final notes = TextEditingController(text: unit['notes']?.toString() ?? '');
+    final warmupMinutes = TextEditingController(text: unit['warmup_minutes']?.toString() ?? '');
+    final mainMinutes = TextEditingController(text: unit['main_minutes']?.toString() ?? '');
+    final cooldownMinutes = TextEditingController(text: unit['cooldown_minutes']?.toString() ?? '');
     DateTime date = DateTime.tryParse(unit['session_date']?.toString() ?? '') ?? DateTime.now();
     String phase = unit['phase']?.toString() ?? 'الإعداد العام';
     String intensity = unit['intensity']?.toString() ?? 'متوسطة';
@@ -159,7 +177,13 @@ class _TrainingScreenState extends State<TrainingScreen> {
             items: phases.map((x) => DropdownMenuItem(value: x, child: Text(x))).toList(),
             onChanged: (x) => setDialog(() => phase = x ?? phase)),
           TextField(controller: objective, decoration: const InputDecoration(labelText: 'الهدف الرئيسي *')),
-          TextField(controller: minutes, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الزمن بالدقائق *')),
+          TextField(controller: minutes, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الزمن الكلي للوحدة بالدقائق *')),
+          const Divider(),
+          const Text('التوزيع الزمني لأجزاء الوحدة (اختياري — يحدده المدرب)', style: TextStyle(fontWeight: FontWeight.bold)),
+          TextField(controller: warmupMinutes, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن الإحماء بالدقائق')),
+          TextField(controller: mainMinutes, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن الجزء الرئيسي بالدقائق')),
+          TextField(controller: cooldownMinutes, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن التهدئة بالدقائق')),
+          const Text('عند إدخال توزيع زمني، يجب إدخال الأجزاء الثلاثة ويجب أن يساوي مجموعها الزمن الكلي للوحدة. لا يفرض التطبيق نسبًا جاهزة.', style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
           DropdownButtonFormField<String>(value: intensities.contains(intensity) ? intensity : intensities[1],
             decoration: const InputDecoration(labelText: 'الشدة المخططة'),
             items: intensities.map((x) => DropdownMenuItem(value: x, child: Text(x))).toList(),
@@ -175,7 +199,12 @@ class _TrainingScreenState extends State<TrainingScreen> {
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
           FilledButton(onPressed: () => Navigator.pop(ctx,
             objective.text.trim().isNotEmpty && main.text.trim().isNotEmpty &&
-            (int.tryParse(minutes.text.trim()) ?? 0) > 0),
+            (int.tryParse(minutes.text.trim()) ?? 0) > 0 &&
+            ((warmupMinutes.text.trim().isEmpty && mainMinutes.text.trim().isEmpty && cooldownMinutes.text.trim().isEmpty) ||
+              (int.tryParse(warmupMinutes.text.trim()) != null && int.tryParse(warmupMinutes.text.trim())! > 0 &&
+               int.tryParse(mainMinutes.text.trim()) != null && int.tryParse(mainMinutes.text.trim())! > 0 &&
+               int.tryParse(cooldownMinutes.text.trim()) != null && int.tryParse(cooldownMinutes.text.trim())! > 0 &&
+               int.tryParse(warmupMinutes.text.trim())! + int.tryParse(mainMinutes.text.trim())! + int.tryParse(cooldownMinutes.text.trim())! == int.tryParse(minutes.text.trim())))),
             child: const Text('حفظ التعديلات')),
         ],
       )));
@@ -192,12 +221,16 @@ class _TrainingScreenState extends State<TrainingScreen> {
           mainContent: main.text,
           cooldown: cooldown.text,
           notes: notes.text,
+          warmupMinutes: int.tryParse(warmupMinutes.text.trim()),
+          mainMinutes: int.tryParse(mainMinutes.text.trim()),
+          cooldownMinutes: int.tryParse(cooldownMinutes.text.trim()),
         );
         if (mounted) setState(_load);
         _message('تم تعديل الوحدة. يلزم إرسالها للمراجعة واعتمادها من جديد.');
       } catch (e) { _message('تعذر تعديل الوحدة: $e'); }
     }
     objective.dispose(); minutes.dispose(); warmup.dispose(); main.dispose(); cooldown.dispose(); notes.dispose();
+    warmupMinutes.dispose(); mainMinutes.dispose(); cooldownMinutes.dispose();
   }
 
   Future<void> _addExerciseToSession(Map<String,Object?> unit) async {
@@ -531,7 +564,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                   isThreeLine:true,
                   leading:Checkbox(value:(u['completed'] as int? ?? 0)==1,onChanged:(v)=>_toggle(u,v ?? false)),
                   title:Text(_date(DateTime.parse(u['session_date'] as String).toLocal()) + ' — ' + (u['phase'] as String)),
-                  subtitle:Text((u['objective'] as String) + '\n' + u['duration_minutes'].toString() + ' دقيقة • شدة ' + (u['intensity'] as String) + '\n' + (u['main_content'] as String)),
+                  subtitle:Text((u['objective'] as String) + '\n' + u['duration_minutes'].toString() + ' دقيقة • شدة ' + (u['intensity'] as String) + '\n' + ((u['warmup_minutes'] != null && u['main_minutes'] != null && u['cooldown_minutes'] != null) ? 'الإحماء ${u['warmup_minutes']} د • الرئيسي ${u['main_minutes']} د • التهدئة ${u['cooldown_minutes']} د\n' : '') + (u['main_content'] as String)),
                   trailing:Wrap(children:[
                     IconButton(tooltip:'تعديل بيانات الوحدة',icon:const Icon(Icons.edit_outlined),onPressed:()=>_editSession(u)),
                     IconButton(tooltip:'حذف الوحدة',icon:const Icon(Icons.delete_outline),onPressed:()=>AppDatabase.instance.deleteTrainingSession(u['id'] as int).then((_){if(mounted)setState(_load);})),

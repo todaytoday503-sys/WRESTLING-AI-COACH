@@ -179,6 +179,111 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
     for (final c in controllers.values) { c.dispose(); }
   }
 
+  Future<void> manageKnowledgeLinks(Map<String, Object?> item) async {
+    final exerciseId = item['id'] as int;
+    if (item['review_status'] != 'coach_approved') {
+      message('اعتمد التمرين من المدرب أولاً قبل ربطه بالقواعد العلمية');
+      return;
+    }
+    final rules = await AppDatabase.instance.getKnowledgeRules(reviewStatus: 'approved');
+    if (!mounted) return;
+    if (rules.isEmpty) { message('لا توجد قواعد علمية معتمدة يمكن ربطها حاليًا'); return; }
+    final existing = await AppDatabase.instance.getExerciseKnowledgeLinks(exerciseId);
+    if (!mounted) return;
+    final linkedIds = existing.map((r) => r['rule_id'] as int).toSet();
+    final selected = <int>{};
+    final note = TextEditingController();
+    final ok = await showDialog<bool>(context: context, builder: (ctx) =>
+      StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
+        title: const Text('ربط قواعد علمية بالتمرين'),
+        content: SizedBox(width: 520, child: SingleChildScrollView(child: Column(
+          mainAxisSize: MainAxisSize.min, children: [
+            const Text('تظهر هنا القواعد المعتمدة فقط. اختر القواعد التي تدعم هذا التمرين تحديدًا.'),
+            ...rules.where((r) => !linkedIds.contains(r['id'] as int)).map((r) {
+              final id = r['id'] as int;
+              return CheckboxListTile(
+                value: selected.contains(id),
+                title: Text(r['title']?.toString() ?? ''),
+                subtitle: Text(r['domain'].toString() + ' • ' + r['age_group'].toString() + ' • ' + r['wrestling_style'].toString()),
+                onChanged: (v) => setDialog(() { if (v == true) { selected.add(id); } else { selected.remove(id); } }),
+                controlAffinity: ListTileControlAffinity.leading,
+              );
+            }),
+            TextField(controller: note, maxLines: 2, decoration: const InputDecoration(labelText: 'ملاحظة المدرب حول الصلة بين القاعدة والتمرين')),
+          ],
+        ))),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: selected.isEmpty ? null : () => Navigator.pop(ctx, true), child: const Text('حفظ الربط')),
+        ],
+      )),
+    );
+    if (ok == true) {
+      int added = 0;
+      for (final ruleId in selected) {
+        await AppDatabase.instance.linkApprovedKnowledgeRuleToExercise(
+          exerciseId: exerciseId, ruleId: ruleId, coachNote: note.text,
+        );
+        added++;
+      }
+      if (mounted) setState(load);
+      message('تم ربط ' + added.toString() + ' قاعدة علمية بالتمرين');
+    }
+    note.dispose();
+  }
+
+  Widget knowledgeLinks(Map<String, Object?> item) {
+    final id = item['id'] as int;
+    return FutureBuilder<List<Map<String, Object?>>>(
+      future: AppDatabase.instance.getExerciseKnowledgeLinks(id),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator());
+        }
+        if (snapshot.hasError) return Text('تعذر تحميل الروابط العلمية: ' + snapshot.error.toString());
+        final links = snapshot.data ?? [];
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Divider(),
+          const Text('القواعد العلمية المرتبطة', style: TextStyle(fontWeight: FontWeight.bold)),
+          if (links.isEmpty)
+            const Padding(padding: EdgeInsets.symmetric(vertical: 6), child: Text('لا توجد قواعد علمية معتمدة مرتبطة بهذا التمرين.')),
+          ...links.map((rule) => Card(child: ListTile(
+            dense: true,
+            leading: const Icon(Icons.menu_book_outlined),
+            title: Text(rule['title']?.toString() ?? ''),
+            subtitle: Text(rule['domain'].toString() + ' • ' + rule['evidence_level'].toString() +
+              '\nشروط التطبيق: ' + (rule['application_conditions']?.toString() ?? '') +
+              '\nالتحذيرات: ' + (rule['cautions']?.toString() ?? '') +
+              '\nملاحظة المدرب: ' + (rule['coach_note']?.toString() ?? '')),
+            isThreeLine: true,
+            trailing: IconButton(
+              tooltip: 'إلغاء الربط',
+              icon: const Icon(Icons.link_off),
+              onPressed: () async {
+                final yes = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+                  title: const Text('إلغاء الربط العلمي'),
+                  content: const Text('سيتم إلغاء ارتباط القاعدة بالتمرين دون حذف القاعدة أو المرجع.'),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إبقاء')),
+                    FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('إلغاء الربط')),
+                  ],
+                ));
+                if (yes == true) {
+                  await AppDatabase.instance.unlinkKnowledgeRuleFromExercise(rule['link_id'] as int);
+                  if (mounted) setState(load);
+                }
+              },
+            ),
+          ))),
+          Align(alignment: Alignment.centerRight, child: TextButton.icon(
+            onPressed: () => manageKnowledgeLinks(item),
+            icon: const Icon(Icons.add_link), label: const Text('إضافة / إدارة القواعد العلمية'),
+          )),
+        ]);
+      },
+    );
+  }
+
   String statusText(String? s) {
     if (s == 'source_verified') return 'تم التحقق من المصدر';
     if (s == 'coach_approved') return 'اعتماد المدرب';
@@ -260,6 +365,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
               if ((e['equipment'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('الأدوات: ' + (e['equipment'] as String))),
               if ((e['safety_notes'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('السلامة: ' + (e['safety_notes'] as String))),
               if ((e['source_title'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('المصدر: ' + (e['source_title'] as String) + ' ' + (e['source_author'] ?? '').toString() + ' ' + (e['source_year'] ?? '').toString())),
+              knowledgeLinks(e),
               Row(children: [
                 TextButton.icon(onPressed: () => editEntry(e), icon: const Icon(Icons.edit_outlined), label: const Text('تعديل')),
                 TextButton.icon(onPressed: () => review(e), icon: const Icon(Icons.fact_check), label: const Text('مراجعة / اعتماد')),

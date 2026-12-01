@@ -1,4 +1,9 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:path/path.dart' as path;
+import 'package:sqflite/sqflite.dart';
+import 'package:read_pdf_text/read_pdf_text.dart';
 import '../database/app_database.dart';
 
 class ReferenceLibraryScreen extends StatefulWidget {
@@ -10,6 +15,8 @@ class ReferenceLibraryScreen extends StatefulWidget {
 class _ReferenceLibraryScreenState extends State<ReferenceLibraryScreen> {
   final search = TextEditingController();
   String status = 'الكل';
+  bool showReferenceList = false;
+  bool importing = false;
   late Future<List<Map<String, Object?>>> references;
 
   @override
@@ -137,6 +144,102 @@ class _ReferenceLibraryScreenState extends State<ReferenceLibraryScreen> {
     }
   }
 
+
+  Future<void> addReferenceFromPhone() async {
+    if (importing) return;
+    final picked = await FilePicker.platform.pickFiles(
+      type: FileType.custom, allowedExtensions: ['pdf'], withData: true,
+    );
+    if (picked == null || picked.files.isEmpty) return;
+    final selected = picked.files.single;
+    if (selected.size > 100 * 1024 * 1024) {
+      message('حجم الملف أكبر من الحد المسموح (100 ميجابايت)');
+      return;
+    }
+    final bytes = selected.bytes;
+    if (bytes == null || bytes.isEmpty) {
+      message('تعذر قراءة ملف PDF من الهاتف');
+      return;
+    }
+    final title = TextEditingController(text: path.basenameWithoutExtension(selected.name));
+    final authors = TextEditingController();
+    final topic = TextEditingController();
+    final year = TextEditingController();
+    String type = 'كتاب';
+    const types = ['كتاب','بحث محكم','رسالة علمية','دليل/معيار رسمي','تقرير علمي','مصدر إلكتروني'];
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialog) => AlertDialog(
+          title: const Text('بيانات المرجع المضاف'),
+          content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: title, decoration: const InputDecoration(labelText: 'عنوان المرجع *')),
+            TextField(controller: authors, decoration: const InputDecoration(labelText: 'المؤلفون / الجهة *')),
+            TextField(controller: topic, decoration: const InputDecoration(labelText: 'الموضوع العلمي *')),
+            TextField(controller: year, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'سنة النشر')),
+            DropdownButtonFormField<String>(
+              value: type, decoration: const InputDecoration(labelText: 'نوع المرجع'),
+              items: types.map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+              onChanged: (v) => setDialog(() => type = v ?? type),
+            ),
+            const SizedBox(height: 8),
+            Text('الملف: ${selected.name}', maxLines: 2, overflow: TextOverflow.ellipsis),
+            const Text('سيُستخرج النص صفحةً صفحة للبحث داخله. الملفات المصورة التي لا تحتوي نصًا ستظهر كـ«تحتاج OCR».', style: TextStyle(fontSize: 12)),
+          ])),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+            FilledButton(onPressed: () => Navigator.pop(ctx,
+              title.text.trim().isNotEmpty && authors.text.trim().isNotEmpty && topic.text.trim().isNotEmpty),
+              child: const Text('إضافة وفهرسة')),
+          ],
+        ),
+      ),
+    );
+    if (accepted != true) {
+      title.dispose(); authors.dispose(); topic.dispose(); year.dispose();
+      return;
+    }
+    setState(() => importing = true);
+    String? savedPath;
+    try {
+      final directory = Directory(path.join(await getDatabasesPath(), 'reference_files'));
+      await directory.create(recursive: true);
+      final safeName = '${DateTime.now().microsecondsSinceEpoch}_${path.basename(selected.name).replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_')}';
+      savedPath = path.join(directory.path, safeName);
+      await File(savedPath).writeAsBytes(bytes, flush: true);
+      final referenceId = await AppDatabase.instance.addScientificReference(
+        title: title.text.trim(), authors: authors.text.trim(),
+        publicationYear: int.tryParse(year.text.trim()), referenceType: type,
+        topic: topic.text.trim(), pageRange: 'ملف PDF مرفق',
+        qualityNotes: 'تم استيراد الملف من الهاتف؛ يلزم التحقق من بيانات النشر والمحتوى قبل اعتماد المرجع.',
+      );
+      try {
+        final pages = await ReadPdfText.getPDFtextPaginated(savedPath);
+        await AppDatabase.instance.attachScientificReferencePdf(
+          referenceId: referenceId, filePath: savedPath, fileName: selected.name,
+          fileSize: selected.size, pageTexts: pages,
+        );
+        final extracted = pages.fold<int>(0, (sum, page) => sum + page.trim().length);
+        message(extracted == 0
+          ? 'أضيف المرجع، لكن لم يُستخرج نص قابل للبحث. قد يكون PDF مصورًا ويحتاج OCR.'
+          : 'تمت إضافة المرجع وفهرسة ${pages.length} صفحة للبحث. ما زال قيد المراجعة العلمية.');
+      } catch (e) {
+        await AppDatabase.instance.attachScientificReferencePdf(
+          referenceId: referenceId, filePath: savedPath, fileName: selected.name,
+          fileSize: selected.size, pageTexts: const [],
+        );
+        message('تم حفظ المرجع والملف، لكن تعذر استخراج النص: $e');
+      }
+      if (mounted) setState(() { load(); showReferenceList = true; });
+    } catch (e) {
+      if (savedPath != null) { try { await File(savedPath).delete(); } catch (_) {} }
+      message('تعذرت إضافة المرجع: $e');
+    } finally {
+      title.dispose(); authors.dispose(); topic.dispose(); year.dispose();
+      if (mounted) setState(() => importing = false);
+    }
+  }
+
   Future<void> review(Map<String, Object?> item) async {
     String selected = item['review_status'] as String? ?? 'pending_review';
     final notes = TextEditingController(text: item['quality_notes']?.toString() ?? '');
@@ -188,13 +291,24 @@ class _ReferenceLibraryScreenState extends State<ReferenceLibraryScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('المراجع العلمية')),
-    floatingActionButton: FloatingActionButton.extended(
-      onPressed: addReference,
-      icon: const Icon(Icons.add),
-      label: const Text('إضافة مرجع'),
-    ),
     body: Column(children: [
       Padding(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+        child: Row(children: [
+          Expanded(child: OutlinedButton.icon(
+            onPressed: () => setState(() => showReferenceList = !showReferenceList),
+            icon: const Icon(Icons.menu_book),
+            label: Text(showReferenceList ? 'إخفاء قائمة المراجع' : 'عرض المراجع'),
+          )),
+          const SizedBox(width: 8),
+          Expanded(child: FilledButton.icon(
+            onPressed: importing ? null : addReferenceFromPhone,
+            icon: importing ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.upload_file),
+            label: Text(importing ? 'جارٍ الاستيراد...' : 'إضافة مرجع من الهاتف'),
+          )),
+        ]),
+      ),
+      if (showReferenceList) Padding(
         padding: const EdgeInsets.all(12),
         child: Column(children: [
           TextField(
@@ -213,7 +327,7 @@ class _ReferenceLibraryScreenState extends State<ReferenceLibraryScreen> {
           ),
         ]),
       ),
-      Expanded(
+      if (showReferenceList) Expanded(
         child: FutureBuilder<List<Map<String, Object?>>>(
           future: references,
           builder: (context, snapshot) {
@@ -237,6 +351,9 @@ class _ReferenceLibraryScreenState extends State<ReferenceLibraryScreen> {
                       if ((item['source_url'] ?? '').toString().isNotEmpty) Text('الرابط: ${item['source_url']}', maxLines: 1, overflow: TextOverflow.ellipsis),
                       const SizedBox(height: 5),
                       Text(statusLabel(current), style: TextStyle(color: statusColor(current), fontWeight: FontWeight.bold)),
+                      if ((item['file_name'] ?? '').toString().isNotEmpty) Text('ملف: ${item['file_name']}'),
+                      if ((item['processing_status'] ?? '').toString() == 'indexed') Text('مفهرس للبحث • ${item['extracted_character_count'] ?? 0} حرف'),
+                      if ((item['processing_status'] ?? '').toString() == 'needs_ocr') const Text('الملف يحتاج OCR لاستخراج النص'),
                     ]),
                     isThreeLine: true,
                     trailing: IconButton(icon: const Icon(Icons.fact_check_outlined), tooltip: 'مراجعة المرجع', onPressed: () => review(item)),

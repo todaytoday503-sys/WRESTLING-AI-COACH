@@ -453,12 +453,28 @@ class AppDatabase {
   }
 
   Future<List<Map<String, Object?>>> getExerciseLibrary({
-    String? category, String? wrestlingStyle, String? search,
+    String? category, String? wrestlingStyle, String? ageGroup,
+    String? reviewStatus, String? search,
     bool approvedOnly = false,
   }) async {
     final where = <String>[];
     final args = <Object?>[];
     if (category != null) { where.add('category = ?'); args.add(category); }
+    if (ageGroup != null && ageGroup != 'كل الفئات') {
+      where.add("(age_group = ? OR age_group = 'براعم وناشئون')");
+      args.add(ageGroup);
+    }
+    const reviewStatuses = {
+      'يحتاج إلى مراجعة': 'needs_review',
+      'تم التحقق من المصدر': 'source_verified',
+      'اعتماد المدرب': 'coach_approved',
+    };
+    if (reviewStatus != null && reviewStatus != 'الكل') {
+      final value = reviewStatuses[reviewStatus];
+      if (value == null) throw ArgumentError('حالة المراجعة غير صحيحة');
+      where.add('review_status = ?');
+      args.add(value);
+    }
     if (approvedOnly) { where.add("review_status = 'coach_approved'"); }
     if (wrestlingStyle != null && wrestlingStyle != 'كلاهما') {
       where.add("(wrestling_style = ? OR wrestling_style = 'كلاهما')");
@@ -486,6 +502,12 @@ class AppDatabase {
         where: 'id = ?', whereArgs: [id], limit: 1);
       if (rows.isEmpty) throw StateError('التمرين غير موجود');
       final source = rows.first;
+      final current = await db.query('exercise_library', columns: ['review_status'],
+        where: 'id = ?', whereArgs: [id], limit: 1);
+      if (current.isEmpty) throw StateError('التمرين غير موجود');
+      if (current.first['review_status'] != 'source_verified') {
+        throw StateError('يجب التحقق من المصدر أولاً ثم اعتماد التمرين من المدرب');
+      }
       final hasPageOrUrl = (source['source_page']?.toString().trim().isNotEmpty ?? false) ||
           (source['source_url']?.toString().trim().isNotEmpty ?? false);
       if ((source['source_title']?.toString().trim().isEmpty ?? true) ||

@@ -30,7 +30,7 @@ class HomeScreen extends StatelessWidget{
  _Menu(icon:Icons.fitness_center,title:'الاختبارات البدنية',sub:'تسجيل نتائج الاختبارات',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const TestsScreen()))),
  _Menu(icon:Icons.sports_martial_arts,title:'تقييم المهارات الفنية',sub:'تقييم مهارات الوقوف والأرضي والهجوم والدفاع حسب أسلوب المصارعة',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const SkillsScreen()))),
  _Menu(icon:Icons.calendar_month,title:'البرامج والوحدات التدريبية',sub:'إنشاء البرامج وتخطيط الوحدات ومتابعة التنفيذ',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const TrainingScreen()))),
- _Menu(icon:Icons.library_books,title:'مكتبة التمرينات',sub:'تنظيم التمرينات ومراجعتها قبل اعتمادها',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const ExerciseLibraryScreen()))),
+ _Menu(icon:Icons.library_books,title:'مكتبة التدريبات',sub:'تنظيم التدريبات ومراجعتها قبل اعتمادها',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const ExerciseLibraryScreen()))),
  _Menu(icon:Icons.menu_book,title:'المراجع العلمية',sub:'إدارة المصادر العلمية والتحقق منها واعتمادها',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const ReferenceLibraryScreen()))),
  _Menu(icon:Icons.account_tree,title:'قاعدة المعرفة التدريبية',sub:'قواعد علمية مرتبطة بمراجع وصفحات معتمدة',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const KnowledgeBaseScreen()))),
  _Menu(icon:Icons.monitor_heart,title:'متابعة الحمل التدريبي',sub:'تسجيل RPE وحساب الحمل الداخلي لكل مصارع',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const TrainingLoadScreen()))),

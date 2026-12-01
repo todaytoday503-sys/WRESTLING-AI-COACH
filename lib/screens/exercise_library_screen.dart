@@ -43,16 +43,16 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
     String cat = categories.first, ws = 'كلاهما', age = 'براعم وناشئون';
     final ok = await showDialog<bool>(context: context, builder: (ctx) =>
       StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
-        title: const Text('إضافة تمرين إلى المكتبة'),
+        title: const Text('إضافة تدريب إلى المكتبة'),
         content: SizedBox(width: 500, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: name, decoration: const InputDecoration(labelText: 'اسم التمرين *')),
+          TextField(controller: name, decoration: const InputDecoration(labelText: 'اسم التدريب *')),
           DropdownButtonFormField<String>(value: cat, isExpanded: true, decoration: const InputDecoration(labelText: 'التصنيف'), items: categories.map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(), onChanged: (v) => setDialog(() => cat = v ?? cat)),
           DropdownButtonFormField<String>(value: ws, decoration: const InputDecoration(labelText: 'أسلوب المصارعة'), items: const ['كلاهما','حرة','رومانية'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(), onChanged: (v) => setDialog(() => ws = v ?? ws)),
           DropdownButtonFormField<String>(value: age, decoration: const InputDecoration(labelText: 'الفئة المستهدفة'), items: const ['براعم وناشئون','براعم','ناشئون'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(), onChanged: (v) => setDialog(() => age = v ?? age)),
-          TextField(controller: desc, maxLines: 2, decoration: const InputDecoration(labelText: 'وصف التمرين والغرض منه')),
+          TextField(controller: desc, maxLines: 2, decoration: const InputDecoration(labelText: 'وصف التدريب والغرض منه')),
           TextField(controller: steps, maxLines: 3, decoration: const InputDecoration(labelText: 'خطوات الأداء')),
           TextField(controller: targets, maxLines: 2, decoration: const InputDecoration(labelText: 'القدرات أو المهارات المستهدفة (اكتب اسم المهارة كما يظهر في بطاقة التقييم لربط صريح)')),
-          TextField(controller: situation, maxLines: 2, decoration: const InputDecoration(labelText: 'الموقف المصارعي الذي يخدمه التمرين')),
+          TextField(controller: situation, maxLines: 2, decoration: const InputDecoration(labelText: 'الموقف المصارعي الذي يخدمه التدريب')),
           TextField(controller: focus, maxLines: 2, decoration: const InputDecoration(labelText: 'التركيز الفني / التكتيكي')),
           TextField(controller: errors, maxLines: 2, decoration: const InputDecoration(labelText: 'الأخطاء الشائعة أثناء الأداء')),
           TextField(controller: progression, maxLines: 2, decoration: const InputDecoration(labelText: 'التدرج / زيادة الصعوبة')),
@@ -69,7 +69,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
           TextField(controller: page, decoration: const InputDecoration(labelText: 'رقم الصفحة / القسم')),
           TextField(controller: url, decoration: const InputDecoration(labelText: 'رابط المصدر')),
           const SizedBox(height: 8),
-          const Text('سيحفظ التمرين كمسودة تحتاج إلى مراجعة، ولن يعتمد تلقائيًا.', style: TextStyle(color: Colors.deepOrange)),
+          const Text('سيحفظ التدريب كمسودة تحتاج إلى مراجعة، ولن يعتمد تلقائيًا.', style: TextStyle(color: Colors.deepOrange)),
         ]))),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
@@ -125,13 +125,13 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
     String age = item['age_group'] as String? ?? 'براعم وناشئون';
     final ok = await showDialog<bool>(context: context, builder: (ctx) =>
       StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
-        title: const Text('تعديل بيانات التمرين'),
+        title: const Text('تعديل بيانات التدريب'),
         content: SizedBox(width: 520, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: controllers['name'], decoration: const InputDecoration(labelText: 'اسم التمرين *')),
+          TextField(controller: controllers['name'], decoration: const InputDecoration(labelText: 'اسم التدريب *')),
           DropdownButtonFormField<String>(value: cat, isExpanded: true, decoration: const InputDecoration(labelText: 'التصنيف'), items: categories.map((v) => DropdownMenuItem(value:v, child:Text(v))).toList(), onChanged: (v) => setDialog(() => cat = v ?? cat)),
           DropdownButtonFormField<String>(value: ws, decoration: const InputDecoration(labelText: 'أسلوب المصارعة'), items: const ['كلاهما','حرة','رومانية'].map((v) => DropdownMenuItem(value:v, child:Text(v))).toList(), onChanged: (v) => setDialog(() => ws = v ?? ws)),
           DropdownButtonFormField<String>(value: age, decoration: const InputDecoration(labelText: 'الفئة المستهدفة'), items: const ['براعم وناشئون','براعم','ناشئون'].map((v) => DropdownMenuItem(value:v, child:Text(v))).toList(), onChanged: (v) => setDialog(() => age = v ?? age)),
-          TextField(controller: controllers['description'], maxLines:2, decoration: const InputDecoration(labelText:'وصف التمرين')),
+          TextField(controller: controllers['description'], maxLines:2, decoration: const InputDecoration(labelText:'وصف التدريب')),
           TextField(controller: controllers['steps'], maxLines:3, decoration: const InputDecoration(labelText:'خطوات الأداء')),
           TextField(controller: controllers['targets'], maxLines:2, decoration: const InputDecoration(labelText:'القدرات / المهارات المستهدفة (اكتب اسم المهارة كما يظهر في بطاقة التقييم لربط صريح)')),
           TextField(controller: controllers['situation'], maxLines:2, decoration: const InputDecoration(labelText:'الموقف المصارعي')),
@@ -150,7 +150,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
           TextField(controller: controllers['year'], keyboardType:TextInputType.number, decoration: const InputDecoration(labelText:'سنة النشر')),
           TextField(controller: controllers['page'], decoration: const InputDecoration(labelText:'رقم الصفحة / القسم')),
           TextField(controller: controllers['url'], decoration: const InputDecoration(labelText:'رابط المصدر')),
-          const Text('حفظ أي تعديل يعيد حالة التمرين إلى «يحتاج إلى مراجعة» حتى يعاد التحقق والاعتماد.', style:TextStyle(color:Colors.deepOrange)),
+          const Text('حفظ أي تعديل يعيد حالة التدريب إلى «يحتاج إلى مراجعة» حتى يعاد التحقق والاعتماد.', style:TextStyle(color:Colors.deepOrange)),
         ]))),
         actions: [
           TextButton(onPressed:()=>Navigator.pop(ctx,false), child:const Text('إلغاء')),
@@ -173,8 +173,8 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
           sourceYear:int.tryParse(value('year')), sourcePage:value('page'), sourceUrl:value('url'),
         );
         if (mounted) setState(load);
-        message('تم تعديل التمرين وإعادته للمراجعة قبل الاعتماد');
-      } catch (e) { message('تعذر تعديل التمرين: $e'); }
+        message('تم تعديل التدريب وإعادته للمراجعة قبل الاعتماد');
+      } catch (e) { message('تعذر تعديل التدريب: $e'); }
     }
     for (final c in controllers.values) { c.dispose(); }
   }
@@ -182,7 +182,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
   Future<void> manageKnowledgeLinks(Map<String, Object?> item) async {
     final exerciseId = item['id'] as int;
     if (item['review_status'] != 'coach_approved') {
-      message('اعتمد التمرين من المدرب أولاً قبل ربطه بالقواعد العلمية');
+      message('اعتمد التدريب من المدرب أولاً قبل ربطه بالقواعد العلمية');
       return;
     }
     final rules = await AppDatabase.instance.getKnowledgeRules(reviewStatus: 'approved');
@@ -195,10 +195,10 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
     final note = TextEditingController();
     final ok = await showDialog<bool>(context: context, builder: (ctx) =>
       StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
-        title: const Text('ربط قواعد علمية بالتمرين'),
+        title: const Text('ربط قواعد علمية بالتدريب'),
         content: SizedBox(width: 520, child: SingleChildScrollView(child: Column(
           mainAxisSize: MainAxisSize.min, children: [
-            const Text('تظهر هنا القواعد المعتمدة فقط. اختر القواعد التي تدعم هذا التمرين تحديدًا.'),
+            const Text('تظهر هنا القواعد المعتمدة فقط. اختر القواعد التي تدعم هذا التدريب تحديدًا.'),
             ...rules.where((r) => !linkedIds.contains(r['id'] as int)).map((r) {
               final id = r['id'] as int;
               return CheckboxListTile(
@@ -209,7 +209,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
                 controlAffinity: ListTileControlAffinity.leading,
               );
             }),
-            TextField(controller: note, maxLines: 2, decoration: const InputDecoration(labelText: 'ملاحظة المدرب حول الصلة بين القاعدة والتمرين')),
+            TextField(controller: note, maxLines: 2, decoration: const InputDecoration(labelText: 'ملاحظة المدرب حول الصلة بين القاعدة والتدريب')),
           ],
         ))),
         actions: [
@@ -227,7 +227,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
         added++;
       }
       if (mounted) setState(load);
-      message('تم ربط ' + added.toString() + ' قاعدة علمية بالتمرين');
+      message('تم ربط ' + added.toString() + ' قاعدة علمية بالتدريب');
     }
     note.dispose();
   }
@@ -246,7 +246,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
           const Divider(),
           const Text('القواعد العلمية المرتبطة', style: TextStyle(fontWeight: FontWeight.bold)),
           if (links.isEmpty)
-            const Padding(padding: EdgeInsets.symmetric(vertical: 6), child: Text('لا توجد قواعد علمية معتمدة مرتبطة بهذا التمرين.')),
+            const Padding(padding: EdgeInsets.symmetric(vertical: 6), child: Text('لا توجد قواعد علمية معتمدة مرتبطة بهذا التدريب.')),
           ...links.map((rule) => Card(child: ListTile(
             dense: true,
             leading: const Icon(Icons.menu_book_outlined),
@@ -266,7 +266,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
               onPressed: () async {
                 final yes = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
                   title: const Text('إلغاء الربط العلمي'),
-                  content: const Text('سيتم إلغاء ارتباط القاعدة بالتمرين دون حذف القاعدة أو المرجع.'),
+                  content: const Text('سيتم إلغاء ارتباط القاعدة بالتدريب دون حذف القاعدة أو المرجع.'),
                   actions: [
                     TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إبقاء')),
                     FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('إلغاء الربط')),
@@ -326,8 +326,8 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('مكتبة التمرينات')),
-    floatingActionButton: FloatingActionButton.extended(onPressed: addEntry, icon: const Icon(Icons.add), label: const Text('إضافة تمرين')),
+    appBar: AppBar(title: const Text('مكتبة التدريبات')),
+    floatingActionButton: FloatingActionButton.extended(onPressed: addEntry, icon: const Icon(Icons.add), label: const Text('إضافة تدريب')),
     body: Column(children: [
       Padding(padding: const EdgeInsets.all(12), child: Column(children: [
         TextField(decoration: const InputDecoration(prefixIcon: Icon(Icons.search), labelText: 'بحث في المكتبة'), onChanged: (v) => setState(() { search = v; load(); })),
@@ -344,12 +344,12 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
           Expanded(child: DropdownButtonFormField<String>(value: reviewStatus, isExpanded: true, decoration: const InputDecoration(labelText: 'حالة الاعتماد'), items: const ['الكل','يحتاج إلى مراجعة','تم التحقق من المصدر','اعتماد المدرب'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(), onChanged: (v) => setState(() { reviewStatus = v ?? 'الكل'; load(); }))),
         ]),
       ])),
-      const Padding(padding: EdgeInsets.symmetric(horizontal: 14, vertical: 4), child: Text('مكتبة مرجعية قابلة للمراجعة. لا تستخدم التمرينات أو الجرعات في بناء البرامج قبل التحقق العلمي واعتماد المدرب.', style: TextStyle(color: Colors.blueGrey))),
+      const Padding(padding: EdgeInsets.symmetric(horizontal: 14, vertical: 4), child: Text('مكتبة مرجعية قابلة للمراجعة. لا تستخدم التدريبات أو الجرعات في بناء البرامج قبل التحقق العلمي واعتماد المدرب.', style: TextStyle(color: Colors.blueGrey))),
       Expanded(child: FutureBuilder<List<Map<String, Object?>>>(future: entries, builder: (context, snap) {
         if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
         if (snap.hasError) return Center(child: Text('تعذر تحميل المكتبة: ' + snap.error.toString()));
         final rows = snap.data ?? [];
-        if (rows.isEmpty) return const Center(child: Text('المكتبة فارغة حاليًا. ستضاف التمرينات بعد التحقق من مصادرها.'));
+        if (rows.isEmpty) return const Center(child: Text('المكتبة فارغة حاليًا. ستضاف التدريبات بعد التحقق من مصادرها.'));
         return ListView.builder(padding: const EdgeInsets.fromLTRB(12,4,12,90), itemCount: rows.length, itemBuilder: (context, i) {
           final e = rows[i];
           return Card(child: ExpansionTile(
@@ -375,7 +375,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
                 TextButton.icon(onPressed: () => review(e), icon: const Icon(Icons.fact_check), label: const Text('مراجعة / اعتماد')),
                 const Spacer(),
                 IconButton(onPressed: () async {
-                  final yes = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(title: const Text('حذف التمرين'), content: const Text('هل تريد حذف هذا المدخل؟'), actions: [
+                  final yes = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(title: const Text('حذف التدريب'), content: const Text('هل تريد حذف هذا المدخل؟'), actions: [
                     TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
                     FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف')),
                   ]));
@@ -383,7 +383,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
                     try {
                       await AppDatabase.instance.deleteExerciseLibraryEntry(e['id'] as int);
                       if (mounted) setState(load);
-                      message('تم حذف التمرين');
+                      message('تم حذف التدريب');
                     } catch (err) { message(err.toString().replaceFirst('Bad state: ', '')); }
                   }
                 }, icon: const Icon(Icons.delete_outline, color: Colors.red)),

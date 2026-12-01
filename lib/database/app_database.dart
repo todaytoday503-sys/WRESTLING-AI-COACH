@@ -931,11 +931,11 @@ class AppDatabase {
     final exercises = await db.query('exercise_library',
       columns: ['id'], where: "id = ? AND review_status = 'coach_approved'",
       whereArgs: [exerciseId], limit: 1);
-    if (exercises.isEmpty) throw StateError('يجب اعتماد التمرين من المدرب أولاً');
+    if (exercises.isEmpty) throw StateError('يجب اعتماد التدريب من المدرب أولاً');
     final rules = await db.query('knowledge_rules',
       columns: ['id'], where: "id = ? AND review_status = 'approved'",
       whereArgs: [ruleId], limit: 1);
-    if (rules.isEmpty) throw StateError('لا يمكن ربط التمرين إلا بقاعدة علمية معتمدة');
+    if (rules.isEmpty) throw StateError('لا يمكن ربط التدريب إلا بقاعدة علمية معتمدة');
     final now = DateTime.now().toIso8601String();
     return db.insert('exercise_knowledge_links', {
       'exercise_id': exerciseId, 'rule_id': ruleId,
@@ -1102,8 +1102,8 @@ class AppDatabase {
     String? progression, String? regression, String? contraindications,
   }) async {
     const categories = {'قدرات بدنية عامة','قدرات بدنية خاصة','تدريبات وظيفية','مهارات فنية','تدريبات تكتيكية','استشفاء ووقاية'};
-    if (!categories.contains(category)) throw ArgumentError('تصنيف التمرين غير صحيح');
-    if (exerciseName.trim().isEmpty) throw ArgumentError('اسم التمرين مطلوب');
+    if (!categories.contains(category)) throw ArgumentError('تصنيف التدريب غير صحيح');
+    if (exerciseName.trim().isEmpty) throw ArgumentError('اسم التدريب مطلوب');
     final now = DateTime.now().toIso8601String();
     return (await database).insert('exercise_library', {
       'exercise_name': exerciseName.trim(), 'category': category,
@@ -1178,20 +1178,20 @@ class AppDatabase {
       final rows = await db.query('exercise_library',
         columns: ['source_title','source_author','source_year','source_page','source_url'],
         where: 'id = ?', whereArgs: [id], limit: 1);
-      if (rows.isEmpty) throw StateError('التمرين غير موجود');
+      if (rows.isEmpty) throw StateError('التدريب غير موجود');
       final source = rows.first;
       final current = await db.query('exercise_library', columns: ['review_status'],
         where: 'id = ?', whereArgs: [id], limit: 1);
-      if (current.isEmpty) throw StateError('التمرين غير موجود');
+      if (current.isEmpty) throw StateError('التدريب غير موجود');
       if (current.first['review_status'] != 'source_verified') {
-        throw StateError('يجب التحقق من المصدر أولاً ثم اعتماد التمرين من المدرب');
+        throw StateError('يجب التحقق من المصدر أولاً ثم اعتماد التدريب من المدرب');
       }
       final hasPageOrUrl = (source['source_page']?.toString().trim().isNotEmpty ?? false) ||
           (source['source_url']?.toString().trim().isNotEmpty ?? false);
       if ((source['source_title']?.toString().trim().isEmpty ?? true) ||
           (source['source_author']?.toString().trim().isEmpty ?? true) ||
           source['source_year'] == null || !hasPageOrUrl) {
-        throw StateError('لا يمكن اعتماد التمرين قبل استكمال بيانات المرجع: العنوان والمؤلف والسنة والصفحة أو الرابط');
+        throw StateError('لا يمكن اعتماد التدريب قبل استكمال بيانات المرجع: العنوان والمؤلف والسنة والصفحة أو الرابط');
       }
     }
     return db.update('exercise_library', {
@@ -1210,9 +1210,9 @@ class AppDatabase {
     String? sourceTitle, String? sourceAuthor, int? sourceYear,
     String? sourcePage, String? sourceUrl,
   }) async {
-    if (exerciseName.trim().isEmpty) throw ArgumentError('اسم التمرين مطلوب');
+    if (exerciseName.trim().isEmpty) throw ArgumentError('اسم التدريب مطلوب');
     final allowed = {'قدرات بدنية عامة','قدرات بدنية خاصة','تدريبات وظيفية','مهارات فنية','تدريبات تكتيكية','استشفاء ووقاية'};
-    if (!allowed.contains(category)) throw ArgumentError('تصنيف التمرين غير صحيح');
+    if (!allowed.contains(category)) throw ArgumentError('تصنيف التدريب غير صحيح');
     return (await database).update('exercise_library', {
       'exercise_name': exerciseName.trim(), 'category': category,
       'description': description, 'execution_steps': executionSteps,
@@ -1238,7 +1238,7 @@ class AppDatabase {
     final exercise = await db.query('exercise_library',
       columns: ['id','review_status'], where: 'id = ?', whereArgs: [exerciseId], limit: 1);
     if (exercise.isEmpty || exercise.first['review_status'] != 'coach_approved') {
-      throw StateError('لا يمكن ربط تمرين بالوحدة قبل اعتماد المدرب له');
+      throw StateError('لا يمكن ربط تدريب بالوحدة قبل اعتماد المدرب له');
     }
     return db.transaction((txn) async {
       final result = await txn.insert('session_exercises', {
@@ -1320,7 +1320,7 @@ class AppDatabase {
     final db = await database;
     final linked = await db.query('session_exercises', columns: ['id'],
       where: 'exercise_id = ?', whereArgs: [id], limit: 1);
-    if (linked.isNotEmpty) throw StateError('لا يمكن حذف تمرين مرتبط بوحدة تدريبية؛ أزله من الوحدات أولاً');
+    if (linked.isNotEmpty) throw StateError('لا يمكن حذف تدريب مرتبط بوحدة تدريبية؛ أزله من الوحدات أولاً');
     return db.delete('exercise_library', where: 'id = ?', whereArgs: [id]);
   }
 
@@ -1549,7 +1549,7 @@ class AppDatabase {
     if (wasApproved) {
       await txn.insert('training_session_reviews', {
         'session_id': sessionId, 'action': 'approval_revoked',
-        'coach_name': 'النظام', 'notes': 'إلغاء الاعتماد بسبب تعديل محتوى الوحدة أو تمريناتها',
+        'coach_name': 'النظام', 'notes': 'إلغاء الاعتماد بسبب تعديل محتوى الوحدة أو تدريباتها',
         'created_at': DateTime.now().toIso8601String(),
       });
     }
@@ -1565,12 +1565,12 @@ class AppDatabase {
     if ((unit['objective']?.toString().trim().isEmpty ?? true)) issues.add('الهدف الرئيسي للوحدة غير محدد');
     if ((unit['main_content']?.toString().trim().isEmpty ?? true)) issues.add('محتوى الجزء الرئيسي غير محدد');
     final exercises = await getSessionExercises(sessionId);
-    if (exercises.isEmpty) issues.add('يجب إضافة تمرين واحد معتمد على الأقل');
+    if (exercises.isEmpty) issues.add('يجب إضافة تدريب واحد معتمد على الأقل');
     for (final e in exercises) {
-      final name = e['exercise_name']?.toString() ?? 'تمرين';
-      if (e['objective_link']?.toString().trim().isNotEmpty != true) issues.add('حدد ارتباط تمرين «$name» بهدف الوحدة');
-      if (e['wrestling_situation']?.toString().trim().isNotEmpty != true) issues.add('حدد الموقف المصارعي لتمرين «$name»');
-      if (e['technical_focus']?.toString().trim().isNotEmpty != true) issues.add('حدد التركيز الفني لتمرين «$name»');
+      final name = e['exercise_name']?.toString() ?? 'تدريب';
+      if (e['objective_link']?.toString().trim().isNotEmpty != true) issues.add('حدد ارتباط تدريب «$name» بهدف الوحدة');
+      if (e['wrestling_situation']?.toString().trim().isNotEmpty != true) issues.add('حدد الموقف المصارعي لتدريب «$name»');
+      if (e['technical_focus']?.toString().trim().isNotEmpty != true) issues.add('حدد التركيز الفني لتدريب «$name»');
     }
     return issues;
   }

@@ -203,7 +203,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
   Future<void> _addExerciseToSession(Map<String,Object?> unit) async {
     final available = await AppDatabase.instance.getExerciseLibrary(approvedOnly: true);
     if (available.isEmpty) {
-      _message('لا توجد تمرينات معتمدة من المدرب. راجع المكتبة واعتمد التمرين أولاً.');
+      _message('لا توجد تدريبات معتمدة من المدرب. راجع المكتبة واعتمد التدريب أولاً.');
       return;
     }
     int? selected = available.first['id'] as int;
@@ -216,10 +216,10 @@ class _TrainingScreenState extends State<TrainingScreen> {
     String intensity = 'يحددها المدرب';
     final ok = await showDialog<bool>(context: context, builder: (ctx) =>
       StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
-        title: const Text('إضافة تمرين معتمد إلى الوحدة'),
+        title: const Text('إضافة تدريب معتمد إلى الوحدة'),
         content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
           DropdownButtonFormField<int>(value: selected, isExpanded: true,
-            decoration: const InputDecoration(labelText: 'التمرين المعتمد'),
+            decoration: const InputDecoration(labelText: 'التدريب المعتمد'),
             items: available.map((e) => DropdownMenuItem<int>(
               value: e['id'] as int,
               child: Text(e['exercise_name'] as String, overflow: TextOverflow.ellipsis),
@@ -251,8 +251,8 @@ class _TrainingScreenState extends State<TrainingScreen> {
           restSeconds: int.tryParse(rest.text), intensity: intensity == 'يحددها المدرب' ? null : intensity, coachNotes: notes.text.trim(),
         );
         if (mounted) setState(_load);
-        _message('تم ربط التمرين بالوحدة');
-      } catch (e) { _message('تعذر ربط التمرين: $e'); }
+        _message('تم ربط التدريب بالوحدة');
+      } catch (e) { _message('تعذر ربط التدريب: $e'); }
     }
     objective.dispose(); sets.dispose(); reps.dispose(); work.dispose(); rest.dispose(); notes.dispose();
   }
@@ -292,8 +292,8 @@ class _TrainingScreenState extends State<TrainingScreen> {
           workSeconds: int.tryParse(work.text), restSeconds: int.tryParse(rest.text),
           intensity: intensity == 'يحددها المدرب' ? null : intensity, coachNotes: notes.text);
         if (mounted) setState(_load);
-        _message('تم تحديث بيانات التمرين في الوحدة');
-      } catch (e) { _message('تعذر تحديث التمرين: $e'); }
+        _message('تم تحديث بيانات التدريب في الوحدة');
+      } catch (e) { _message('تعذر تحديث التدريب: $e'); }
     }
     objective.dispose(); sets.dispose(); reps.dispose(); work.dispose(); rest.dispose(); notes.dispose();
   }
@@ -302,7 +302,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
     try {
       await AppDatabase.instance.moveSessionExercise(unit['id'] as int, from, to);
       if (mounted) setState(_load);
-    } catch (e) { _message('تعذر تغيير ترتيب التمرين: $e'); }
+    } catch (e) { _message('تعذر تغيير ترتيب التدريب: $e'); }
   }
 
   Widget _unitExerciseSummary(List<Map<String, Object?>> exercises) {
@@ -323,7 +323,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
       child: Padding(
         padding: const EdgeInsets.all(10),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text('ملخص الوحدة: ${exercises.length} تمرين',
+          Text('ملخص الوحدة: ${exercises.length} تدريب',
             style: const TextStyle(fontWeight: FontWeight.bold)),
           const SizedBox(height: 6),
           Wrap(spacing: 6, runSpacing: 4, children: counts.entries.map((entry) =>
@@ -332,11 +332,11 @@ class _TrainingScreenState extends State<TrainingScreen> {
           Text(hasGaps ? 'مراجعة مطلوبة قبل اعتماد المدرب:' :
             'اكتملت الحقول الأساسية للمراجعة الأولية.'),
           if (missingObjective > 0)
-            Text('• ${missingObjective} تمرين دون ارتباط واضح بهدف الوحدة'),
+            Text('• ${missingObjective} تدريب دون ارتباط واضح بهدف الوحدة'),
           if (missingSituation > 0)
-            Text('• ${missingSituation} تمرين دون تحديد الموقف المصارعي'),
+            Text('• ${missingSituation} تدريب دون تحديد الموقف المصارعي'),
           if (missingFocus > 0)
-            Text('• ${missingFocus} تمرين دون تحديد التركيز الفني'),
+            Text('• ${missingFocus} تدريب دون تحديد التركيز الفني'),
           const Text('هذا الملخص أداة مراجعة تنظيمية، ولا يقرر صحة الجرعات أو ملاءمتها العلمية تلقائيًا.',
             style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
         ]),
@@ -396,7 +396,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
           title:Text('${r['action'] == 'submitted' ? 'إرسال للمراجعة' : r['action'] == 'approved' ? 'اعتماد' : r['action'] == 'rejected' ? 'رفض' : 'إلغاء اعتماد'} — ${r['coach_name']}'),
           subtitle:Text('${r['created_at']}${(r['notes']?.toString().isNotEmpty ?? false) ? ' • ${r['notes']}' : ''}'))).toList());
       }),
-      const Text('أي تعديل على تمرينات الوحدة أو ترتيبها أو جرعاتها يلغي الاعتماد السابق تلقائيًا.', style: TextStyle(fontSize:12, color:Colors.blueGrey)),
+      const Text('أي تعديل على تدريبات الوحدة أو ترتيبها أو جرعاتها يلغي الاعتماد السابق تلقائيًا.', style: TextStyle(fontSize:12, color:Colors.blueGrey)),
     ])));
   }
 
@@ -540,7 +540,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                 _unitReviewPanel(u),
                 FutureBuilder<List<Map<String,Object?>>>(future:AppDatabase.instance.getSessionExercises(u['id'] as int),builder:(context, exSnap) {
                   if (exSnap.connectionState != ConnectionState.done) return const LinearProgressIndicator();
-                  if (exSnap.hasError) return Text('تعذر تحميل تمرينات الوحدة: ${exSnap.error}');
+                  if (exSnap.hasError) return Text('تعذر تحميل تدريبات الوحدة: ${exSnap.error}');
                   final attached = exSnap.data ?? [];
                   return Padding(padding:const EdgeInsets.fromLTRB(12,0,12,8),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
                     if(attached.isNotEmpty) _unitExerciseSummary(attached),
@@ -563,7 +563,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                           if (action == 'down' && index < attached.length-1) await _moveSessionExercise(u,index,index+1);
                           if (action == 'remove') {
                             final yes = await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
-                              title:const Text('إزالة التمرين من الوحدة'),
+                              title:const Text('إزالة التدريب من الوحدة'),
                               content:Text('إزالة «${e['exercise_name']}» من هذه الوحدة؟ سيظل محفوظًا في المكتبة.'),
                               actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('إزالة'))]));
                             if (yes == true) { await AppDatabase.instance.removeExerciseFromSession(e['id'] as int); if(mounted)setState(_load); }
@@ -576,7 +576,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                         ]),
                       ));
                     }),
-                    Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()=>_addExerciseToSession(u),icon:const Icon(Icons.add),label:const Text('إضافة تمرين من المكتبة المعتمدة'))),
+                    Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()=>_addExerciseToSession(u),icon:const Icon(Icons.add),label:const Text('إضافة تدريب من المكتبة المعتمدة'))),
                   ]));
                 }),
               ]))).toList());

@@ -104,7 +104,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       return;
     }
 
-    setState(() { _busy = true; _status = 'جارٍ فحص مكتبة التمرينات والقواعد العلمية المعتمدة...'; });
+    setState(() { _busy = true; _status = 'جارٍ فحص مكتبة التدريبات والقواعد العلمية المعتمدة...'; });
     try {
       final db = AppDatabase.instance;
       final exercises = await db.getExerciseLibrary(
@@ -258,8 +258,8 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           final chosenPrioritySkills = commonPrioritySkills.where((skill) => chosen.any((exercise) =>
             (exercise['target_capacities']?.toString() ?? '').contains(skill))).toList();
           final content = chosen.isEmpty
-              ? 'مسودة محتوى: حدد المدرب التمرينات من مكتبة المصارعة المعتمدة، ثم راجع الجرعات والتدرج قبل اعتماد الوحدة.'
-              : 'تم اختيار تمرينات من المكتبة المعتمدة لهذه المسودة. راجع ترتيبها والجرعات والأحمال قبل الاعتماد.' +
+              ? 'مسودة محتوى: حدد المدرب التدريبات من مكتبة المصارعة المعتمدة، ثم راجع الجرعات والتدرج قبل اعتماد الوحدة.'
+              : 'تم اختيار تدريبات من المكتبة المعتمدة لهذه المسودة. راجع ترتيبها والجرعات والأحمال قبل الاعتماد.' +
                 (chosenPrioritySkills.isEmpty ? '' : '\nارتباط أولي بأولويات مشتركة في التقييم: ${chosenPrioritySkills.join('، ')}. تحقق من ملاءمة هذا الارتباط قبل الاعتماد.');
           final ruleNotes = rules.take(2).map((r) => '• ${r['title']}: ${r['rule_text']}').join('\n');
           final sessionId = await db.addTrainingSession(
@@ -284,7 +284,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               objectiveLink: '${exercise['wrestling_situation']} • ${exercise['technical_focus']}',
               coachNotes: chosenPrioritySkills.isEmpty
                   ? 'اختيار أولي من المكتبة المعتمدة؛ يحدد المدرب المجموعات والتكرارات والعمل والراحة والشدة.'
-                  : 'تطابق نصي صريح مع مهارة مشتركة تحتاج متابعة: ${chosenPrioritySkills.join('، ')}. هذه قرينة تنظيمية أولية وليست إثباتًا لفاعلية التمرين؛ يتحقق المدرب من الصلة الفنية قبل الاعتماد، ويحدد الجرعات.',
+                  : 'تطابق نصي صريح مع مهارة مشتركة تحتاج متابعة: ${chosenPrioritySkills.join('، ')}. هذه قرينة تنظيمية أولية وليست إثباتًا لفاعلية التدريب؛ يتحقق المدرب من الصلة الفنية قبل الاعتماد، ويحدد الجرعات.',
             );
             attachedExercises++;
           }
@@ -299,10 +299,10 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           title: const Text('تم إنشاء المسودة التدريبية'),
           content: Text(
             'تم إنشاء البرنامج «${_name.text.trim()}» مع $createdUnits وحدة تدريبية.\n'
-            'التمرينات المرتبطة من المكتبة المعتمدة: $attachedExercises.\n'
+            'التدريبات المرتبطة من المكتبة المعتمدة: $attachedExercises.\n'
             'القواعد العلمية المعتمدة المتاحة: ${rules.length}.\n\n'
-            '${suitableExercises.isEmpty ? 'تنبيه: لا توجد تمرينات معتمدة مستوفية للموقف المصارعي والتركيز الفني؛ أضفها واعتمدها من مكتبة التمرينات ثم اربطها بالوحدات.' : 'راجع التمرينات والجرعات داخل كل وحدة قبل إرسالها للاعتماد.'}\n\n'
-            'تم استخدام آخر التقييمات المهارية الوصفية لإظهار جوانب المتابعة المحتملة فقط؛ لا تمثل درجة أقل من 3/5 معيارًا علميًا عامًا. لم يتم اعتماد البرنامج أو الوحدات تلقائيًا، وتظل مطابقة التمرين والجرعات والشدة والتدرج مسؤولية المدرب.',
+            '${suitableExercises.isEmpty ? 'تنبيه: لا توجد تدريبات معتمدة مستوفية للموقف المصارعي والتركيز الفني؛ أضفها واعتمدها من مكتبة التدريبات ثم اربطها بالوحدات.' : 'راجع التدريبات والجرعات داخل كل وحدة قبل إرسالها للاعتماد.'}\n\n'
+            'تم استخدام آخر التقييمات المهارية الوصفية لإظهار جوانب المتابعة المحتملة فقط؛ لا تمثل درجة أقل من 3/5 معيارًا علميًا عامًا. لم يتم اعتماد البرنامج أو الوحدات تلقائيًا، وتظل مطابقة التدريب والجرعات والشدة والتدرج مسؤولية المدرب.',
           ),
           actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('حسنًا'))],
         ),
@@ -329,7 +329,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             child: Padding(
               padding: EdgeInsets.all(12),
               child: Text(
-                'حدد عناصر التخطيط التي يقررها المدرب. ينشئ WAC برنامجًا ووحدات كمسودات، ويستخدم التمرينات والقواعد المعتمدة فقط. لا يحدد جرعات نهائية ولا يعتمد أي محتوى تلقائيًا.',
+                'حدد عناصر التخطيط التي يقررها المدرب. ينشئ WAC برنامجًا ووحدات كمسودات، ويستخدم التدريبات والقواعد المعتمدة فقط. لا يحدد جرعات نهائية ولا يعتمد أي محتوى تلقائيًا.',
               ),
             ),
           ),

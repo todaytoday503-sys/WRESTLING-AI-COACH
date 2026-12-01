@@ -16,7 +16,7 @@ class _DemoDataScreenState extends State<DemoDataScreen> {
   Future<void> _delete() async {
     final ok=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
       title:const Text('حذف النموذج التجريبي'),
-      content:const Text('سيتم حذف الفريق التجريبي والمصارعين العشرة وسجلات الوزن والاختبارات المرتبطة بهم فقط. لن تُحذف بياناتك الحقيقية أو المراجع أو مكتبة التمرينات.'),
+      content:const Text('سيتم حذف الفريق التجريبي والمصارعين العشرة وسجلات الوزن والاختبارات المرتبطة بهم فقط. لن تُحذف بياناتك الحقيقية أو المراجع أو مكتبة التدريبات.'),
       actions:[
         TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('إلغاء')),
         FilledButton(style:FilledButton.styleFrom(backgroundColor:Colors.red),onPressed:()=>Navigator.pop(context,true),child:const Text('حذف النموذج')),

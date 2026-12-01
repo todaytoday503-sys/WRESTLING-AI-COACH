@@ -737,9 +737,16 @@ class AppDatabase {
         SELECT l.id AS link_id, l.coach_note, l.created_at,
                k.id AS rule_id, k.title, k.rule_text, k.domain,
                k.application_conditions, k.cautions, k.age_group,
-               k.wrestling_style, k.evidence_level
+               k.wrestling_style, k.evidence_level,
+               ks.source_page, r.title AS reference_title,
+               r.authors AS reference_authors,
+               r.publication_year AS reference_year,
+               r.publisher AS reference_publisher,
+               r.doi AS reference_doi, r.source_url AS reference_url
         FROM exercise_knowledge_links l
         JOIN knowledge_rules k ON k.id = l.rule_id
+        LEFT JOIN knowledge_rule_sources ks ON ks.rule_id = k.id
+        LEFT JOIN scientific_references r ON r.id = ks.reference_id
         WHERE l.exercise_id = ? AND k.review_status = 'approved'
         ORDER BY k.domain, k.title
       ''', [exerciseId]);
@@ -794,6 +801,7 @@ class AppDatabase {
 
   Future<List<Map<String, Object?>>> getKnowledgeRules({
     String? search, String? reviewStatus, String? domain,
+    String? ageGroup, String? wrestlingStyle,
   }) async {
     final where = <String>[];
     final args = <Object?>[];
@@ -807,6 +815,18 @@ class AppDatabase {
     }
     if (domain != null && domain != 'الكل') {
       where.add('k.domain = ?'); args.add(domain);
+    }
+    if (ageGroup != null && ageGroup != 'كل الفئات') {
+      if (ageGroup == 'براعم وناشئون') {
+        where.add("k.age_group IN ('براعم','ناشئون','براعم وناشئون')");
+      } else {
+        where.add("(k.age_group = ? OR k.age_group = 'براعم وناشئون')");
+        args.add(ageGroup);
+      }
+    }
+    if (wrestlingStyle != null && wrestlingStyle != 'كلاهما') {
+      where.add("(k.wrestling_style = ? OR k.wrestling_style = 'كلاهما')");
+      args.add(wrestlingStyle);
     }
     return (await database).rawQuery('''
       SELECT k.*, COUNT(ks.id) AS source_count

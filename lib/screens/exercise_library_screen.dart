@@ -254,6 +254,10 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
             subtitle: Text(rule['domain'].toString() + ' • ' + rule['evidence_level'].toString() +
               '\nشروط التطبيق: ' + (rule['application_conditions']?.toString() ?? '') +
               '\nالتحذيرات: ' + (rule['cautions']?.toString() ?? '') +
+              '\nالمصدر: ' + (rule['reference_title']?.toString() ?? 'غير مسجل') +
+              ' — ' + (rule['reference_authors']?.toString() ?? '') +
+              ' (' + (rule['reference_year']?.toString() ?? 'د.ت') + ')' +
+              '\nالصفحة / الفصل: ' + (rule['source_page']?.toString() ?? 'غير محدد') +
               '\nملاحظة المدرب: ' + (rule['coach_note']?.toString() ?? '')),
             isThreeLine: true,
             trailing: IconButton(

@@ -11,6 +11,8 @@ class _KnowledgeBaseScreenState extends State<KnowledgeBaseScreen> {
   final search = TextEditingController();
   late Future<List<Map<String, Object?>>> rules;
   String status = 'الكل';
+  String ageGroup = 'كل الفئات';
+  String wrestlingStyle = 'كلاهما';
 
   @override
   void initState() { super.initState(); load(); }
@@ -20,6 +22,8 @@ class _KnowledgeBaseScreenState extends State<KnowledgeBaseScreen> {
     rules = AppDatabase.instance.getKnowledgeRules(
       search: search.text,
       reviewStatus: status == 'الكل' ? null : status,
+      ageGroup: ageGroup,
+      wrestlingStyle: wrestlingStyle,
     );
   }
   void message(String value) {
@@ -94,6 +98,54 @@ class _KnowledgeBaseScreenState extends State<KnowledgeBaseScreen> {
     for(final f in fields.values) { f.dispose(); }
   }
 
+
+  Future<void> showRuleDetails(Map<String, Object?> item) async {
+    final sources = await AppDatabase.instance.getKnowledgeRuleSources(item['id'] as int);
+    if (!mounted) return;
+    showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+      title: Text(item['title']?.toString() ?? ''),
+      content: SizedBox(width: 520, child: SingleChildScrollView(child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          Text(item['rule_text']?.toString() ?? ''),
+          const SizedBox(height: 12),
+          Text('المجال: ${item['domain']}'),
+          Text('الفئة العمرية: ${item['age_group']}'),
+          Text('أسلوب المصارعة: ${item['wrestling_style']}'),
+          const SizedBox(height: 8),
+          const Text('شروط التطبيق', style: TextStyle(fontWeight: FontWeight.bold)),
+          Text(item['application_conditions']?.toString() ?? 'غير مسجلة'),
+          const SizedBox(height: 8),
+          const Text('التحذيرات', style: TextStyle(fontWeight: FontWeight.bold)),
+          Text((item['cautions']?.toString().isNotEmpty ?? false) ? item['cautions'].toString() : 'لا توجد تحذيرات مسجلة'),
+          const SizedBox(height: 8),
+          Text('قوة الدليل: ${item['evidence_level']}'),
+          const Divider(),
+          const Text('المراجع والصفحات الداعمة', style: TextStyle(fontWeight: FontWeight.bold)),
+          if (sources.isEmpty) const Text('لا توجد إحالات مصدرية مسجلة.'),
+          ...sources.map((source) => Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(source['reference_title']?.toString() ?? '', style: const TextStyle(fontWeight: FontWeight.w600)),
+              Text('المؤلفون: ${source['authors'] ?? 'غير محدد'}'),
+              Text('سنة النشر: ${source['publication_year'] ?? 'غير محددة'}'),
+              Text('الصفحة / الفصل: ${source['source_page']}'),
+              if ((source['reference_status']?.toString() ?? '') != 'approved')
+                const Text('تنبيه: حالة المرجع ليست «معتمدًا» حاليًا.', style: TextStyle(color: Colors.deepOrange)),
+              if ((source['evidence_note']?.toString() ?? '').isNotEmpty)
+                Text('وجه الاستدلال: ${source['evidence_note']}'),
+            ]),
+          )),
+          if ((item['review_notes']?.toString() ?? '').isNotEmpty) ...[
+            const Divider(),
+            const Text('ملاحظات المراجعة', style: TextStyle(fontWeight: FontWeight.bold)),
+            Text(item['review_notes'].toString()),
+          ],
+        ],
+      ))),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إغلاق'))],
+    ));
+  }
+
   Future<void> review(Map<String,Object?> item) async {
     final reviewer = TextEditingController();
     final notes = TextEditingController(text:item['review_notes']?.toString()??'');
@@ -138,6 +190,12 @@ class _KnowledgeBaseScreenState extends State<KnowledgeBaseScreen> {
         TextField(controller:search,decoration:const InputDecoration(prefixIcon:Icon(Icons.search),labelText:'بحث في القواعد'),onChanged:(_)=>setState(load)),
         const SizedBox(height:8),
         DropdownButtonFormField<String>(value:status,decoration:const InputDecoration(labelText:'حالة القاعدة'),items:const ['الكل','draft','pending_review','approved','rejected'].map((v)=>DropdownMenuItem(value:v,child:Text(v=='الكل'?'كل الحالات':({'draft':'مسودة','pending_review':'قيد المراجعة','approved':'معتمدة','rejected':'مرفوضة'}[v]??v)))).toList(),onChanged:(v){setState((){status=v??'الكل';load();});}),
+        const SizedBox(height:8),
+        Row(children:[
+          Expanded(child:DropdownButtonFormField<String>(value:ageGroup,isExpanded:true,decoration:const InputDecoration(labelText:'الفئة العمرية'),items:const ['كل الفئات','براعم وناشئون','براعم','ناشئون'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v){setState((){ageGroup=v??'كل الفئات';load();});})),
+          const SizedBox(width:8),
+          Expanded(child:DropdownButtonFormField<String>(value:wrestlingStyle,decoration:const InputDecoration(labelText:'أسلوب المصارعة'),items:const ['كلاهما','حرة','رومانية'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v){setState((){wrestlingStyle=v??'كلاهما';load();});})),
+        ]),
       ])),
       Expanded(child:FutureBuilder<List<Map<String,Object?>>>(future:rules,builder:(ctx,snap){
         if(snap.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());
@@ -152,11 +210,7 @@ class _KnowledgeBaseScreenState extends State<KnowledgeBaseScreen> {
             subtitle:Text('${item['domain']} • ${item['age_group']} • ${item['source_count']} مرجع/إحالة'),
             trailing:PopupMenuButton<String>(onSelected:(_)=>review(item),itemBuilder:(_)=>const [PopupMenuItem(value:'review',child:Text('مراجعة وتحديث الحالة'))]),
             isThreeLine:true,
-            onTap:()=>showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
-              title:Text(item['title']?.toString()??''),
-              content:SingleChildScrollView(child:Text('${item['rule_text']}\n\nشروط التطبيق: ${item['application_conditions']}\n\nالتحذيرات: ${item['cautions']}\n\nقوة الدليل: ${item['evidence_level']}\n\nالحالة: ${statusLabel(state)}')),
-              actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إغلاق'))],
-            )),
+            onTap:()=>showRuleDetails(item),
           ));
         });
       })),

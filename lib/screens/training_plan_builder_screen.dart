@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../database/app_database.dart';
+import '../models/athlete.dart';
 
 /// Creates an editable draft schedule from coach-selected constraints.
 /// Only coach-approved exercises are attached; no unverified dosage is invented.
@@ -20,7 +21,26 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
   String _ageGroup = 'ناشئين';
   String _style = 'حرة';
   bool _busy = false;
+  bool _athletesLoading = true;
+  List<Athlete> _athletes = <Athlete>[];
+  final Set<int> _selectedAthleteIds = <int>{};
   String _status = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAthletes();
+  }
+
+  Future<void> _loadAthletes() async {
+    try {
+      final items = await AppDatabase.instance.getAthletes();
+      if (!mounted) return;
+      setState(() { _athletes = items; _athletesLoading = false; });
+    } catch (_) {
+      if (mounted) setState(() => _athletesLoading = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -73,11 +93,11 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
     final sessionsPerWeek = int.tryParse(_sessions.text.trim()) ?? 0;
     final minutes = int.tryParse(_minutes.text.trim()) ?? 0;
     if (_name.text.trim().isEmpty || _objective.text.trim().isEmpty ||
-        months < 1 || months > 12 ||
+        _selectedAthleteIds.isEmpty || months < 1 || months > 12 ||
         sessionsPerWeek < 1 || sessionsPerWeek > 7 ||
         minutes < 20 || minutes > 240) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('راجع الاسم والهدف والمدة وعدد الوحدات وزمن الوحدة. المدة 1–12 شهرًا، والوحدات 1–7 أسبوعيًا، والزمن 20–240 دقيقة.')),
+        const SnackBar(content: Text('راجع الاسم والهدف، واختر مصارعًا واحدًا على الأقل، ثم تحقق من المدة وعدد الوحدات وزمن الوحدة.')),
       );
       return;
     }
@@ -99,6 +119,24 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
         ageGroup: _ageGroup,
         wrestlingStyle: _style,
       );
+      final selectedAthletes = _athletes
+          .where((a) => a.id != null && _selectedAthleteIds.contains(a.id))
+          .toList();
+      final assessmentLines = <String>[];
+      for (final athlete in selectedAthletes) {
+        final records = await db.getTests(athlete.id!);
+        final latestByTest = <String, Map<String, Object?>>{};
+        for (final record in records) {
+          final testName = record['test_name']?.toString() ?? 'اختبار غير مسمى';
+          latestByTest.putIfAbsent(testName, () => record);
+        }
+        final recentSummary = latestByTest.entries.map((entry) {
+          final value = entry.value['result_value'];
+          final unit = entry.value['unit']?.toString() ?? '';
+          return '${entry.key}: ${value ?? 'غير مسجل'} $unit';
+        }).join('؛ ');
+        assessmentLines.add('${athlete.name} (${athlete.wrestlingStyle}) — ${recentSummary.isEmpty ? 'لا توجد نتائج اختبارات مسجلة بعد' : recentSummary}');
+      }
 
       final endDate = DateTime(_start.year, _start.month + months, _start.day);
       final totalDays = endDate.difference(_start).inDays;
@@ -111,6 +149,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
         season: 'خطة ${_months.text} شهر - $_ageGroup - $_style',
         objective: programObjective,
       );
+      await db.setTrainingProgramAthletes(programId, selectedAthletes.map((a) => a.id!).toList());
 
       var createdUnits = 0;
       var attachedExercises = 0;
@@ -237,6 +276,62 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             decoration: const InputDecoration(labelText: 'أسلوب المصارعة'),
             items: const ['حرة', 'رومانية'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
             onChanged: _busy ? null : (v) => setState(() => _style = v ?? _style),
+          ),
+          const SizedBox(height: 14),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text('المصارعون المستهدفون بالبرنامج *',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 4),
+                  const Text('اختر المصارعين الذين ستُبنى لهم المسودة. سيُرفق البرنامج أحدث نتائج اختباراتهم المسجلة للرجوع إليها، دون افتراض مستويات معيارية.',
+                    style: TextStyle(fontSize: 12)),
+                  const SizedBox(height: 8),
+                  if (_athletesLoading)
+                    const LinearProgressIndicator()
+                  else if (_athletes.isEmpty)
+                    const Text('لا توجد بيانات مصارعين. أضف المصارعين أولاً من شاشة إدارة المصارعين.')
+                  else ...[
+                    Text('المحدد: ${_selectedAthleteIds.length} من ${_athletes.length}'),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        onPressed: _busy ? null : () => setState(() {
+                          if (_selectedAthleteIds.length == _athletes.length) {
+                            _selectedAthleteIds.clear();
+                          } else {
+                            _selectedAthleteIds
+                              ..clear()
+                              ..addAll(_athletes.where((a) => a.id != null).map((a) => a.id!));
+                          }
+                        }),
+                        child: Text(_selectedAthleteIds.length == _athletes.length
+                          ? 'إلغاء تحديد الكل' : 'تحديد كل المصارعين'),
+                      ),
+                    ),
+                    ..._athletes.map((athlete) => CheckboxListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      value: athlete.id != null && _selectedAthleteIds.contains(athlete.id),
+                      onChanged: _busy || athlete.id == null ? null : (selected) {
+                        setState(() {
+                          if (selected == true) {
+                            _selectedAthleteIds.add(athlete.id!);
+                          } else {
+                            _selectedAthleteIds.remove(athlete.id);
+                          }
+                        });
+                      },
+                      title: Text(athlete.name),
+                      subtitle: Text('${athlete.wrestlingStyle} • ${athlete.teamName ?? 'بدون فريق'}'),
+                    )),
+                  ],
+                ],
+              ),
+            ),
           ),
           const SizedBox(height: 14),
           if (_busy) ...[

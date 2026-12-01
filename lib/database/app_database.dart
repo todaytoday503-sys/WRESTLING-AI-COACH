@@ -17,7 +17,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach.db');
     _database = await openDatabase(
       dbPath,
-      version: 15,
+      version: 16,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -111,6 +111,17 @@ class AppDatabase {
         FOREIGN KEY(program_id) REFERENCES training_programs(id) ON DELETE CASCADE
       )
     ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS training_program_athletes(
+        program_id INTEGER NOT NULL,
+        athlete_id INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY(program_id, athlete_id),
+        FOREIGN KEY(program_id) REFERENCES training_programs(id) ON DELETE CASCADE,
+        FOREIGN KEY(athlete_id) REFERENCES athletes(id) ON DELETE CASCADE
+      )
+    ''');
+
     await db.execute('''
       CREATE TABLE IF NOT EXISTS training_sessions(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1292,6 +1303,39 @@ class AppDatabase {
 
   Future<List<Map<String, Object?>>> getTrainingPrograms() async =>
       (await database).query('training_programs', orderBy: 'start_date DESC, id DESC');
+
+  /// Replaces the athlete roster attached to a program in one transaction.
+  Future<void> setTrainingProgramAthletes(int programId, List<int> athleteIds) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      final program = await txn.query('training_programs', columns: ['id'],
+        where: 'id = ?', whereArgs: [programId], limit: 1);
+      if (program.isEmpty) throw StateError('البرنامج غير موجود');
+      await txn.delete('training_program_athletes',
+        where: 'program_id = ?', whereArgs: [programId]);
+      final uniqueIds = athleteIds.toSet().toList();
+      for (final athleteId in uniqueIds) {
+        final athlete = await txn.query('athletes', columns: ['id'],
+          where: 'id = ?', whereArgs: [athleteId], limit: 1);
+        if (athlete.isEmpty) throw StateError('أحد المصارعين المحددين غير موجود');
+        await txn.insert('training_program_athletes', {
+          'program_id': programId,
+          'athlete_id': athleteId,
+          'created_at': DateTime.now().toIso8601String(),
+        });
+      }
+    });
+  }
+
+  Future<List<Map<String, Object?>>> getTrainingProgramAthletes(int programId) async =>
+      (await database).rawQuery('''
+        SELECT a.*, t.name AS team_name
+        FROM training_program_athletes pa
+        JOIN athletes a ON a.id = pa.athlete_id
+        LEFT JOIN teams t ON t.id = a.team_id
+        WHERE pa.program_id = ?
+        ORDER BY a.name COLLATE NOCASE
+      ''', [programId]);
 
   Future<int> updateTrainingProgram(
     int id, {required String name, String? season, required String startDate,

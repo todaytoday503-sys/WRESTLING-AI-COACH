@@ -11,12 +11,14 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
   static const categories = ['قدرات بدنية عامة','قدرات بدنية خاصة','تدريبات وظيفية','مهارات فنية','تدريبات تكتيكية','استشفاء ووقاية'];
   String? category;
   String style = 'كلاهما';
+  String ageGroup = 'كل الفئات';
+  String reviewStatus = 'الكل';
   String search = '';
   late Future<List<Map<String, Object?>>> entries;
 
   @override
   void initState() { super.initState(); load(); }
-  void load() { entries = AppDatabase.instance.getExerciseLibrary(category: category, wrestlingStyle: style, search: search); }
+  void load() { entries = AppDatabase.instance.getExerciseLibrary(category: category, wrestlingStyle: style, ageGroup: ageGroup, reviewStatus: reviewStatus, search: search); }
   void message(String s) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s))); }
 
   Future<void> addEntry() async {
@@ -205,8 +207,10 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
       )),
     );
     if (result != null) {
+      try {
       await AppDatabase.instance.updateExerciseReviewStatus(item['id'] as int, reviewStatus: result, coachNotes: notes.text);
       if (mounted) setState(load);
+      } catch (e) { message('تعذر تحديث حالة المراجعة: $e'); }
     }
     notes.dispose();
   }
@@ -223,6 +227,12 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
           Expanded(child: DropdownButtonFormField<String?>(value: category, isExpanded: true, decoration: const InputDecoration(labelText: 'التصنيف'), items: [const DropdownMenuItem<String?>(value: null, child: Text('كل التصنيفات')), ...categories.map((v) => DropdownMenuItem<String?>(value: v, child: Text(v)))], onChanged: (v) => setState(() { category = v; load(); }))),
           const SizedBox(width: 8),
           Expanded(child: DropdownButtonFormField<String>(value: style, decoration: const InputDecoration(labelText: 'الأسلوب'), items: const ['كلاهما','حرة','رومانية'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(), onChanged: (v) => setState(() { style = v ?? 'كلاهما'; load(); }))),
+        ]),
+        const SizedBox(height: 8),
+        Row(children: [
+          Expanded(child: DropdownButtonFormField<String>(value: ageGroup, isExpanded: true, decoration: const InputDecoration(labelText: 'الفئة العمرية'), items: const ['كل الفئات','براعم وناشئون','براعم','ناشئون'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(), onChanged: (v) => setState(() { ageGroup = v ?? 'كل الفئات'; load(); }))),
+          const SizedBox(width: 8),
+          Expanded(child: DropdownButtonFormField<String>(value: reviewStatus, isExpanded: true, decoration: const InputDecoration(labelText: 'حالة الاعتماد'), items: const ['الكل','يحتاج إلى مراجعة','تم التحقق من المصدر','اعتماد المدرب'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(), onChanged: (v) => setState(() { reviewStatus = v ?? 'الكل'; load(); }))),
         ]),
       ])),
       const Padding(padding: EdgeInsets.symmetric(horizontal: 14, vertical: 4), child: Text('مكتبة مرجعية قابلة للمراجعة. لا تستخدم التمرينات أو الجرعات في بناء البرامج قبل التحقق العلمي واعتماد المدرب.', style: TextStyle(color: Colors.blueGrey))),
@@ -259,7 +269,13 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
                     TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
                     FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف')),
                   ]));
-                  if (yes == true) { await AppDatabase.instance.deleteExerciseLibraryEntry(e['id'] as int); if (mounted) setState(load); }
+                  if (yes == true) {
+                    try {
+                      await AppDatabase.instance.deleteExerciseLibraryEntry(e['id'] as int);
+                      if (mounted) setState(load);
+                      message('تم حذف التمرين');
+                    } catch (err) { message(err.toString().replaceFirst('Bad state: ', '')); }
+                  }
                 }, icon: const Icon(Icons.delete_outline, color: Colors.red)),
               ]),
             ],

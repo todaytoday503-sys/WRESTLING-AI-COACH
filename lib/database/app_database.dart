@@ -1025,15 +1025,33 @@ class AppDatabase {
     if (actualDurationMinutes <= 0) throw ArgumentError('مدة الوحدة الفعلية يجب أن تكون أكبر من صفر');
     final db = await database;
     final now = DateTime.now().toIso8601String();
-    return db.insert('training_load_records', {
-      'session_id': sessionId,
-      'athlete_id': athleteId,
-      'rpe': rpe,
-      'actual_duration_minutes': actualDurationMinutes,
-      'session_load': rpe * actualDurationMinutes,
-      'notes': notes,
-      'recorded_at': now,
-    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    return db.transaction((txn) async {
+      final sessions = await txn.rawQuery('''
+        SELECT s.review_status AS session_status,
+               s.completed AS completed,
+               p.review_status AS program_status
+        FROM training_sessions s
+        JOIN training_programs p ON p.id = s.program_id
+        WHERE s.id = ? LIMIT 1
+      ''', [sessionId]);
+      if (sessions.isEmpty) throw StateError('الوحدة التدريبية غير موجودة');
+      final session = sessions.first;
+      if (session['program_status'] != 'approved' || session['session_status'] != 'approved') {
+        throw StateError('لا يمكن تسجيل الحمل قبل اعتماد البرنامج والوحدة من المدرب');
+      }
+      if ((session['completed'] as int? ?? 0) != 1) {
+        throw StateError('يجب تسجيل الوحدة كمكتملة بعد تنفيذها قبل إدخال الحمل التدريبي');
+      }
+      return txn.insert('training_load_records', {
+        'session_id': sessionId,
+        'athlete_id': athleteId,
+        'rpe': rpe,
+        'actual_duration_minutes': actualDurationMinutes,
+        'session_load': rpe * actualDurationMinutes,
+        'notes': notes,
+        'recorded_at': now,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    });
   }
 
   Future<List<Map<String, Object?>>> getAthleteTrainingLoads(int athleteId, {int limit = 30}) async {

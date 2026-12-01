@@ -175,6 +175,55 @@ class _KnowledgeBaseScreenState extends State<KnowledgeBaseScreen> {
     ));
   }
 
+  Future<void> editRule(Map<String,Object?> item) async {
+    final fields = <String, TextEditingController>{
+      'title': TextEditingController(text:item['title']?.toString()??''),
+      'rule': TextEditingController(text:item['rule_text']?.toString()??''),
+      'domain': TextEditingController(text:item['domain']?.toString()??''),
+      'capacity': TextEditingController(text:item['target_capacity']?.toString()??''),
+      'conditions': TextEditingController(text:item['application_conditions']?.toString()??''),
+      'cautions': TextEditingController(text:item['cautions']?.toString()??''),
+      'reviewer': TextEditingController(),
+      'reason': TextEditingController(),
+    };
+    String age = item['age_group']?.toString()??'براعم وناشئون';
+    String style = item['wrestling_style']?.toString()??'كلاهما';
+    String evidence = item['evidence_level']?.toString()??'غير محدد';
+    final ok = await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setDialog)=>AlertDialog(
+      title:const Text('تعديل القاعدة العلمية'),
+      content:SizedBox(width:520,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        TextField(controller:fields['title'],decoration:const InputDecoration(labelText:'عنوان القاعدة *')),
+        TextField(controller:fields['rule'],maxLines:4,decoration:const InputDecoration(labelText:'نص القاعدة *')),
+        TextField(controller:fields['domain'],decoration:const InputDecoration(labelText:'المجال *')),
+        TextField(controller:fields['capacity'],decoration:const InputDecoration(labelText:'القدرة المستهدفة')),
+        DropdownButtonFormField<String>(value:age,decoration:const InputDecoration(labelText:'الفئة العمرية'),items:const ['براعم وناشئون','براعم','ناشئون'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setDialog(()=>age=v??age)),
+        DropdownButtonFormField<String>(value:style,decoration:const InputDecoration(labelText:'أسلوب المصارعة'),items:const ['كلاهما','حرة','رومانية'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setDialog(()=>style=v??style)),
+        TextField(controller:fields['conditions'],maxLines:2,decoration:const InputDecoration(labelText:'شروط التطبيق *')),
+        TextField(controller:fields['cautions'],maxLines:2,decoration:const InputDecoration(labelText:'التحذيرات')),
+        TextField(controller:fields['reviewer'],decoration:const InputDecoration(labelText:'اسم من أجرى التعديل *')),
+        TextField(controller:fields['reason'],maxLines:2,decoration:const InputDecoration(labelText:'سبب التعديل *')),
+      ]))),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),
+        FilledButton(onPressed:()=>Navigator.pop(ctx,fields['title']!.text.trim().isNotEmpty && fields['rule']!.text.trim().isNotEmpty && fields['domain']!.text.trim().isNotEmpty && fields['conditions']!.text.trim().isNotEmpty && fields['reviewer']!.text.trim().isNotEmpty && fields['reason']!.text.trim().isNotEmpty),child:const Text('حفظ التعديل')),
+      ],
+    )));
+    if(ok==true) {
+      try {
+        await AppDatabase.instance.reviseKnowledgeRule(
+          id:item['id'] as int, title:fields['title']!.text, ruleText:fields['rule']!.text,
+          domain:fields['domain']!.text, targetCapacity:fields['capacity']!.text,
+          ageGroup:age,wrestlingStyle:style,applicationConditions:fields['conditions']!.text,
+          cautions:fields['cautions']!.text,evidenceLevel:evidence,
+          changedBy:fields['reviewer']!.text,changeReason:fields['reason']!.text,
+        );
+        if(mounted)setState(load);
+        message('حُفظ التعديل وأُلغي الاعتماد السابق. يجب إعادة مراجعة القاعدة واعتمادها.');
+      } catch(e) { message('تعذر تعديل القاعدة: $e'); }
+    }
+    for(final f in fields.values){f.dispose();}
+  }
+
   Future<void> review(Map<String,Object?> item) async {
     final reviewer = TextEditingController();
     final notes = TextEditingController(text:item['review_notes']?.toString()??'');
@@ -238,7 +287,10 @@ class _KnowledgeBaseScreenState extends State<KnowledgeBaseScreen> {
             leading:const Icon(Icons.rule),
             title:Text(item['title']?.toString()??'',style:const TextStyle(fontWeight:FontWeight.bold)),
             subtitle:Text('${item['domain']} • ${item['age_group']} • ${item['source_count']} مرجع/إحالة'),
-            trailing:PopupMenuButton<String>(onSelected:(_)=>review(item),itemBuilder:(_)=>const [PopupMenuItem(value:'review',child:Text('مراجعة وتحديث الحالة'))]),
+            trailing:PopupMenuButton<String>(onSelected:(value){if(value=='edit')editRule(item);else review(item);},itemBuilder:(_)=>const [
+              PopupMenuItem(value:'edit',child:Text('تعديل القاعدة')),
+              PopupMenuItem(value:'review',child:Text('مراجعة وتحديث الحالة')),
+            ]),
             isThreeLine:true,
             onTap:()=>showRuleDetails(item),
           ));

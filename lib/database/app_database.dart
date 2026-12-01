@@ -17,7 +17,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach.db');
     _database = await openDatabase(
       dbPath,
-      version: 20,
+      version: 21,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -359,6 +359,41 @@ class AppDatabase {
         action TEXT NOT NULL CHECK(action IN ('draft','pending_review','approved','rejected')),
         reviewer TEXT NOT NULL,
         notes TEXT,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(rule_id) REFERENCES knowledge_rules(id) ON DELETE CASCADE
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS knowledge_rule_versions(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        rule_id INTEGER NOT NULL,
+        title TEXT NOT NULL,
+        rule_text TEXT NOT NULL,
+        domain TEXT NOT NULL,
+        target_capacity TEXT,
+        age_group TEXT NOT NULL,
+        wrestling_style TEXT NOT NULL,
+        application_conditions TEXT,
+        cautions TEXT,
+        evidence_level TEXT NOT NULL,
+        previous_review_status TEXT NOT NULL,
+        previous_approved_by TEXT,
+        previous_approved_at TEXT,
+        changed_by TEXT NOT NULL,
+        change_reason TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(rule_id) REFERENCES knowledge_rules(id) ON DELETE CASCADE
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS knowledge_rule_change_log(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        rule_id INTEGER NOT NULL,
+        action TEXT NOT NULL,
+        changed_by TEXT NOT NULL,
+        change_reason TEXT NOT NULL,
         created_at TEXT NOT NULL,
         FOREIGN KEY(rule_id) REFERENCES knowledge_rules(id) ON DELETE CASCADE
       )
@@ -1188,6 +1223,97 @@ class AppDatabase {
         JOIN scientific_references r ON r.id = ks.reference_id
         WHERE ks.rule_id = ? ORDER BY ks.id
       ''', [ruleId]);
+
+  /// Saves the previous approved content, then invalidates approval on any substantive edit.
+  Future<int> reviseKnowledgeRule({
+    required int id,
+    required String title,
+    required String ruleText,
+    required String domain,
+    required String applicationConditions,
+    required String changedBy,
+    required String changeReason,
+    String? targetCapacity,
+    String? ageGroup,
+    String? wrestlingStyle,
+    String? cautions,
+    String? evidenceLevel,
+  }) async {
+    if (changedBy.trim().isEmpty) throw ArgumentError('اسم من أجرى التعديل مطلوب');
+    if (changeReason.trim().isEmpty) throw ArgumentError('سبب التعديل مطلوب');
+    if (title.trim().isEmpty || ruleText.trim().isEmpty || domain.trim().isEmpty ||
+        applicationConditions.trim().isEmpty) {
+      throw ArgumentError('العنوان ونص القاعدة والمجال وشروط التطبيق مطلوبة');
+    }
+    if (!{'حرة','رومانية','كلاهما'}.contains(wrestlingStyle ?? 'كلاهما')) {
+      throw ArgumentError('أسلوب المصارعة غير صحيح');
+    }
+    final db = await database;
+    final now = DateTime.now().toIso8601String();
+    return db.transaction((txn) async {
+      final rows = await txn.query('knowledge_rules',
+        where: 'id = ?', whereArgs: [id], limit: 1);
+      if (rows.isEmpty) throw StateError('القاعدة غير موجودة');
+      final old = rows.first;
+      final changed = title.trim() != old['title'] ||
+          ruleText.trim() != old['rule_text'] ||
+          domain.trim() != old['domain'] ||
+          (targetCapacity?.trim() ?? '') != (old['target_capacity']?.toString() ?? '') ||
+          (ageGroup ?? old['age_group']) != old['age_group'] ||
+          (wrestlingStyle ?? old['wrestling_style']) != old['wrestling_style'] ||
+          applicationConditions.trim() != (old['application_conditions']?.toString() ?? '') ||
+          (cautions?.trim() ?? '') != (old['cautions']?.toString() ?? '') ||
+          (evidenceLevel ?? old['evidence_level']) != old['evidence_level'];
+      if (!changed) return 0;
+
+      await txn.insert('knowledge_rule_versions', {
+        'rule_id': id,
+        'title': old['title'], 'rule_text': old['rule_text'],
+        'domain': old['domain'], 'target_capacity': old['target_capacity'],
+        'age_group': old['age_group'], 'wrestling_style': old['wrestling_style'],
+        'application_conditions': old['application_conditions'],
+        'cautions': old['cautions'], 'evidence_level': old['evidence_level'],
+        'previous_review_status': old['review_status'],
+        'previous_approved_by': old['approved_by'],
+        'previous_approved_at': old['approved_at'],
+        'changed_by': changedBy.trim(), 'change_reason': changeReason.trim(),
+        'created_at': now,
+      });
+      await txn.update('knowledge_rules', {
+        'title': title.trim(), 'rule_text': ruleText.trim(),
+        'domain': domain.trim(), 'target_capacity': targetCapacity?.trim(),
+        'age_group': ageGroup ?? old['age_group'],
+        'wrestling_style': wrestlingStyle ?? old['wrestling_style'],
+        'application_conditions': applicationConditions.trim(),
+        'cautions': cautions?.trim(),
+        'evidence_level': evidenceLevel ?? old['evidence_level'],
+        'review_status': 'draft', 'approved_by': null, 'approved_at': null,
+        'review_notes': 'أُلغي الاعتماد السابق بسبب تعديل المحتوى: ${changeReason.trim()}',
+        'updated_at': now,
+      }, where: 'id = ?', whereArgs: [id]);
+      await txn.insert('knowledge_rule_change_log', {
+        'rule_id': id, 'action': 'content_edited_approval_revoked',
+        'changed_by': changedBy.trim(), 'change_reason': changeReason.trim(),
+        'created_at': now,
+      });
+      await txn.insert('knowledge_rule_reviews', {
+        'rule_id': id, 'action': 'draft', 'reviewer': changedBy.trim(),
+        'notes': 'إلغاء الاعتماد السابق وإعادة القاعدة إلى المسودة بعد تعديل المحتوى: ${changeReason.trim()}',
+        'created_at': now,
+      });
+      return 1;
+    });
+  }
+
+  Future<List<Map<String, Object?>>> getKnowledgeRuleVersions(int ruleId) async =>
+      (await database).query('knowledge_rule_versions',
+        where: 'rule_id = ?', whereArgs: [ruleId],
+        orderBy: 'created_at DESC, id DESC');
+
+  Future<List<Map<String, Object?>>> getKnowledgeRuleChangeLog(int ruleId) async =>
+      (await database).query('knowledge_rule_change_log',
+        where: 'rule_id = ?', whereArgs: [ruleId],
+        orderBy: 'created_at DESC, id DESC');
 
   Future<int> updateKnowledgeRuleStatus(
     int id, {required String reviewStatus, required String reviewer, String? notes}

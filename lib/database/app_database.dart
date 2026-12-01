@@ -17,7 +17,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach.db');
     _database = await openDatabase(
       dbPath,
-      version: 19,
+      version: 20,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -349,6 +349,18 @@ class AppDatabase {
         FOREIGN KEY(rule_id) REFERENCES knowledge_rules(id) ON DELETE CASCADE,
         FOREIGN KEY(reference_id) REFERENCES scientific_references(id) ON DELETE RESTRICT,
         UNIQUE(rule_id, reference_id, source_page)
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS knowledge_rule_reviews(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        rule_id INTEGER NOT NULL,
+        action TEXT NOT NULL CHECK(action IN ('draft','pending_review','approved','rejected')),
+        reviewer TEXT NOT NULL,
+        notes TEXT,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(rule_id) REFERENCES knowledge_rules(id) ON DELETE CASCADE
       )
     ''');
 
@@ -1200,14 +1212,31 @@ class AppDatabase {
       }
     }
     final now = DateTime.now().toIso8601String();
-    return db.update('knowledge_rules', {
-      'review_status': reviewStatus,
-      'review_notes': notes?.trim(),
-      'approved_by': reviewStatus == 'approved' ? reviewer.trim() : null,
-      'approved_at': reviewStatus == 'approved' ? now : null,
-      'updated_at': now,
-    }, where: 'id = ?', whereArgs: [id]);
+    return db.transaction((txn) async {
+      final changed = await txn.update('knowledge_rules', {
+        'review_status': reviewStatus,
+        'review_notes': notes?.trim(),
+        'approved_by': reviewStatus == 'approved' ? reviewer.trim() : null,
+        'approved_at': reviewStatus == 'approved' ? now : null,
+        'updated_at': now,
+      }, where: 'id = ?', whereArgs: [id]);
+      if (changed > 0) {
+        await txn.insert('knowledge_rule_reviews', {
+          'rule_id': id,
+          'action': reviewStatus,
+          'reviewer': reviewer.trim(),
+          'notes': notes?.trim(),
+          'created_at': now,
+        });
+      }
+      return changed;
+    });
   }
+
+  Future<List<Map<String, Object?>>> getKnowledgeRuleReviews(int ruleId) async =>
+      (await database).query('knowledge_rule_reviews',
+        where: 'rule_id = ?', whereArgs: [ruleId],
+        orderBy: 'created_at DESC, id DESC');
 
   /// New entries remain unreviewed until a coach verifies the source and content.
   Future<int> addExerciseLibraryEntry({

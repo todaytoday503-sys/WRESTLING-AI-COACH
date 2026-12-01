@@ -17,7 +17,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach.db');
     _database = await openDatabase(
       dbPath,
-      version: 12,
+      version: 13,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -241,6 +241,41 @@ class AppDatabase {
     ''');
 
     await db.execute('''
+      CREATE TABLE IF NOT EXISTS knowledge_rules(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        rule_text TEXT NOT NULL,
+        domain TEXT NOT NULL,
+        target_capacity TEXT,
+        age_group TEXT NOT NULL DEFAULT 'براعم وناشئون',
+        wrestling_style TEXT NOT NULL DEFAULT 'كلاهما',
+        application_conditions TEXT,
+        cautions TEXT,
+        evidence_level TEXT NOT NULL DEFAULT 'غير محدد',
+        review_status TEXT NOT NULL DEFAULT 'draft'
+          CHECK(review_status IN ('draft','pending_review','approved','rejected')),
+        review_notes TEXT,
+        approved_by TEXT,
+        approved_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS knowledge_rule_sources(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        rule_id INTEGER NOT NULL,
+        reference_id INTEGER NOT NULL,
+        source_page TEXT NOT NULL,
+        evidence_note TEXT,
+        FOREIGN KEY(rule_id) REFERENCES knowledge_rules(id) ON DELETE CASCADE,
+        FOREIGN KEY(reference_id) REFERENCES scientific_references(id) ON DELETE RESTRICT,
+        UNIQUE(rule_id, reference_id, source_page)
+      )
+    ''');
+
+    await db.execute('''
       CREATE TABLE IF NOT EXISTS test_records(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         athlete_id INTEGER NOT NULL,
@@ -366,6 +401,8 @@ class AppDatabase {
     final exerciseLibrary = await db.query('exercise_library', orderBy: 'id');
     final sessionExercises = await db.query('session_exercises', orderBy: 'id');
     final scientificReferences = await db.query('scientific_references', orderBy: 'id');
+    final knowledgeRules = await db.query('knowledge_rules', orderBy: 'id');
+    final knowledgeRuleSources = await db.query('knowledge_rule_sources', orderBy: 'id');
     return jsonEncode({
       'format': 'WRESTLING_AI_COACH_BACKUP',
       'version': 1,
@@ -383,6 +420,8 @@ class AppDatabase {
       'exercise_library': exerciseLibrary,
       'session_exercises': sessionExercises,
       'scientific_references': scientificReferences,
+      'knowledge_rules': knowledgeRules,
+      'knowledge_rule_sources': knowledgeRuleSources,
     });
   }
 
@@ -416,11 +455,15 @@ class AppDatabase {
     final exerciseLibrary = decoded['exercise_library'] == null ? <Map<String, Object?>>[] : rows('exercise_library');
     final sessionExercises = decoded['session_exercises'] == null ? <Map<String, Object?>>[] : rows('session_exercises');
     final scientificReferences = decoded['scientific_references'] == null ? <Map<String, Object?>>[] : rows('scientific_references');
+    final knowledgeRules = decoded['knowledge_rules'] == null ? <Map<String, Object?>>[] : rows('knowledge_rules');
+    final knowledgeRuleSources = decoded['knowledge_rule_sources'] == null ? <Map<String, Object?>>[] : rows('knowledge_rule_sources');
 
     final db = await database;
     await db.transaction((txn) async {
       await txn.delete('training_load_records');
       await txn.delete('session_exercises');
+      await txn.delete('knowledge_rule_sources');
+      await txn.delete('knowledge_rules');
       await txn.delete('scientific_references');
       await txn.delete('exercise_library');
       await txn.delete('training_methodology_templates');
@@ -471,6 +514,12 @@ class AppDatabase {
       }
       for (final row in sessionExercises) {
         await txn.insert('session_exercises', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final row in knowledgeRules) {
+        await txn.insert('knowledge_rules', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final row in knowledgeRuleSources) {
+        await txn.insert('knowledge_rule_sources', row, conflictAlgorithm: ConflictAlgorithm.replace);
       }
     });
   }
@@ -636,6 +685,120 @@ class AppDatabase {
       'review_status': reviewStatus,
       'quality_notes': qualityNotes ?? item['quality_notes'],
       'updated_at': DateTime.now().toIso8601String(),
+    }, where: 'id = ?', whereArgs: [id]);
+  }
+
+
+  /// Knowledge rules are stored separately from references and exercises.
+  /// Approval requires at least one approved reference with an exact page/section.
+  Future<int> addKnowledgeRule({
+    required String title,
+    required String ruleText,
+    required String domain,
+    required int referenceId,
+    required String sourcePage,
+    String? targetCapacity,
+    String ageGroup = 'براعم وناشئون',
+    String wrestlingStyle = 'كلاهما',
+    String? applicationConditions,
+    String? cautions,
+    String evidenceLevel = 'غير محدد',
+    String? evidenceNote,
+  }) async {
+    if (title.trim().isEmpty || ruleText.trim().isEmpty || domain.trim().isEmpty) {
+      throw ArgumentError('عنوان القاعدة ونصها ومجالها مطلوبة');
+    }
+    if (sourcePage.trim().isEmpty) throw ArgumentError('رقم الصفحة أو القسم مطلوب');
+    if (!{'حرة','رومانية','كلاهما'}.contains(wrestlingStyle)) {
+      throw ArgumentError('أسلوب المصارعة غير صحيح');
+    }
+    final db = await database;
+    final refs = await db.query('scientific_references',
+      where: "id = ? AND review_status = 'approved'",
+      whereArgs: [referenceId], limit: 1);
+    if (refs.isEmpty) throw StateError('لا يمكن ربط القاعدة إلا بمرجع علمي معتمد');
+    final now = DateTime.now().toIso8601String();
+    return db.transaction((txn) async {
+      final id = await txn.insert('knowledge_rules', {
+        'title': title.trim(), 'rule_text': ruleText.trim(), 'domain': domain.trim(),
+        'target_capacity': targetCapacity?.trim(), 'age_group': ageGroup,
+        'wrestling_style': wrestlingStyle,
+        'application_conditions': applicationConditions?.trim(),
+        'cautions': cautions?.trim(), 'evidence_level': evidenceLevel,
+        'review_status': 'draft', 'created_at': now, 'updated_at': now,
+      });
+      await txn.insert('knowledge_rule_sources', {
+        'rule_id': id, 'reference_id': referenceId,
+        'source_page': sourcePage.trim(), 'evidence_note': evidenceNote?.trim(),
+      });
+      return id;
+    });
+  }
+
+  Future<List<Map<String, Object?>>> getKnowledgeRules({
+    String? search, String? reviewStatus, String? domain,
+  }) async {
+    final where = <String>[];
+    final args = <Object?>[];
+    if (search != null && search.trim().isNotEmpty) {
+      final q = '%${search.trim()}%';
+      where.add('(k.title LIKE ? OR k.rule_text LIKE ? OR k.domain LIKE ? OR k.target_capacity LIKE ?)');
+      args.addAll([q,q,q,q]);
+    }
+    if (reviewStatus != null && reviewStatus != 'الكل') {
+      where.add('k.review_status = ?'); args.add(reviewStatus);
+    }
+    if (domain != null && domain != 'الكل') {
+      where.add('k.domain = ?'); args.add(domain);
+    }
+    return (await database).rawQuery('''
+      SELECT k.*, COUNT(ks.id) AS source_count
+      FROM knowledge_rules k
+      LEFT JOIN knowledge_rule_sources ks ON ks.rule_id = k.id
+      ${where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}'}
+      GROUP BY k.id
+      ORDER BY k.updated_at DESC, k.id DESC
+    ''', args);
+  }
+
+  Future<List<Map<String, Object?>>> getKnowledgeRuleSources(int ruleId) async =>
+      (await database).rawQuery('''
+        SELECT ks.*, r.title AS reference_title, r.authors, r.publication_year,
+               r.review_status AS reference_status
+        FROM knowledge_rule_sources ks
+        JOIN scientific_references r ON r.id = ks.reference_id
+        WHERE ks.rule_id = ? ORDER BY ks.id
+      ''', [ruleId]);
+
+  Future<int> updateKnowledgeRuleStatus(
+    int id, {required String reviewStatus, required String reviewer, String? notes}
+  ) async {
+    const allowed = {'draft','pending_review','approved','rejected'};
+    if (!allowed.contains(reviewStatus)) throw ArgumentError('حالة القاعدة غير صحيحة');
+    if (reviewer.trim().isEmpty) throw ArgumentError('اسم المراجع مطلوب');
+    final db = await database;
+    final rules = await db.query('knowledge_rules',
+      where: 'id = ?', whereArgs: [id], limit: 1);
+    if (rules.isEmpty) throw StateError('القاعدة غير موجودة');
+    if (reviewStatus == 'approved') {
+      final sources = await getKnowledgeRuleSources(id);
+      if (sources.isEmpty || sources.any((s) =>
+          s['reference_status'] != 'approved' ||
+          (s['source_page']?.toString().trim().isEmpty ?? true))) {
+        throw StateError('اعتماد القاعدة يتطلب مرجعًا معتمدًا ورقم صفحة/قسم محددًا');
+      }
+      if ((rules.first['rule_text']?.toString().trim().isEmpty ?? true) ||
+          (rules.first['application_conditions']?.toString().trim().isEmpty ?? true)) {
+        throw StateError('يجب توضيح نص القاعدة وشروط تطبيقها قبل الاعتماد');
+      }
+    }
+    final now = DateTime.now().toIso8601String();
+    return db.update('knowledge_rules', {
+      'review_status': reviewStatus,
+      'review_notes': notes?.trim(),
+      'approved_by': reviewStatus == 'approved' ? reviewer.trim() : null,
+      'approved_at': reviewStatus == 'approved' ? now : null,
+      'updated_at': now,
     }, where: 'id = ?', whereArgs: [id]);
   }
 

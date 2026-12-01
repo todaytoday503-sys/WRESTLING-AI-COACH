@@ -1,0 +1,165 @@
+import 'package:flutter/material.dart';
+import '../database/app_database.dart';
+
+class KnowledgeBaseScreen extends StatefulWidget {
+  const KnowledgeBaseScreen({super.key});
+  @override
+  State<KnowledgeBaseScreen> createState() => _KnowledgeBaseScreenState();
+}
+
+class _KnowledgeBaseScreenState extends State<KnowledgeBaseScreen> {
+  final search = TextEditingController();
+  late Future<List<Map<String, Object?>>> rules;
+  String status = 'الكل';
+
+  @override
+  void initState() { super.initState(); load(); }
+  @override
+  void dispose() { search.dispose(); super.dispose(); }
+  void load() {
+    rules = AppDatabase.instance.getKnowledgeRules(
+      search: search.text,
+      reviewStatus: status == 'الكل' ? null : status,
+    );
+  }
+  void message(String value) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
+  }
+  String statusLabel(String value) {
+    switch (value) {
+      case 'approved': return 'معتمدة';
+      case 'pending_review': return 'قيد المراجعة';
+      case 'rejected': return 'مرفوضة';
+      default: return 'مسودة';
+    }
+  }
+
+  Future<void> addRule() async {
+    final refs = await AppDatabase.instance.getScientificReferences(reviewStatus: 'approved');
+    if (!mounted) return;
+    if (refs.isEmpty) {
+      message('لا توجد مراجع معتمدة. اعتمد مرجعًا موثقًا أولاً.');
+      return;
+    }
+    final fields = <String, TextEditingController>{
+      'title': TextEditingController(), 'rule': TextEditingController(),
+      'domain': TextEditingController(), 'capacity': TextEditingController(),
+      'conditions': TextEditingController(), 'cautions': TextEditingController(),
+      'page': TextEditingController(), 'note': TextEditingController(),
+    };
+    int referenceId = refs.first['id'] as int;
+    String age = 'براعم وناشئون', style = 'كلاهما', evidence = 'غير محدد';
+    final ok = await showDialog<bool>(context: context, builder: (ctx) =>
+      StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
+        title: const Text('إضافة قاعدة علمية'),
+        content: SizedBox(width: 520, child: SingleChildScrollView(child: Column(
+          mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: fields['title'], decoration: const InputDecoration(labelText: 'عنوان القاعدة *')),
+            TextField(controller: fields['rule'], maxLines: 4, decoration: const InputDecoration(labelText: 'نص القاعدة / المبدأ *')),
+            TextField(controller: fields['domain'], decoration: const InputDecoration(labelText: 'المجال (قوة، سرعة، مهارة، حمل...) *')),
+            TextField(controller: fields['capacity'], decoration: const InputDecoration(labelText: 'القدرة أو العنصر المستهدف')),
+            DropdownButtonFormField<String>(value: age, decoration: const InputDecoration(labelText: 'الفئة العمرية'), items: const ['براعم وناشئون','براعم','ناشئون'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(), onChanged:(v)=>setDialog(()=>age=v??age)),
+            DropdownButtonFormField<String>(value: style, decoration: const InputDecoration(labelText: 'أسلوب المصارعة'), items: const ['كلاهما','حرة','رومانية'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(), onChanged:(v)=>setDialog(()=>style=v??style)),
+            TextField(controller: fields['conditions'], maxLines: 2, decoration: const InputDecoration(labelText: 'شروط التطبيق وحدوده *')),
+            TextField(controller: fields['cautions'], maxLines: 2, decoration: const InputDecoration(labelText: 'التحذيرات وموانع التطبيق')),
+            DropdownButtonFormField<String>(value:evidence, decoration:const InputDecoration(labelText:'قوة الدليل (تقدير المراجع)'), items:const ['غير محدد','مباشر في المصارعة','دليل رياضي عام','إرشاد/توافق رسمي','دليل محدود'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(), onChanged:(v)=>setDialog(()=>evidence=v??evidence)),
+            DropdownButtonFormField<int>(value:referenceId, isExpanded:true, decoration:const InputDecoration(labelText:'المرجع المعتمد *'), items:refs.map((r)=>DropdownMenuItem(value:r['id'] as int, child:Text('${r['title']} — ${r['authors']}', overflow:TextOverflow.ellipsis))).toList(), onChanged:(v)=>setDialog(()=>referenceId=v??referenceId)),
+            TextField(controller: fields['page'], decoration: const InputDecoration(labelText: 'رقم الصفحة / الفصل / القسم *')),
+            TextField(controller: fields['note'], maxLines: 2, decoration: const InputDecoration(labelText: 'كيف يدعم المصدر هذه القاعدة؟')),
+            const SizedBox(height:8),
+            const Text('تحفظ القاعدة كمسودة. لا تستخدم في توليد البرامج أو الجرعات، ولا تعتمد إلا بعد مراجعة المدرب للمصدر والصفحة والشروط.', style:TextStyle(color:Colors.deepOrange)),
+          ],
+        ))),
+        actions:[
+          TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),
+          FilledButton(onPressed:()=>Navigator.pop(ctx,fields['title']!.text.trim().isNotEmpty && fields['rule']!.text.trim().isNotEmpty && fields['domain']!.text.trim().isNotEmpty && fields['conditions']!.text.trim().isNotEmpty && fields['page']!.text.trim().isNotEmpty),child:const Text('حفظ كمسودة')),
+        ],
+      )),
+    );
+    if (ok == true) {
+      try {
+        await AppDatabase.instance.addKnowledgeRule(
+          title:fields['title']!.text, ruleText:fields['rule']!.text,
+          domain:fields['domain']!.text, targetCapacity:fields['capacity']!.text,
+          ageGroup:age, wrestlingStyle:style,
+          applicationConditions:fields['conditions']!.text,
+          cautions:fields['cautions']!.text, evidenceLevel:evidence,
+          referenceId:referenceId, sourcePage:fields['page']!.text,
+          evidenceNote:fields['note']!.text,
+        );
+        if(mounted) setState(load);
+        message('حُفظت القاعدة كمسودة مرتبطة بمرجع معتمد');
+      } catch(e) { message('تعذر حفظ القاعدة: $e'); }
+    }
+    for(final f in fields.values) { f.dispose(); }
+  }
+
+  Future<void> review(Map<String,Object?> item) async {
+    final reviewer = TextEditingController();
+    final notes = TextEditingController(text:item['review_notes']?.toString()??'');
+    String next = item['review_status'] as String? ?? 'draft';
+    final result = await showDialog<String>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setDialog)=>AlertDialog(
+      title:const Text('مراجعة القاعدة العلمية'),
+      content:Column(mainAxisSize:MainAxisSize.min,children:[
+        Text(item['title']?.toString()??''),
+        TextField(controller:reviewer,decoration:const InputDecoration(labelText:'اسم المدرب / المراجع *')),
+        DropdownButtonFormField<String>(value:next,decoration:const InputDecoration(labelText:'الحالة'),items:const [
+          DropdownMenuItem(value:'draft',child:Text('مسودة')),
+          DropdownMenuItem(value:'pending_review',child:Text('قيد المراجعة')),
+          DropdownMenuItem(value:'approved',child:Text('اعتماد القاعدة')),
+          DropdownMenuItem(value:'rejected',child:Text('رفض القاعدة')),
+        ],onChanged:(v)=>setDialog(()=>next=v??next)),
+        TextField(controller:notes,maxLines:3,decoration:const InputDecoration(labelText:'ملاحظات المراجعة')),
+      ]),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إلغاء')),
+        FilledButton(onPressed:()=>Navigator.pop(ctx,next),child:const Text('حفظ')),
+      ],
+    )));
+    if(result!=null) {
+      try {
+        await AppDatabase.instance.updateKnowledgeRuleStatus(
+          item['id'] as int, reviewStatus:result,
+          reviewer:reviewer.text, notes:notes.text,
+        );
+        if(mounted) setState(load);
+        message('تم تحديث حالة القاعدة');
+      } catch(e) { message('لم يتم تحديث الحالة: $e'); }
+    }
+    reviewer.dispose(); notes.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context)=>Scaffold(
+    appBar:AppBar(title:const Text('قاعدة المعرفة التدريبية')),
+    floatingActionButton:FloatingActionButton.extended(onPressed:addRule,icon:const Icon(Icons.add),label:const Text('إضافة قاعدة')),
+    body:Column(children:[
+      Padding(padding:const EdgeInsets.all(12),child:Column(children:[
+        TextField(controller:search,decoration:const InputDecoration(prefixIcon:Icon(Icons.search),labelText:'بحث في القواعد'),onChanged:(_)=>setState(load)),
+        const SizedBox(height:8),
+        DropdownButtonFormField<String>(value:status,decoration:const InputDecoration(labelText:'حالة القاعدة'),items:const ['الكل','draft','pending_review','approved','rejected'].map((v)=>DropdownMenuItem(value:v,child:Text(v=='الكل'?'كل الحالات':({'draft':'مسودة','pending_review':'قيد المراجعة','approved':'معتمدة','rejected':'مرفوضة'}[v]??v)))).toList(),onChanged:(v)=>setState(()=>{status=v??'الكل';load();})),
+      ])),
+      Expanded(child:FutureBuilder<List<Map<String,Object?>>>(future:rules,builder:(ctx,snap){
+        if(snap.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());
+        if(snap.hasError)return Center(child:Text('تعذر تحميل القواعد: ${snap.error}'));
+        final items=snap.data??[];
+        if(items.isEmpty)return const Center(child:Text('لا توجد قواعد علمية مسجلة بعد'));
+        return ListView.builder(itemCount:items.length,itemBuilder:(ctx,i){
+          final item=items[i]; final state=item['review_status']?.toString()??'draft';
+          return Card(child:ListTile(
+            leading:const Icon(Icons.rule),
+            title:Text(item['title']?.toString()??'',style:const TextStyle(fontWeight:FontWeight.bold)),
+            subtitle:Text('${item['domain']} • ${item['age_group']} • ${item['source_count']} مرجع/إحالة'),
+            trailing:PopupMenuButton<String>(onSelected:(_)=>review(item),itemBuilder:(_)=>const [PopupMenuItem(value:'review',child:Text('مراجعة وتحديث الحالة'))]),
+            isThreeLine:true,
+            onTap:()=>showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
+              title:Text(item['title']?.toString()??''),
+              content:SingleChildScrollView(child:Text('${item['rule_text']}\n\nشروط التطبيق: ${item['application_conditions']}\n\nالتحذيرات: ${item['cautions']}\n\nقوة الدليل: ${item['evidence_level']}\n\nالحالة: ${statusLabel(state)}')),
+              actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إغلاق'))],
+            )),
+          ));
+        });
+      })),
+    ]),
+  );
+}

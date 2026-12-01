@@ -17,7 +17,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach.db');
     _database = await openDatabase(
       dbPath,
-      version: 8,
+      version: 9,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -153,8 +153,34 @@ class AppDatabase {
         source_url TEXT,
         review_status TEXT NOT NULL DEFAULT 'needs_review',
         coach_notes TEXT,
+        wrestling_situation TEXT,
+        technical_focus TEXT,
+        common_errors TEXT,
+        progression TEXT,
+        regression TEXT,
+        contraindications TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS session_exercises(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id INTEGER NOT NULL,
+        exercise_id INTEGER NOT NULL,
+        order_index INTEGER NOT NULL DEFAULT 0,
+        objective_link TEXT,
+        sets INTEGER,
+        reps TEXT,
+        work_seconds INTEGER,
+        rest_seconds INTEGER,
+        intensity TEXT,
+        coach_notes TEXT,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(session_id) REFERENCES training_sessions(id) ON DELETE CASCADE,
+        FOREIGN KEY(exercise_id) REFERENCES exercise_library(id) ON DELETE RESTRICT,
+        UNIQUE(session_id, exercise_id)
       )
     ''');
 
@@ -205,6 +231,7 @@ class AppDatabase {
     final trainingLoads = await db.query('training_load_records', orderBy: 'id');
     final methodologyTemplates = await db.query('training_methodology_templates', orderBy: 'id');
     final exerciseLibrary = await db.query('exercise_library', orderBy: 'id');
+    final sessionExercises = await db.query('session_exercises', orderBy: 'id');
     return jsonEncode({
       'format': 'WRESTLING_AI_COACH_BACKUP',
       'version': 1,
@@ -218,6 +245,7 @@ class AppDatabase {
       'training_load_records': trainingLoads,
       'training_methodology_templates': methodologyTemplates,
       'exercise_library': exerciseLibrary,
+      'session_exercises': sessionExercises,
     });
   }
 
@@ -247,10 +275,12 @@ class AppDatabase {
     final trainingLoads = decoded['training_load_records'] == null ? <Map<String, Object?>>[] : rows('training_load_records');
     final methodologyTemplates = decoded['training_methodology_templates'] == null ? <Map<String, Object?>>[] : rows('training_methodology_templates');
     final exerciseLibrary = decoded['exercise_library'] == null ? <Map<String, Object?>>[] : rows('exercise_library');
+    final sessionExercises = decoded['session_exercises'] == null ? <Map<String, Object?>>[] : rows('session_exercises');
 
     final db = await database;
     await db.transaction((txn) async {
       await txn.delete('training_load_records');
+      await txn.delete('session_exercises');
       await txn.delete('exercise_library');
       await txn.delete('training_methodology_templates');
       await txn.delete('training_sessions');
@@ -286,6 +316,9 @@ class AppDatabase {
       }
       for (final row in exerciseLibrary) {
         await txn.insert('exercise_library', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final row in sessionExercises) {
+        await txn.insert('session_exercises', row, conflictAlgorithm: ConflictAlgorithm.replace);
       }
     });
   }
@@ -372,6 +405,8 @@ class AppDatabase {
     String? equipment, String? dosageNotes, String? safetyNotes,
     String? sourceTitle, String? sourceAuthor, int? sourceYear,
     String? sourcePage, String? sourceUrl, String? coachNotes,
+    String? wrestlingSituation, String? technicalFocus, String? commonErrors,
+    String? progression, String? regression, String? contraindications,
   }) async {
     const categories = {'قدرات بدنية عامة','قدرات بدنية خاصة','تدريبات وظيفية','مهارات فنية','تدريبات تكتيكية','استشفاء ووقاية'};
     if (!categories.contains(category)) throw ArgumentError('تصنيف التمرين غير صحيح');
@@ -386,16 +421,25 @@ class AppDatabase {
       'source_title': sourceTitle, 'source_author': sourceAuthor,
       'source_year': sourceYear, 'source_page': sourcePage,
       'source_url': sourceUrl, 'review_status': 'needs_review',
-      'coach_notes': coachNotes, 'created_at': now, 'updated_at': now,
+      'coach_notes': coachNotes,
+      'wrestling_situation': wrestlingSituation,
+      'technical_focus': technicalFocus,
+      'common_errors': commonErrors,
+      'progression': progression,
+      'regression': regression,
+      'contraindications': contraindications,
+      'created_at': now, 'updated_at': now,
     });
   }
 
   Future<List<Map<String, Object?>>> getExerciseLibrary({
     String? category, String? wrestlingStyle, String? search,
+    bool approvedOnly = false,
   }) async {
     final where = <String>[];
     final args = <Object?>[];
     if (category != null) { where.add('category = ?'); args.add(category); }
+    if (approvedOnly) { where.add("review_status = 'coach_approved'"); }
     if (wrestlingStyle != null && wrestlingStyle != 'كلاهما') {
       where.add("(wrestling_style = ? OR wrestling_style = 'كلاهما')");
       args.add(wrestlingStyle);
@@ -421,8 +465,73 @@ class AppDatabase {
     }, where: 'id = ?', whereArgs: [id]);
   }
 
-  Future<int> deleteExerciseLibraryEntry(int id) async =>
-      (await database).delete('exercise_library', where: 'id = ?', whereArgs: [id]);
+  Future<int> updateExerciseLibraryEntry(int id, {
+    required String exerciseName, required String category,
+    String? description, String? executionSteps, String? targetCapacities,
+    String? wrestlingSituation, String? technicalFocus, String? commonErrors,
+    String? progression, String? regression, String? contraindications,
+    String? equipment, String? dosageNotes, String? safetyNotes,
+    String? sourceTitle, String? sourceAuthor, int? sourceYear,
+    String? sourcePage, String? sourceUrl,
+  }) async {
+    if (exerciseName.trim().isEmpty) throw ArgumentError('اسم التمرين مطلوب');
+    final allowed = {'قدرات بدنية عامة','قدرات بدنية خاصة','تدريبات وظيفية','مهارات فنية','تدريبات تكتيكية','استشفاء ووقاية'};
+    if (!allowed.contains(category)) throw ArgumentError('تصنيف التمرين غير صحيح');
+    return (await database).update('exercise_library', {
+      'exercise_name': exerciseName.trim(), 'category': category,
+      'description': description, 'execution_steps': executionSteps,
+      'target_capacities': targetCapacities,
+      'wrestling_situation': wrestlingSituation, 'technical_focus': technicalFocus,
+      'common_errors': commonErrors, 'progression': progression,
+      'regression': regression, 'contraindications': contraindications,
+      'equipment': equipment, 'dosage_notes': dosageNotes, 'safety_notes': safetyNotes,
+      'source_title': sourceTitle, 'source_author': sourceAuthor,
+      'source_year': sourceYear, 'source_page': sourcePage, 'source_url': sourceUrl,
+      'review_status': 'needs_review',
+      'updated_at': DateTime.now().toIso8601String(),
+    }, where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<int> addExerciseToSession({
+    required int sessionId, required int exerciseId, required int orderIndex,
+    String? objectiveLink, int? sets, String? reps, int? workSeconds,
+    int? restSeconds, String? intensity, String? coachNotes,
+  }) async {
+    final db = await database;
+    final exercise = await db.query('exercise_library',
+      columns: ['id','review_status'], where: 'id = ?', whereArgs: [exerciseId], limit: 1);
+    if (exercise.isEmpty || exercise.first['review_status'] != 'coach_approved') {
+      throw StateError('لا يمكن ربط تمرين بالوحدة قبل اعتماد المدرب له');
+    }
+    return db.insert('session_exercises', {
+      'session_id': sessionId, 'exercise_id': exerciseId, 'order_index': orderIndex,
+      'objective_link': objectiveLink, 'sets': sets, 'reps': reps,
+      'work_seconds': workSeconds, 'rest_seconds': restSeconds,
+      'intensity': intensity, 'coach_notes': coachNotes,
+      'created_at': DateTime.now().toIso8601String(),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<List<Map<String, Object?>>> getSessionExercises(int sessionId) async =>
+      (await database).rawQuery('''
+        SELECT se.*, e.exercise_name, e.category, e.wrestling_style,
+               e.wrestling_situation, e.technical_focus
+        FROM session_exercises se
+        JOIN exercise_library e ON e.id = se.exercise_id
+        WHERE se.session_id = ?
+        ORDER BY se.order_index ASC, se.id ASC
+      ''', [sessionId]);
+
+  Future<int> removeExerciseFromSession(int id) async =>
+      (await database).delete('session_exercises', where: 'id = ?', whereArgs: [id]);
+
+  Future<int> deleteExerciseLibraryEntry(int id) async {
+    final db = await database;
+    final linked = await db.query('session_exercises', columns: ['id'],
+      where: 'exercise_id = ?', whereArgs: [id], limit: 1);
+    if (linked.isNotEmpty) throw StateError('لا يمكن حذف تمرين مرتبط بوحدة تدريبية؛ أزله من الوحدات أولاً');
+    return db.delete('exercise_library', where: 'id = ?', whereArgs: [id]);
+  }
 
   Future<int> addTrainingProgram({required String name, required String startDate, String? season, String? endDate, String? objective}) async {
     return (await database).insert('training_programs', {

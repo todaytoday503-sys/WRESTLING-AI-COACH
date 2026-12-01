@@ -170,10 +170,21 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       );
       final programTemplates = await db.getMethodologyTemplates(templateType: 'program');
       final timeTemplates = await db.getMethodologyTemplates(templateType: 'time_distribution');
-      final phaseSchedule = _approvedPhaseSchedule(programTemplates);
-      final timeDistribution = _approvedTimeDistribution(timeTemplates, minutes);
-      final phaseTemplate = programTemplates.firstWhere((t) => t['status'] == 'approved' && phaseSchedule.isNotEmpty, orElse: () => <String, Object?>{});
-      final timeTemplate = timeTemplates.firstWhere((t) => t['status'] == 'approved' && timeDistribution != null, orElse: () => <String, Object?>{});
+      // Keep the displayed source title tied to the exact valid template used.
+      final phaseTemplate = programTemplates.firstWhere(
+        (t) => t['status'] == 'approved' && _approvedPhaseSchedule([t]).isNotEmpty,
+        orElse: () => <String, Object?>{},
+      );
+      final phaseSchedule = phaseTemplate.isEmpty
+          ? <Map<String, dynamic>>[]
+          : _approvedPhaseSchedule([phaseTemplate]);
+      final timeTemplate = timeTemplates.firstWhere(
+        (t) => t['status'] == 'approved' && _approvedTimeDistribution([t], minutes) != null,
+        orElse: () => <String, Object?>{},
+      );
+      final timeDistribution = timeTemplate.isEmpty
+          ? null
+          : _approvedTimeDistribution([timeTemplate], minutes);
       final selectedAthletes = _athletes
           .where((a) => a.id != null && _selectedAthleteIds.contains(a.id))
           .toList();

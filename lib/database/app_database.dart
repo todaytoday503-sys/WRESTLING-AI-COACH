@@ -17,7 +17,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach.db');
     _database = await openDatabase(
       dbPath,
-      version: 9,
+      version: 10,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -30,6 +30,7 @@ class AppDatabase {
         await _ensureAthleteColumns(db);
         await _ensureExerciseColumns(db);
         await _createCurrentTables(db);
+        await _ensureSessionReviewColumns(db);
       },
     );
 
@@ -99,10 +100,26 @@ class AppDatabase {
         notes TEXT,
         actual_rpe REAL,
         completed INTEGER NOT NULL DEFAULT 0,
+        review_status TEXT NOT NULL DEFAULT 'draft',
+        approved_by TEXT,
+        approved_at TEXT,
+        review_notes TEXT,
         created_at TEXT NOT NULL,
         FOREIGN KEY(program_id) REFERENCES training_programs(id) ON DELETE CASCADE
       )
     ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS training_session_reviews(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id INTEGER NOT NULL,
+        action TEXT NOT NULL CHECK(action IN ('submitted','approved','rejected','approval_revoked')),
+        coach_name TEXT NOT NULL,
+        notes TEXT,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(session_id) REFERENCES training_sessions(id) ON DELETE CASCADE
+      )
+    ''');
+
     await db.execute('''
       CREATE TABLE IF NOT EXISTS training_methodology_templates(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -240,6 +257,34 @@ class AppDatabase {
     }
   }
 
+  Future<void> _ensureSessionReviewColumns(DatabaseExecutor db) async {
+    final tables = await db.rawQuery('PRAGMA table_info(training_sessions)');
+    if (tables.isEmpty) return;
+    final columns = tables.map((row) => row['name'] as String).toSet();
+    const additions = <String, String>{
+      'review_status': "TEXT NOT NULL DEFAULT 'draft'",
+      'approved_by': 'TEXT',
+      'approved_at': 'TEXT',
+      'review_notes': 'TEXT',
+    };
+    for (final entry in additions.entries) {
+      if (!columns.contains(entry.key)) {
+        await db.execute('ALTER TABLE training_sessions ADD COLUMN ${entry.key} ${entry.value}');
+      }
+    }
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS training_session_reviews(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id INTEGER NOT NULL,
+        action TEXT NOT NULL CHECK(action IN ('submitted','approved','rejected','approval_revoked')),
+        coach_name TEXT NOT NULL,
+        notes TEXT,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(session_id) REFERENCES training_sessions(id) ON DELETE CASCADE
+      )
+    ''');
+  }
+
   Future<String> exportBackupJson() async {
     final db = await database;
     final teams = await db.query('teams', orderBy: 'id');
@@ -248,6 +293,7 @@ class AppDatabase {
     final tests = await db.query('test_records', orderBy: 'id');
     final programs = await db.query('training_programs', orderBy: 'id');
     final sessions = await db.query('training_sessions', orderBy: 'id');
+    final sessionReviews = await db.query('training_session_reviews', orderBy: 'id');
     final trainingLoads = await db.query('training_load_records', orderBy: 'id');
     final methodologyTemplates = await db.query('training_methodology_templates', orderBy: 'id');
     final exerciseLibrary = await db.query('exercise_library', orderBy: 'id');
@@ -262,6 +308,7 @@ class AppDatabase {
       'test_records': tests,
       'training_programs': programs,
       'training_sessions': sessions,
+      'training_session_reviews': sessionReviews,
       'training_load_records': trainingLoads,
       'training_methodology_templates': methodologyTemplates,
       'exercise_library': exerciseLibrary,
@@ -292,6 +339,7 @@ class AppDatabase {
     final tests = rows('test_records');
     final programs = decoded['training_programs'] == null ? <Map<String, Object?>>[] : rows('training_programs');
     final sessions = decoded['training_sessions'] == null ? <Map<String, Object?>>[] : rows('training_sessions');
+    final sessionReviews = decoded['training_session_reviews'] == null ? <Map<String, Object?>>[] : rows('training_session_reviews');
     final trainingLoads = decoded['training_load_records'] == null ? <Map<String, Object?>>[] : rows('training_load_records');
     final methodologyTemplates = decoded['training_methodology_templates'] == null ? <Map<String, Object?>>[] : rows('training_methodology_templates');
     final exerciseLibrary = decoded['exercise_library'] == null ? <Map<String, Object?>>[] : rows('exercise_library');
@@ -303,6 +351,7 @@ class AppDatabase {
       await txn.delete('session_exercises');
       await txn.delete('exercise_library');
       await txn.delete('training_methodology_templates');
+      await txn.delete('training_session_reviews');
       await txn.delete('training_sessions');
       await txn.delete('training_programs');
       await txn.delete('test_records');
@@ -326,7 +375,13 @@ class AppDatabase {
         await txn.insert('training_programs', row, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       for (final row in sessions) {
-        await txn.insert('training_sessions', row, conflictAlgorithm: ConflictAlgorithm.replace);
+        final compatible = Map<String,Object?>.from(row);
+        final cols = (await txn.rawQuery('PRAGMA table_info(training_sessions)')).map((x)=>x['name'] as String).toSet();
+        compatible.removeWhere((key, value) => !cols.contains(key));
+        await txn.insert('training_sessions', compatible, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final row in sessionReviews) {
+        await txn.insert('training_session_reviews', row, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       for (final row in trainingLoads) {
         await txn.insert('training_load_records', row, conflictAlgorithm: ConflictAlgorithm.replace);
@@ -567,13 +622,17 @@ class AppDatabase {
     if (exercise.isEmpty || exercise.first['review_status'] != 'coach_approved') {
       throw StateError('لا يمكن ربط تمرين بالوحدة قبل اعتماد المدرب له');
     }
-    return db.insert('session_exercises', {
-      'session_id': sessionId, 'exercise_id': exerciseId, 'order_index': orderIndex,
-      'objective_link': objectiveLink, 'sets': sets, 'reps': reps,
-      'work_seconds': workSeconds, 'rest_seconds': restSeconds,
-      'intensity': intensity, 'coach_notes': coachNotes,
-      'created_at': DateTime.now().toIso8601String(),
-    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    return db.transaction((txn) async {
+      final result = await txn.insert('session_exercises', {
+        'session_id': sessionId, 'exercise_id': exerciseId, 'order_index': orderIndex,
+        'objective_link': objectiveLink, 'sets': sets, 'reps': reps,
+        'work_seconds': workSeconds, 'rest_seconds': restSeconds,
+        'intensity': intensity, 'coach_notes': coachNotes,
+        'created_at': DateTime.now().toIso8601String(),
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+      await _invalidateSessionReview(txn, sessionId);
+      return result;
+    });
   }
 
   Future<List<Map<String, Object?>>> getSessionExercises(int sessionId) async =>
@@ -594,11 +653,18 @@ class AppDatabase {
     if (sets < 1 || restSeconds < 0 || (workSeconds != null && workSeconds < 1)) {
       throw ArgumentError('تحقق من المجموعات وأزمنة العمل والراحة');
     }
-    return (await database).update('session_exercises', {
-      'objective_link': objectiveLink.trim(), 'sets': sets, 'reps': reps.trim(),
-      'work_seconds': workSeconds, 'rest_seconds': restSeconds,
-      'intensity': intensity, 'coach_notes': coachNotes?.trim(),
-    }, where: 'id = ?', whereArgs: [id]);
+    final db = await database;
+    return db.transaction((txn) async {
+      final rows = await txn.query('session_exercises', columns: ['session_id'], where: 'id = ?', whereArgs: [id], limit: 1);
+      if (rows.isEmpty) return 0;
+      final result = await txn.update('session_exercises', {
+        'objective_link': objectiveLink.trim(), 'sets': sets, 'reps': reps.trim(),
+        'work_seconds': workSeconds, 'rest_seconds': restSeconds,
+        'intensity': intensity, 'coach_notes': coachNotes?.trim(),
+      }, where: 'id = ?', whereArgs: [id]);
+      await _invalidateSessionReview(txn, rows.first['session_id'] as int);
+      return result;
+    });
   }
 
   Future<void> moveSessionExercise(int sessionId, int fromIndex, int toIndex) async {
@@ -615,11 +681,20 @@ class AppDatabase {
         await txn.update('session_exercises', {'order_index': i},
           where: 'id = ?', whereArgs: [ids[i]]);
       }
+      await _invalidateSessionReview(txn, sessionId);
     });
   }
 
-  Future<int> removeExerciseFromSession(int id) async =>
-      (await database).delete('session_exercises', where: 'id = ?', whereArgs: [id]);
+  Future<int> removeExerciseFromSession(int id) async {
+    final db = await database;
+    return db.transaction((txn) async {
+      final rows = await txn.query('session_exercises', columns: ['session_id'], where: 'id = ?', whereArgs: [id], limit: 1);
+      if (rows.isEmpty) return 0;
+      final result = await txn.delete('session_exercises', where: 'id = ?', whereArgs: [id]);
+      await _invalidateSessionReview(txn, rows.first['session_id'] as int);
+      return result;
+    });
+  }
 
   Future<int> deleteExerciseLibraryEntry(int id) async {
     final db = await database;
@@ -658,6 +733,79 @@ class AppDatabase {
 
   Future<List<Map<String, Object?>>> getTrainingSessions(int programId) async =>
       (await database).query('training_sessions', where: 'program_id = ?', whereArgs: [programId], orderBy: 'session_date ASC, id ASC');
+
+  Future<void> _invalidateSessionReview(Transaction txn, int sessionId) async {
+    final rows = await txn.query('training_sessions', columns: ['review_status','approved_by'], where: 'id = ?', whereArgs: [sessionId], limit: 1);
+    if (rows.isEmpty) return;
+    final wasApproved = rows.first['review_status'] == 'approved';
+    await txn.update('training_sessions', {
+      'review_status': 'draft', 'approved_by': null, 'approved_at': null, 'review_notes': null,
+    }, where: 'id = ?', whereArgs: [sessionId]);
+    if (wasApproved) {
+      await txn.insert('training_session_reviews', {
+        'session_id': sessionId, 'action': 'approval_revoked',
+        'coach_name': 'النظام', 'notes': 'إلغاء الاعتماد بسبب تعديل محتوى الوحدة أو تمريناتها',
+        'created_at': DateTime.now().toIso8601String(),
+      });
+    }
+  }
+
+  Future<List<String>> getSessionReviewIssues(int sessionId) async {
+    final db = await database;
+    final units = await db.query('training_sessions', where: 'id = ?', whereArgs: [sessionId], limit: 1);
+    if (units.isEmpty) return ['الوحدة غير موجودة'];
+    final unit = units.first;
+    final issues = <String>[];
+    if ((unit['objective']?.toString().trim().isEmpty ?? true)) issues.add('الهدف الرئيسي للوحدة غير محدد');
+    if ((unit['main_content']?.toString().trim().isEmpty ?? true)) issues.add('محتوى الجزء الرئيسي غير محدد');
+    final exercises = await getSessionExercises(sessionId);
+    if (exercises.isEmpty) issues.add('يجب إضافة تمرين واحد معتمد على الأقل');
+    for (final e in exercises) {
+      final name = e['exercise_name']?.toString() ?? 'تمرين';
+      if (e['objective_link']?.toString().trim().isNotEmpty != true) issues.add('حدد ارتباط تمرين «$name» بهدف الوحدة');
+      if (e['wrestling_situation']?.toString().trim().isNotEmpty != true) issues.add('حدد الموقف المصارعي لتمرين «$name»');
+      if (e['technical_focus']?.toString().trim().isNotEmpty != true) issues.add('حدد التركيز الفني لتمرين «$name»');
+    }
+    return issues;
+  }
+
+  Future<void> submitTrainingSessionForReview(int sessionId, {required String coachName, String? notes}) async {
+    if (coachName.trim().isEmpty) throw ArgumentError('اسم المدرب مطلوب');
+    final issues = await getSessionReviewIssues(sessionId);
+    if (issues.isNotEmpty) throw StateError(issues.join('؛ '));
+    final db = await database;
+    await db.transaction((txn) async {
+      await txn.update('training_sessions', {'review_status':'pending_review','approved_by':null,'approved_at':null,'review_notes':notes?.trim()}, where:'id = ?', whereArgs:[sessionId]);
+      await txn.insert('training_session_reviews', {'session_id':sessionId,'action':'submitted','coach_name':coachName.trim(),'notes':notes?.trim(),'created_at':DateTime.now().toIso8601String()});
+    });
+  }
+
+  Future<void> reviewTrainingSession(int sessionId, {required bool approve, required String coachName, String? notes}) async {
+    if (coachName.trim().isEmpty) throw ArgumentError('اسم المدرب مطلوب');
+    final db = await database;
+    final rows = await db.query('training_sessions', columns:['review_status'], where:'id = ?', whereArgs:[sessionId], limit:1);
+    if (rows.isEmpty || rows.first['review_status'] != 'pending_review') throw StateError('يجب إرسال الوحدة للمراجعة أولاً');
+    if (approve) {
+      final issues = await getSessionReviewIssues(sessionId);
+      if (issues.isNotEmpty) throw StateError(issues.join('؛ '));
+    }
+    final now = DateTime.now().toIso8601String();
+    await db.transaction((txn) async {
+      await txn.update('training_sessions', {
+        'review_status': approve ? 'approved' : 'rejected',
+        'approved_by': approve ? coachName.trim() : null,
+        'approved_at': approve ? now : null,
+        'review_notes': notes?.trim(),
+      }, where:'id = ?', whereArgs:[sessionId]);
+      await txn.insert('training_session_reviews', {
+        'session_id':sessionId,'action':approve ? 'approved' : 'rejected',
+        'coach_name':coachName.trim(),'notes':notes?.trim(),'created_at':now,
+      });
+    });
+  }
+
+  Future<List<Map<String,Object?>>> getTrainingSessionReviews(int sessionId) async =>
+      (await database).query('training_session_reviews', where:'session_id = ?', whereArgs:[sessionId], orderBy:'created_at DESC, id DESC');
 
   Future<int> updateTrainingSessionStatus(int id, {required bool completed}) async =>
       (await database).update('training_sessions', {'completed': completed ? 1 : 0}, where: 'id = ?', whereArgs: [id]);

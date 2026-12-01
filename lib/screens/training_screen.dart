@@ -230,6 +230,63 @@ class _TrainingScreenState extends State<TrainingScreen> {
       ),
     );
   }
+  Future<void> _unitReviewDialog(Map<String,Object?> unit, String action) async {
+    final coach = TextEditingController();
+    final notes = TextEditingController();
+    final title = action == 'submit' ? 'إرسال الوحدة للمراجعة' : action == 'approve' ? 'اعتماد الوحدة التدريبية' : 'رفض الوحدة التدريبية';
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: Text(title),
+      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: coach, decoration: const InputDecoration(labelText: 'اسم المدرب / المراجع *')),
+        TextField(controller: notes, maxLines: 3, decoration: const InputDecoration(labelText: 'ملاحظات المراجعة')),
+      ])),
+      actions: [
+        TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),
+        FilledButton(onPressed:()=>Navigator.pop(ctx,coach.text.trim().isNotEmpty),child:Text(action == 'approve' ? 'اعتماد' : action == 'reject' ? 'تأكيد الرفض' : 'إرسال')),
+      ],
+    ));
+    if (ok == true) {
+      try {
+        if (action == 'submit') {
+          await AppDatabase.instance.submitTrainingSessionForReview(unit['id'] as int, coachName: coach.text, notes: notes.text);
+          _message('تم إرسال الوحدة للمراجعة');
+        } else {
+          await AppDatabase.instance.reviewTrainingSession(unit['id'] as int, approve: action == 'approve', coachName: coach.text, notes: notes.text);
+          _message(action == 'approve' ? 'تم اعتماد الوحدة' : 'تم تسجيل رفض الوحدة');
+        }
+        if (mounted) setState(_load);
+      } catch (e) { _message('تعذر إتمام المراجعة: $e'); }
+    }
+    coach.dispose(); notes.dispose();
+  }
+
+  Widget _unitReviewPanel(Map<String,Object?> unit) {
+    final status = unit['review_status']?.toString() ?? 'draft';
+    const labels = {'draft':'مسودة — لم تُرسل للمراجعة','pending_review':'قيد مراجعة المدرب','approved':'معتمدة من المدرب','rejected':'مرفوضة — تحتاج إلى تعديل'};
+    final approvedBy = unit['approved_by']?.toString();
+    final approvedAt = unit['approved_at']?.toString();
+    return Card(margin: const EdgeInsets.fromLTRB(10, 0, 10, 8), child: Padding(padding: const EdgeInsets.all(10), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text('اعتماد الوحدة: ${labels[status] ?? status}', style: const TextStyle(fontWeight: FontWeight.bold)),
+      if (status == 'approved') Text('اعتمدها: ${approvedBy ?? '—'} • ${approvedAt == null ? '—' : _date(DateTime.parse(approvedAt).toLocal())}'),
+      if ((unit['review_notes']?.toString().trim().isNotEmpty ?? false)) Text('ملاحظات: ${unit['review_notes']}'),
+      Wrap(spacing: 8, runSpacing: 4, children: [
+        if (status != 'pending_review' && status != 'approved') OutlinedButton.icon(onPressed:()=>_unitReviewDialog(unit,'submit'), icon:const Icon(Icons.send), label:const Text('إرسال للمراجعة')),
+        if (status == 'pending_review') ...[
+          FilledButton.icon(onPressed:()=>_unitReviewDialog(unit,'approve'), icon:const Icon(Icons.verified), label:const Text('اعتماد المدرب')),
+          OutlinedButton.icon(onPressed:()=>_unitReviewDialog(unit,'reject'), icon:const Icon(Icons.close), label:const Text('رفض')),
+        ],
+      ]),
+      FutureBuilder<List<Map<String,Object?>>>(future:AppDatabase.instance.getTrainingSessionReviews(unit['id'] as int), builder:(context,snap) {
+        final history = snap.data ?? [];
+        if (history.isEmpty) return const SizedBox.shrink();
+        return ExpansionTile(tilePadding: EdgeInsets.zero, title:Text('سجل المراجعة (${history.length})'), children:history.map((r)=>ListTile(dense:true,
+          title:Text('${r['action'] == 'submitted' ? 'إرسال للمراجعة' : r['action'] == 'approved' ? 'اعتماد' : r['action'] == 'rejected' ? 'رفض' : 'إلغاء اعتماد'} — ${r['coach_name']}'),
+          subtitle:Text('${r['created_at']}${(r['notes']?.toString().isNotEmpty ?? false) ? ' • ${r['notes']}' : ''}'))).toList());
+      }),
+      const Text('أي تعديل على تمرينات الوحدة أو ترتيبها أو جرعاتها يلغي الاعتماد السابق تلقائيًا.', style: TextStyle(fontSize:12, color:Colors.blueGrey)),
+    ])));
+  }
+
   Future<void> _deleteProgram(Map<String,Object?> p) async {
     final yes = await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('حذف البرنامج'),content:Text('سيتم حذف البرنامج «' + (p['name'] as String) + '» ووحداته التابعة. هل تريد المتابعة؟'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حذف'))]));
     if (yes == true) { await AppDatabase.instance.deleteTrainingProgram(p['id'] as int); if(mounted)setState(_load); }
@@ -272,6 +329,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                   subtitle:Text((u['objective'] as String) + '\n' + u['duration_minutes'].toString() + ' دقيقة • شدة ' + (u['intensity'] as String) + '\n' + (u['main_content'] as String)),
                   trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()=>AppDatabase.instance.deleteTrainingSession(u['id'] as int).then((_){if(mounted)setState(_load);})),
                 ),
+                _unitReviewPanel(u),
                 FutureBuilder<List<Map<String,Object?>>>(future:AppDatabase.instance.getSessionExercises(u['id'] as int),builder:(context, exSnap) {
                   if (exSnap.connectionState != ConnectionState.done) return const LinearProgressIndicator();
                   if (exSnap.hasError) return Text('تعذر تحميل تمرينات الوحدة: ${exSnap.error}');

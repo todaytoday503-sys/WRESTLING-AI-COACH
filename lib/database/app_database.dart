@@ -1275,7 +1275,9 @@ class AppDatabase {
   Future<List<Map<String, Object?>>> getSessionExercises(int sessionId) async =>
       (await database).rawQuery('''
         SELECT se.*, e.exercise_name, e.category, e.wrestling_style,
-               e.wrestling_situation, e.technical_focus
+               e.wrestling_situation, e.technical_focus, e.execution_steps,
+               e.dosage_notes, e.safety_notes, e.source_title, e.source_author,
+               e.source_year, e.source_page
         FROM session_exercises se
         JOIN exercise_library e ON e.id = se.exercise_id
         WHERE se.session_id = ?

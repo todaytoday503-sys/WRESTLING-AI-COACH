@@ -583,13 +583,20 @@ class _TrainingScreenState extends State<TrainingScreen> {
                         dense:true, leading:CircleAvatar(radius:14,child:Text('${index + 1}')),
                         title:Text(e['exercise_name'] as String),
                         subtitle:Text(
-                          'التصنيف: ${e['category'] ?? '—'}\n'
-                          'الموقف المصارعي: ${e['wrestling_situation']?.toString().trim().isNotEmpty == true ? e['wrestling_situation'] : 'غير محدد'}\n'
-                          'التركيز الفني: ${e['technical_focus']?.toString().trim().isNotEmpty == true ? e['technical_focus'] : 'غير محدد'}\n'
-                          'الجرعة: ${e['sets'] ?? '—'} مجموعات • ${e['reps'] ?? '—'} تكرارات • عمل ${e['work_seconds'] ?? '—'} ث • راحة ${e['rest_seconds'] ?? '—'} ث • شدة ${e['intensity'] ?? '—'}'
-                          + ((e['objective_link']?.toString().trim().isNotEmpty ?? false) ? '\nالهدف: ${e['objective_link']}' : ''),
+                          [
+                            'التصنيف: ${e['category'] ?? '—'}',
+                            'الموقف المصارعي: ${e['wrestling_situation']?.toString().trim().isNotEmpty == true ? e['wrestling_situation'] : 'غير محدد'}',
+                            'التركيز الفني: ${e['technical_focus']?.toString().trim().isNotEmpty == true ? e['technical_focus'] : 'غير محدد'}',
+                            'الجرعة: ${e['sets'] ?? '—'} مجموعات • ${e['reps'] ?? '—'} تكرارات • عمل ${e['work_seconds'] ?? '—'} ث • راحة ${e['rest_seconds'] ?? '—'} ث • شدة ${e['intensity'] ?? '—'}',
+                            if (e['objective_link']?.toString().trim().isNotEmpty == true) 'الهدف: ${e['objective_link']}',
+                            if (e['execution_steps']?.toString().trim().isNotEmpty == true) 'طريقة الأداء: ${e['execution_steps']}',
+                            if (e['dosage_notes']?.toString().trim().isNotEmpty == true) 'ملاحظات الجرعة بالمكتبة: ${e['dosage_notes']}',
+                            if (e['safety_notes']?.toString().trim().isNotEmpty == true) 'السلامة: ${e['safety_notes']}',
+                            if (e['source_title']?.toString().trim().isNotEmpty == true) 'المرجع: ${e['source_title']} — ${e['source_author'] ?? ''} (${e['source_year'] ?? 'د.ت'}) — الصفحة/القسم: ${e['source_page'] ?? 'غير محدد'}',
+                          ].join('\\n'),
+                          maxLines: 9,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        isThreeLine: true,
                         trailing:PopupMenuButton<String>(onSelected:(action) async {
                           if (action == 'edit') await _editSessionExercise(e);
                           if (action == 'up' && index > 0) await _moveSessionExercise(u,index,index-1);

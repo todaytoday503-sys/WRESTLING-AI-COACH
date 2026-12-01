@@ -95,6 +95,88 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
     for (final c in [name,desc,steps,targets,equipment,dosage,safety,situation,focus,errors,progression,regression,contraindications,source,author,year,page,url]) { c.dispose(); }
   }
 
+
+  Future<void> editEntry(Map<String, Object?> item) async {
+    final id = item['id'] as int;
+    final controllers = <String, TextEditingController>{
+      'name': TextEditingController(text: item['exercise_name']?.toString() ?? ''),
+      'description': TextEditingController(text: item['description']?.toString() ?? ''),
+      'steps': TextEditingController(text: item['execution_steps']?.toString() ?? ''),
+      'targets': TextEditingController(text: item['target_capacities']?.toString() ?? ''),
+      'situation': TextEditingController(text: item['wrestling_situation']?.toString() ?? ''),
+      'focus': TextEditingController(text: item['technical_focus']?.toString() ?? ''),
+      'errors': TextEditingController(text: item['common_errors']?.toString() ?? ''),
+      'progression': TextEditingController(text: item['progression']?.toString() ?? ''),
+      'regression': TextEditingController(text: item['regression']?.toString() ?? ''),
+      'contraindications': TextEditingController(text: item['contraindications']?.toString() ?? ''),
+      'equipment': TextEditingController(text: item['equipment']?.toString() ?? ''),
+      'dosage': TextEditingController(text: item['dosage_notes']?.toString() ?? ''),
+      'safety': TextEditingController(text: item['safety_notes']?.toString() ?? ''),
+      'source': TextEditingController(text: item['source_title']?.toString() ?? ''),
+      'author': TextEditingController(text: item['source_author']?.toString() ?? ''),
+      'year': TextEditingController(text: item['source_year']?.toString() ?? ''),
+      'page': TextEditingController(text: item['source_page']?.toString() ?? ''),
+      'url': TextEditingController(text: item['source_url']?.toString() ?? ''),
+    };
+    String cat = item['category'] as String;
+    String ws = item['wrestling_style'] as String? ?? 'كلاهما';
+    String age = item['age_group'] as String? ?? 'براعم وناشئون';
+    final ok = await showDialog<bool>(context: context, builder: (ctx) =>
+      StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
+        title: const Text('تعديل بيانات التمرين'),
+        content: SizedBox(width: 520, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: controllers['name'], decoration: const InputDecoration(labelText: 'اسم التمرين *')),
+          DropdownButtonFormField<String>(value: cat, isExpanded: true, decoration: const InputDecoration(labelText: 'التصنيف'), items: categories.map((v) => DropdownMenuItem(value:v, child:Text(v))).toList(), onChanged: (v) => setDialog(() => cat = v ?? cat)),
+          DropdownButtonFormField<String>(value: ws, decoration: const InputDecoration(labelText: 'أسلوب المصارعة'), items: const ['كلاهما','حرة','رومانية'].map((v) => DropdownMenuItem(value:v, child:Text(v))).toList(), onChanged: (v) => setDialog(() => ws = v ?? ws)),
+          DropdownButtonFormField<String>(value: age, decoration: const InputDecoration(labelText: 'الفئة المستهدفة'), items: const ['براعم وناشئون','براعم','ناشئون'].map((v) => DropdownMenuItem(value:v, child:Text(v))).toList(), onChanged: (v) => setDialog(() => age = v ?? age)),
+          TextField(controller: controllers['description'], maxLines:2, decoration: const InputDecoration(labelText:'وصف التمرين')),
+          TextField(controller: controllers['steps'], maxLines:3, decoration: const InputDecoration(labelText:'خطوات الأداء')),
+          TextField(controller: controllers['targets'], decoration: const InputDecoration(labelText:'القدرات / المهارات المستهدفة')),
+          TextField(controller: controllers['situation'], maxLines:2, decoration: const InputDecoration(labelText:'الموقف المصارعي')),
+          TextField(controller: controllers['focus'], maxLines:2, decoration: const InputDecoration(labelText:'التركيز الفني / التكتيكي')),
+          TextField(controller: controllers['errors'], maxLines:2, decoration: const InputDecoration(labelText:'الأخطاء الشائعة')),
+          TextField(controller: controllers['progression'], maxLines:2, decoration: const InputDecoration(labelText:'التدرج')),
+          TextField(controller: controllers['regression'], maxLines:2, decoration: const InputDecoration(labelText:'التبسيط')),
+          TextField(controller: controllers['contraindications'], maxLines:2, decoration: const InputDecoration(labelText:'موانع الاستخدام والقيود')),
+          TextField(controller: controllers['equipment'], decoration: const InputDecoration(labelText:'الأدوات')),
+          TextField(controller: controllers['dosage'], maxLines:2, decoration: const InputDecoration(labelText:'ملاحظات الجرعة')),
+          TextField(controller: controllers['safety'], maxLines:2, decoration: const InputDecoration(labelText:'احتياطات السلامة')),
+          const Divider(),
+          const Align(alignment:Alignment.centerRight, child:Text('بيانات المصدر العلمي', style:TextStyle(fontWeight:FontWeight.bold))),
+          TextField(controller: controllers['source'], decoration: const InputDecoration(labelText:'عنوان المرجع')),
+          TextField(controller: controllers['author'], decoration: const InputDecoration(labelText:'المؤلف / الجهة')),
+          TextField(controller: controllers['year'], keyboardType:TextInputType.number, decoration: const InputDecoration(labelText:'سنة النشر')),
+          TextField(controller: controllers['page'], decoration: const InputDecoration(labelText:'رقم الصفحة / القسم')),
+          TextField(controller: controllers['url'], decoration: const InputDecoration(labelText:'رابط المصدر')),
+          const Text('حفظ أي تعديل يعيد حالة التمرين إلى «يحتاج إلى مراجعة» حتى يعاد التحقق والاعتماد.', style:TextStyle(color:Colors.deepOrange)),
+        ]))),
+        actions: [
+          TextButton(onPressed:()=>Navigator.pop(ctx,false), child:const Text('إلغاء')),
+          FilledButton(onPressed:()=>Navigator.pop(ctx,controllers['name']!.text.trim().isNotEmpty), child:const Text('حفظ التعديلات')),
+        ],
+      )),
+    );
+    if (ok == true) {
+      try {
+        String value(String key) => controllers[key]!.text.trim();
+        await AppDatabase.instance.updateExerciseLibraryEntry(id,
+          exerciseName:value('name'), category:cat,
+          description:value('description'), executionSteps:value('steps'),
+          targetCapacities:value('targets'), wrestlingSituation:value('situation'),
+          technicalFocus:value('focus'), commonErrors:value('errors'),
+          progression:value('progression'), regression:value('regression'),
+          contraindications:value('contraindications'), ageGroup:age, wrestlingStyle:ws,
+          equipment:value('equipment'), dosageNotes:value('dosage'), safetyNotes:value('safety'),
+          sourceTitle:value('source'), sourceAuthor:value('author'),
+          sourceYear:int.tryParse(value('year')), sourcePage:value('page'), sourceUrl:value('url'),
+        );
+        if (mounted) setState(load);
+        message('تم تعديل التمرين وإعادته للمراجعة قبل الاعتماد');
+      } catch (e) { message('تعذر تعديل التمرين: $e'); }
+    }
+    for (final c in controllers.values) { c.dispose(); }
+  }
+
   String statusText(String? s) {
     if (s == 'source_verified') return 'تم التحقق من المصدر';
     if (s == 'coach_approved') return 'اعتماد المدرب';
@@ -169,6 +251,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
               if ((e['safety_notes'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('السلامة: ' + (e['safety_notes'] as String))),
               if ((e['source_title'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('المصدر: ' + (e['source_title'] as String) + ' ' + (e['source_author'] ?? '').toString() + ' ' + (e['source_year'] ?? '').toString())),
               Row(children: [
+                TextButton.icon(onPressed: () => editEntry(e), icon: const Icon(Icons.edit_outlined), label: const Text('تعديل')),
                 TextButton.icon(onPressed: () => review(e), icon: const Icon(Icons.fact_check), label: const Text('مراجعة / اعتماد')),
                 const Spacer(),
                 IconButton(onPressed: () async {

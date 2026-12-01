@@ -461,8 +461,13 @@ class AppDatabase {
     final args = <Object?>[];
     if (category != null) { where.add('category = ?'); args.add(category); }
     if (ageGroup != null && ageGroup != 'كل الفئات') {
-      where.add("(age_group = ? OR age_group = 'براعم وناشئون')");
-      args.add(ageGroup);
+      if (ageGroup == 'براعم وناشئون') {
+        where.add('age_group IN (?, ?, ?)');
+        args.addAll(['براعم', 'ناشئون', 'براعم وناشئون']);
+      } else {
+        where.add("(age_group = ? OR age_group = 'براعم وناشئون')");
+        args.add(ageGroup);
+      }
     }
     const reviewStatuses = {
       'يحتاج إلى مراجعة': 'needs_review',

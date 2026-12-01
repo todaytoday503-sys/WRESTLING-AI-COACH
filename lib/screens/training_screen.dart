@@ -192,6 +192,44 @@ class _TrainingScreenState extends State<TrainingScreen> {
     } catch (e) { _message('تعذر تغيير ترتيب التمرين: $e'); }
   }
 
+  Widget _unitExerciseSummary(List<Map<String, Object?>> exercises) {
+    final counts = <String, int>{};
+    for (final exercise in exercises) {
+      final category = exercise['category']?.toString() ?? 'غير مصنف';
+      counts[category] = (counts[category] ?? 0) + 1;
+    }
+    final missingObjective = exercises.where((e) =>
+      e['objective_link']?.toString().trim().isNotEmpty != true).length;
+    final missingSituation = exercises.where((e) =>
+      e['wrestling_situation']?.toString().trim().isNotEmpty != true).length;
+    final missingFocus = exercises.where((e) =>
+      e['technical_focus']?.toString().trim().isNotEmpty != true).length;
+    final hasGaps = missingObjective + missingSituation + missingFocus > 0;
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text('ملخص الوحدة: ${exercises.length} تمرين',
+            style: const TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 6),
+          Wrap(spacing: 6, runSpacing: 4, children: counts.entries.map((entry) =>
+            Chip(label: Text('${entry.key}: ${entry.value}'))).toList()),
+          const Divider(),
+          Text(hasGaps ? 'مراجعة مطلوبة قبل اعتماد المدرب:' :
+            'اكتملت الحقول الأساسية للمراجعة الأولية.'),
+          if (missingObjective > 0)
+            Text('• ${missingObjective} تمرين دون ارتباط واضح بهدف الوحدة'),
+          if (missingSituation > 0)
+            Text('• ${missingSituation} تمرين دون تحديد الموقف المصارعي'),
+          if (missingFocus > 0)
+            Text('• ${missingFocus} تمرين دون تحديد التركيز الفني'),
+          const Text('هذا الملخص أداة مراجعة تنظيمية، ولا يقرر صحة الجرعات أو ملاءمتها العلمية تلقائيًا.',
+            style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
+        ]),
+      ),
+    );
+  }
   Future<void> _deleteProgram(Map<String,Object?> p) async {
     final yes = await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('حذف البرنامج'),content:Text('سيتم حذف البرنامج «' + (p['name'] as String) + '» ووحداته التابعة. هل تريد المتابعة؟'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حذف'))]));
     if (yes == true) { await AppDatabase.instance.deleteTrainingProgram(p['id'] as int); if(mounted)setState(_load); }
@@ -239,13 +277,19 @@ class _TrainingScreenState extends State<TrainingScreen> {
                   if (exSnap.hasError) return Text('تعذر تحميل تمرينات الوحدة: ${exSnap.error}');
                   final attached = exSnap.data ?? [];
                   return Padding(padding:const EdgeInsets.fromLTRB(12,0,12,8),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+                    if(attached.isNotEmpty) _unitExerciseSummary(attached),
                     if(attached.isNotEmpty) ...attached.asMap().entries.map((entry) {
                       final index = entry.key, e = entry.value;
                       return Card(margin: const EdgeInsets.symmetric(vertical: 3), child: ListTile(
                         dense:true, leading:CircleAvatar(radius:14,child:Text('${index + 1}')),
                         title:Text(e['exercise_name'] as String),
-                        subtitle:Text('مجموعات: ${e['sets'] ?? '—'} • تكرارات: ${e['reps'] ?? '—'} • عمل: ${e['work_seconds'] ?? '—'} ث • راحة: ${e['rest_seconds'] ?? '—'} ث • شدة: ${e['intensity'] ?? '—'}'
-                          + ((e['objective_link']?.toString().trim().isNotEmpty ?? false) ? '\\nالهدف: ${e['objective_link']}' : '')),
+                        subtitle:Text(
+                          'التصنيف: ${e['category'] ?? '—'}\n'
+                          'الموقف المصارعي: ${e['wrestling_situation']?.toString().trim().isNotEmpty == true ? e['wrestling_situation'] : 'غير محدد'}\n'
+                          'التركيز الفني: ${e['technical_focus']?.toString().trim().isNotEmpty == true ? e['technical_focus'] : 'غير محدد'}\n'
+                          'الجرعة: ${e['sets'] ?? '—'} مجموعات • ${e['reps'] ?? '—'} تكرارات • عمل ${e['work_seconds'] ?? '—'} ث • راحة ${e['rest_seconds'] ?? '—'} ث • شدة ${e['intensity'] ?? '—'}'
+                          + ((e['objective_link']?.toString().trim().isNotEmpty ?? false) ? '\nالهدف: ${e['objective_link']}' : ''),
+                        ),
                         isThreeLine: true,
                         trailing:PopupMenuButton<String>(onSelected:(action) async {
                           if (action == 'edit') await _editSessionExercise(e);

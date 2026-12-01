@@ -144,6 +144,54 @@ class _TrainingScreenState extends State<TrainingScreen> {
     objective.dispose(); sets.dispose(); reps.dispose(); work.dispose(); rest.dispose(); notes.dispose();
   }
 
+  Future<void> _editSessionExercise(Map<String,Object?> exercise) async {
+    final objective = TextEditingController(text: exercise['objective_link']?.toString() ?? '');
+    final sets = TextEditingController(text: exercise['sets']?.toString() ?? '3');
+    final reps = TextEditingController(text: exercise['reps']?.toString() ?? '');
+    final work = TextEditingController(text: exercise['work_seconds']?.toString() ?? '');
+    final rest = TextEditingController(text: exercise['rest_seconds']?.toString() ?? '60');
+    final notes = TextEditingController(text: exercise['coach_notes']?.toString() ?? '');
+    String intensity = exercise['intensity']?.toString() ?? 'متوسطة';
+    final ok = await showDialog<bool>(context: context, builder: (ctx) =>
+      StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
+        title: Text('تعديل جرعة: ' + (exercise['exercise_name'] as String)),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: objective, maxLines: 2, decoration: const InputDecoration(labelText: 'الارتباط بهدف الوحدة والموقف المصارعي')),
+          TextField(controller: sets, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'المجموعات')),
+          TextField(controller: reps, decoration: const InputDecoration(labelText: 'التكرارات / المسافة')),
+          TextField(controller: work, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن العمل بالثواني (اختياري)')),
+          TextField(controller: rest, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الراحة بالثواني')),
+          DropdownButtonFormField<String>(value: intensity, decoration: const InputDecoration(labelText: 'الشدة المحددة من المدرب'),
+            items: const ['منخفضة','متوسطة','مرتفعة','قصوى'].map((v) => DropdownMenuItem(value:v, child:Text(v))).toList(),
+            onChanged: (v) => setDialog(() => intensity = v ?? intensity)),
+          TextField(controller: notes, maxLines: 2, decoration: const InputDecoration(labelText: 'ملاحظات المدرب')),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, (int.tryParse(sets.text) ?? 0) > 0 && (int.tryParse(rest.text) ?? -1) >= 0 && (work.text.trim().isEmpty || (int.tryParse(work.text) ?? 0) > 0)), child: const Text('حفظ الجرعة')),
+        ],
+      )),
+    );
+    if (ok == true) {
+      try {
+        await AppDatabase.instance.updateSessionExercise(exercise['id'] as int,
+          objectiveLink: objective.text, sets: int.parse(sets.text), reps: reps.text,
+          workSeconds: int.tryParse(work.text), restSeconds: int.parse(rest.text),
+          intensity: intensity, coachNotes: notes.text);
+        if (mounted) setState(_load);
+        _message('تم تحديث بيانات التمرين في الوحدة');
+      } catch (e) { _message('تعذر تحديث التمرين: $e'); }
+    }
+    objective.dispose(); sets.dispose(); reps.dispose(); work.dispose(); rest.dispose(); notes.dispose();
+  }
+
+  Future<void> _moveSessionExercise(Map<String,Object?> unit, int from, int to) async {
+    try {
+      await AppDatabase.instance.moveSessionExercise(unit['id'] as int, from, to);
+      if (mounted) setState(_load);
+    } catch (e) { _message('تعذر تغيير ترتيب التمرين: $e'); }
+  }
+
   Future<void> _deleteProgram(Map<String,Object?> p) async {
     final yes = await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('حذف البرنامج'),content:Text('سيتم حذف البرنامج «' + (p['name'] as String) + '» ووحداته التابعة. هل تريد المتابعة؟'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حذف'))]));
     if (yes == true) { await AppDatabase.instance.deleteTrainingProgram(p['id'] as int); if(mounted)setState(_load); }
@@ -187,14 +235,37 @@ class _TrainingScreenState extends State<TrainingScreen> {
                   trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()=>AppDatabase.instance.deleteTrainingSession(u['id'] as int).then((_){if(mounted)setState(_load);})),
                 ),
                 FutureBuilder<List<Map<String,Object?>>>(future:AppDatabase.instance.getSessionExercises(u['id'] as int),builder:(context, exSnap) {
+                  if (exSnap.connectionState != ConnectionState.done) return const LinearProgressIndicator();
+                  if (exSnap.hasError) return Text('تعذر تحميل تمرينات الوحدة: ${exSnap.error}');
                   final attached = exSnap.data ?? [];
                   return Padding(padding:const EdgeInsets.fromLTRB(12,0,12,8),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-                    if(attached.isNotEmpty) ...attached.map((e)=>ListTile(
-                      dense:true, leading:const Icon(Icons.fitness_center),
-                      title:Text(e['exercise_name'] as String),
-                      subtitle:Text('مجموعات: ${e['sets'] ?? '—'} • تكرارات: ${e['reps'] ?? '—'} • راحة: ${e['rest_seconds'] ?? '—'} ث'),
-                      trailing:IconButton(icon:const Icon(Icons.remove_circle_outline),onPressed:() async {await AppDatabase.instance.removeExerciseFromSession(e['id'] as int);if(mounted)setState(_load);}),
-                    )),
+                    if(attached.isNotEmpty) ...attached.asMap().entries.map((entry) {
+                      final index = entry.key, e = entry.value;
+                      return Card(margin: const EdgeInsets.symmetric(vertical: 3), child: ListTile(
+                        dense:true, leading:CircleAvatar(radius:14,child:Text('${index + 1}')),
+                        title:Text(e['exercise_name'] as String),
+                        subtitle:Text('مجموعات: ${e['sets'] ?? '—'} • تكرارات: ${e['reps'] ?? '—'} • عمل: ${e['work_seconds'] ?? '—'} ث • راحة: ${e['rest_seconds'] ?? '—'} ث • شدة: ${e['intensity'] ?? '—'}'
+                          + ((e['objective_link']?.toString().trim().isNotEmpty ?? false) ? '\\nالهدف: ${e['objective_link']}' : '')),
+                        isThreeLine: true,
+                        trailing:PopupMenuButton<String>(onSelected:(action) async {
+                          if (action == 'edit') await _editSessionExercise(e);
+                          if (action == 'up' && index > 0) await _moveSessionExercise(u,index,index-1);
+                          if (action == 'down' && index < attached.length-1) await _moveSessionExercise(u,index,index+1);
+                          if (action == 'remove') {
+                            final yes = await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+                              title:const Text('إزالة التمرين من الوحدة'),
+                              content:Text('إزالة «${e['exercise_name']}» من هذه الوحدة؟ سيظل محفوظًا في المكتبة.'),
+                              actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('إزالة'))]));
+                            if (yes == true) { await AppDatabase.instance.removeExerciseFromSession(e['id'] as int); if(mounted)setState(_load); }
+                          }
+                        },itemBuilder:(ctx)=>[
+                          const PopupMenuItem(value:'edit',child:Text('تعديل الجرعة والهدف')),
+                          PopupMenuItem(value:'up',enabled:index>0,child:const Text('تحريك لأعلى')),
+                          PopupMenuItem(value:'down',enabled:index<attached.length-1,child:const Text('تحريك لأسفل')),
+                          const PopupMenuItem(value:'remove',child:Text('إزالة من الوحدة')),
+                        ]),
+                      ));
+                    }),
                     Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()=>_addExerciseToSession(u),icon:const Icon(Icons.add),label:const Text('إضافة تمرين من المكتبة المعتمدة'))),
                   ]));
                 }),

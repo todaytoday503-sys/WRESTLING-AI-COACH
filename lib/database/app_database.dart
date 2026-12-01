@@ -581,6 +581,38 @@ class AppDatabase {
         ORDER BY se.order_index ASC, se.id ASC
       ''', [sessionId]);
 
+  Future<int> updateSessionExercise(int id, {
+    required String objectiveLink, required int sets, required String reps,
+    int? workSeconds, required int restSeconds, required String intensity,
+    String? coachNotes,
+  }) async {
+    if (sets < 1 || restSeconds < 0 || (workSeconds != null && workSeconds < 1)) {
+      throw ArgumentError('تحقق من المجموعات وأزمنة العمل والراحة');
+    }
+    return (await database).update('session_exercises', {
+      'objective_link': objectiveLink.trim(), 'sets': sets, 'reps': reps.trim(),
+      'work_seconds': workSeconds, 'rest_seconds': restSeconds,
+      'intensity': intensity, 'coach_notes': coachNotes?.trim(),
+    }, where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<void> moveSessionExercise(int sessionId, int fromIndex, int toIndex) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      final rows = await txn.query('session_exercises',
+        columns: ['id'], where: 'session_id = ?',
+        whereArgs: [sessionId], orderBy: 'order_index ASC, id ASC');
+      if (fromIndex < 0 || fromIndex >= rows.length || toIndex < 0 || toIndex >= rows.length) return;
+      final ids = rows.map((r) => r['id'] as int).toList();
+      final moved = ids.removeAt(fromIndex);
+      ids.insert(toIndex, moved);
+      for (var i = 0; i < ids.length; i++) {
+        await txn.update('session_exercises', {'order_index': i},
+          where: 'id = ?', whereArgs: [ids[i]]);
+      }
+    });
+  }
+
   Future<int> removeExerciseFromSession(int id) async =>
       (await database).delete('session_exercises', where: 'id = ?', whereArgs: [id]);
 

@@ -17,7 +17,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach.db');
     _database = await openDatabase(
       dbPath,
-      version: 6,
+      version: 7,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -103,6 +103,21 @@ class AppDatabase {
       )
     ''');
     await db.execute('''
+      CREATE TABLE IF NOT EXISTS training_methodology_templates(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        template_type TEXT NOT NULL CHECK(template_type IN ('program','unit','time_distribution')),
+        title TEXT NOT NULL,
+        content_json TEXT NOT NULL,
+        source_notes TEXT,
+        status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','approved','archived')),
+        version_number INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        approved_at TEXT,
+        approved_by TEXT
+      )
+    ''');
+    await db.execute('''
       CREATE TABLE IF NOT EXISTS training_load_records(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         session_id INTEGER NOT NULL,
@@ -162,6 +177,7 @@ class AppDatabase {
     final programs = await db.query('training_programs', orderBy: 'id');
     final sessions = await db.query('training_sessions', orderBy: 'id');
     final trainingLoads = await db.query('training_load_records', orderBy: 'id');
+    final methodologyTemplates = await db.query('training_methodology_templates', orderBy: 'id');
     return jsonEncode({
       'format': 'WRESTLING_AI_COACH_BACKUP',
       'version': 1,
@@ -173,6 +189,7 @@ class AppDatabase {
       'training_programs': programs,
       'training_sessions': sessions,
       'training_load_records': trainingLoads,
+      'training_methodology_templates': methodologyTemplates,
     });
   }
 
@@ -200,10 +217,12 @@ class AppDatabase {
     final programs = decoded['training_programs'] == null ? <Map<String, Object?>>[] : rows('training_programs');
     final sessions = decoded['training_sessions'] == null ? <Map<String, Object?>>[] : rows('training_sessions');
     final trainingLoads = decoded['training_load_records'] == null ? <Map<String, Object?>>[] : rows('training_load_records');
+    final methodologyTemplates = decoded['training_methodology_templates'] == null ? <Map<String, Object?>>[] : rows('training_methodology_templates');
 
     final db = await database;
     await db.transaction((txn) async {
       await txn.delete('training_load_records');
+      await txn.delete('training_methodology_templates');
       await txn.delete('training_sessions');
       await txn.delete('training_programs');
       await txn.delete('test_records');
@@ -232,9 +251,84 @@ class AppDatabase {
       for (final row in trainingLoads) {
         await txn.insert('training_load_records', row, conflictAlgorithm: ConflictAlgorithm.replace);
       }
+      for (final row in methodologyTemplates) {
+        await txn.insert('training_methodology_templates', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
     });
   }
 
+
+
+  /// Stores the coach's own training-design examples as structured reference
+  /// templates. These are methodology references, not an AI model training job.
+  Future<int> addMethodologyTemplate({
+    required String templateType,
+    required String title,
+    required String contentJson,
+    String? sourceNotes,
+  }) async {
+    const allowed = {'program', 'unit', 'time_distribution'};
+    if (!allowed.contains(templateType)) {
+      throw ArgumentError('نوع النموذج التدريبي غير مدعوم');
+    }
+    final decoded = jsonDecode(contentJson);
+    if (decoded is! Map && decoded is! List) {
+      throw const FormatException('محتوى النموذج يجب أن يكون كائنًا أو قائمة JSON');
+    }
+    final now = DateTime.now().toIso8601String();
+    return (await database).insert('training_methodology_templates', {
+      'template_type': templateType,
+      'title': title.trim(),
+      'content_json': contentJson,
+      'source_notes': sourceNotes,
+      'status': 'draft',
+      'version_number': 1,
+      'created_at': now,
+      'updated_at': now,
+    });
+  }
+
+  Future<List<Map<String, Object?>>> getMethodologyTemplates({
+    String? templateType,
+    bool includeArchived = false,
+  }) async {
+    final where = <String>[];
+    final args = <Object?>[];
+    if (templateType != null) {
+      where.add('template_type = ?');
+      args.add(templateType);
+    }
+    if (!includeArchived) where.add("status != 'archived'");
+    return (await database).query(
+      'training_methodology_templates',
+      where: where.isEmpty ? null : where.join(' AND '),
+      whereArgs: args.isEmpty ? null : args,
+      orderBy: 'template_type ASC, version_number DESC, id DESC',
+    );
+  }
+
+  Future<int> updateMethodologyTemplateStatus(
+    int id, {
+    required String status,
+    String? approvedBy,
+  }) async {
+    const allowed = {'draft', 'approved', 'archived'};
+    if (!allowed.contains(status)) {
+      throw ArgumentError('حالة النموذج غير صحيحة');
+    }
+    final now = DateTime.now().toIso8601String();
+    return (await database).update(
+      'training_methodology_templates',
+      {
+        'status': status,
+        'updated_at': now,
+        'approved_at': status == 'approved' ? now : null,
+        'approved_by': status == 'approved' ? approvedBy : null,
+      },
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
 
   Future<int> addTrainingProgram({required String name, required String startDate, String? season, String? endDate, String? objective}) async {
     return (await database).insert('training_programs', {

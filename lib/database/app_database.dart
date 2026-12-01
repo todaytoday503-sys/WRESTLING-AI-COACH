@@ -766,6 +766,32 @@ class AppDatabase {
   Future<List<Map<String, Object?>>> getTrainingPrograms() async =>
       (await database).query('training_programs', orderBy: 'start_date DESC, id DESC');
 
+  Future<int> updateTrainingProgram(
+    int id, {required String name, String? season, required String startDate,
+    String? endDate, required String objective}
+  ) async {
+    if (name.trim().isEmpty || objective.trim().isEmpty) {
+      throw ArgumentError('اسم البرنامج والهدف العام مطلوبان');
+    }
+    if (endDate != null && DateTime.parse(endDate).isBefore(DateTime.parse(startDate))) {
+      throw ArgumentError('تاريخ نهاية البرنامج لا يسبق تاريخ بدايته');
+    }
+    final db = await database;
+    return db.transaction((txn) async {
+      final result = await txn.update('training_programs', {
+        'name': name.trim(), 'season': season?.trim().isEmpty == true ? null : season?.trim(),
+        'start_date': startDate, 'end_date': endDate,
+        'objective': objective.trim(),
+      }, where: 'id = ?', whereArgs: [id]);
+      if (result > 0) {
+        await _invalidateProgramReview(txn, id, reason: 'تعديل اسم البرنامج أو موسمه أو مدته أو هدفه');
+      }
+      return result;
+    });
+  }
+
+
+
   Future<int> deleteTrainingProgram(int id) async =>
       (await database).delete('training_programs', where: 'id = ?', whereArgs: [id]);
 
@@ -954,8 +980,23 @@ class AppDatabase {
   Future<List<Map<String,Object?>>> getTrainingSessionReviews(int sessionId) async =>
       (await database).query('training_session_reviews', where:'session_id = ?', whereArgs:[sessionId], orderBy:'created_at DESC, id DESC');
 
-  Future<int> updateTrainingSessionStatus(int id, {required bool completed}) async =>
-      (await database).update('training_sessions', {'completed': completed ? 1 : 0}, where: 'id = ?', whereArgs: [id]);
+  Future<int> updateTrainingSessionStatus(int id, {required bool completed}) async {
+    final db = await database;
+    if (completed) {
+      final rows = await db.rawQuery('''
+        SELECT s.review_status AS session_status, p.review_status AS program_status
+        FROM training_sessions s
+        JOIN training_programs p ON p.id = s.program_id
+        WHERE s.id = ? LIMIT 1
+      ''', [id]);
+      if (rows.isEmpty) throw StateError('الوحدة التدريبية غير موجودة');
+      if (rows.first['program_status'] != 'approved' || rows.first['session_status'] != 'approved') {
+        throw StateError('لا يمكن تسجيل تنفيذ الوحدة قبل اعتماد البرنامج والوحدة من المدرب');
+      }
+    }
+    return db.update('training_sessions', {'completed': completed ? 1 : 0},
+      where: 'id = ?', whereArgs: [id]);
+  }
 
   Future<int> deleteTrainingSession(int id) async {
     final db = await database;

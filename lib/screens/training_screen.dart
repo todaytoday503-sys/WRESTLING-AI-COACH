@@ -47,6 +47,51 @@ class _TrainingScreenState extends State<TrainingScreen> {
     name.dispose(); season.dispose(); objective.dispose();
   }
 
+  Future<void> _editProgram(Map<String,Object?> program) async {
+    final name = TextEditingController(text: program['name']?.toString() ?? '');
+    final season = TextEditingController(text: program['season']?.toString() ?? '');
+    final objective = TextEditingController(text: program['objective']?.toString() ?? '');
+    DateTime start = DateTime.tryParse(program['start_date']?.toString() ?? '') ?? DateTime.now();
+    DateTime? end = DateTime.tryParse(program['end_date']?.toString() ?? '');
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setDialog) => AlertDialog(
+        title: const Text('تعديل بيانات البرنامج'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: name, decoration: const InputDecoration(labelText: 'اسم البرنامج *')),
+          TextField(controller: season, decoration: const InputDecoration(labelText: 'الموسم / السنة')),
+          TextField(controller: objective, maxLines: 2, decoration: const InputDecoration(labelText: 'الهدف العام *')),
+          ListTile(title: const Text('تاريخ البداية'), subtitle: Text(_date(start)), trailing: IconButton(icon: const Icon(Icons.calendar_month), onPressed: () async {
+            final x = await showDatePicker(context: ctx, initialDate: start, firstDate: DateTime(2000), lastDate: DateTime(2100));
+            if (x != null) setDialog(() => start = x);
+          })),
+          ListTile(title: const Text('تاريخ النهاية'), subtitle: Text(end == null ? 'لم يحدد' : _date(end!)), trailing: Wrap(children: [
+            if (end != null) IconButton(icon: const Icon(Icons.clear), onPressed: () => setDialog(() => end = null)),
+            IconButton(icon: const Icon(Icons.event_available), onPressed: () async {
+              final x = await showDatePicker(context: ctx, initialDate: end ?? start, firstDate: start, lastDate: DateTime(2100));
+              if (x != null) setDialog(() => end = x);
+            }),
+          ])),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, name.text.trim().isNotEmpty && objective.text.trim().isNotEmpty && (end == null || !end!.isBefore(start))), child: const Text('حفظ التعديلات')),
+        ],
+      ),
+    ));
+    if (ok == true) {
+      try {
+        await AppDatabase.instance.updateTrainingProgram(
+          program['id'] as int, name: name.text, season: season.text,
+          startDate: start.toIso8601String(), endDate: end?.toIso8601String(),
+          objective: objective.text,
+        );
+        if (mounted) setState(_load);
+        _message('تم تحديث بيانات البرنامج، ويلزم إرساله للمراجعة واعتماده من جديد.');
+      } catch (e) { _message('تعذر تعديل البرنامج: $e'); }
+    }
+    name.dispose(); season.dispose(); objective.dispose();
+  }
+
   Future<void> _addSession(Map<String,Object?> p) async {
     final objective = TextEditingController();
     final minutes = TextEditingController(text: '90');
@@ -368,8 +413,12 @@ class _TrainingScreenState extends State<TrainingScreen> {
   }
 
   Future<void> _toggle(Map<String,Object?> unit, bool value) async {
-    await AppDatabase.instance.updateTrainingSessionStatus(unit['id'] as int, completed:value);
-    if(mounted)setState(_load);
+    try {
+      await AppDatabase.instance.updateTrainingSessionStatus(unit['id'] as int, completed:value);
+      if(mounted)setState(_load);
+    } catch (e) {
+      _message(e.toString().replaceFirst('Bad state: ', ''));
+    }
   }
 
   @override
@@ -392,7 +441,11 @@ class _TrainingScreenState extends State<TrainingScreen> {
           children:[
             if((p['objective'] as String?)?.isNotEmpty==true) Align(alignment:Alignment.centerRight,child:Text('الهدف: ' + (p['objective'] as String))),
             _programReviewPanel(p),
-            Row(children:[Expanded(child:OutlinedButton.icon(onPressed:()=>_addSession(p),icon:const Icon(Icons.add),label:const Text('إضافة وحدة'))),IconButton(onPressed:()=>_deleteProgram(p),icon:const Icon(Icons.delete_outline,color:Colors.red))]),
+            Row(children:[
+              Expanded(child:OutlinedButton.icon(onPressed:()=>_addSession(p),icon:const Icon(Icons.add),label:const Text('إضافة وحدة'))),
+              IconButton(tooltip:'تعديل بيانات البرنامج',onPressed:()=>_editProgram(p),icon:const Icon(Icons.edit_outlined)),
+              IconButton(tooltip:'حذف البرنامج',onPressed:()=>_deleteProgram(p),icon:const Icon(Icons.delete_outline,color:Colors.red)),
+            ]),
             FutureBuilder<List<Map<String,Object?>>>(future:AppDatabase.instance.getTrainingSessions(p['id'] as int),builder:(context,units){
               if(units.connectionState!=ConnectionState.done)return const LinearProgressIndicator();
               final list=units.data ?? [];

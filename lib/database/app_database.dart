@@ -966,6 +966,16 @@ class AppDatabase {
     });
   }
 
+  Future<List<Map<String, Object?>>> getScientificReferencePages(int referenceId) async {
+    return (await database).query(
+      'scientific_reference_pages',
+      columns: ['page_number', 'page_text'],
+      where: 'reference_id = ?',
+      whereArgs: [referenceId],
+      orderBy: 'page_number ASC',
+    );
+  }
+
   Future<List<Map<String, Object?>>> getReferencePageMatches(int referenceId, String query) async {
     final term = query.trim();
     if (term.isEmpty) return [];

@@ -17,7 +17,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach.db');
     _database = await openDatabase(
       dbPath,
-      version: 5,
+      version: 6,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -142,6 +142,11 @@ class AppDatabase {
     if (!columns.contains('wrestling_style')) {
       await db.execute(
         "ALTER TABLE athletes ADD COLUMN wrestling_style TEXT NOT NULL DEFAULT 'حرة'",
+      );
+    }
+    if (!columns.contains('training_experience_years')) {
+      await db.execute(
+        'ALTER TABLE athletes ADD COLUMN training_experience_years REAL',
       );
     }
   }

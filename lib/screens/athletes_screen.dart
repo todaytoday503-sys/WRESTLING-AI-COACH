@@ -33,6 +33,7 @@ class _AthletesScreenState extends State<AthletesScreen> {
     final name = TextEditingController();
     final birth = TextEditingController();
     final height = TextEditingController();
+    final trainingAge = TextEditingController();
     final maturity = TextEditingController();
     final notes = TextEditingController();
     int? selectedTeamId;
@@ -97,6 +98,11 @@ class _AthletesScreenState extends State<AthletesScreen> {
                     decoration: const InputDecoration(labelText: 'الطول (سم)'),
                   ),
                   TextFormField(
+                    controller: trainingAge,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'العمر التدريبي (سنوات)'),
+                  ),
+                  TextFormField(
                     controller: maturity,
                     decoration: const InputDecoration(
                       labelText: 'النضج البيولوجي (اختياري)',
@@ -121,6 +127,16 @@ class _AthletesScreenState extends State<AthletesScreen> {
                 final heightValue = height.text.trim().isEmpty
                     ? null
                     : double.tryParse(height.text.trim().replaceAll(',', '.'));
+                final trainingAgeValue = trainingAge.text.trim().isEmpty
+                    ? null
+                    : double.tryParse(trainingAge.text.trim().replaceAll(',', '.'));
+                if (trainingAge.text.trim().isNotEmpty &&
+                    (trainingAgeValue == null || trainingAgeValue < 0)) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('أدخل عمراً تدريبياً صحيحاً بالسنوات')),
+                  );
+                  return;
+                }
                 if (height.text.trim().isNotEmpty &&
                     (heightValue == null || heightValue <= 0)) {
                   ScaffoldMessenger.of(context).showSnackBar(
@@ -134,6 +150,7 @@ class _AthletesScreenState extends State<AthletesScreen> {
                     name: name.text.trim(),
                     birthDate: birth.text.trim().isEmpty ? null : birth.text.trim(),
                     heightCm: heightValue,
+                    trainingExperienceYears: trainingAgeValue,
                     biologicalMaturity: maturity.text.trim().isEmpty
                         ? null
                         : maturity.text.trim(),
@@ -157,6 +174,7 @@ class _AthletesScreenState extends State<AthletesScreen> {
     name.dispose();
     birth.dispose();
     height.dispose();
+    trainingAge.dispose();
     maturity.dispose();
     notes.dispose();
 
@@ -172,6 +190,7 @@ class _AthletesScreenState extends State<AthletesScreen> {
     final name = TextEditingController(text: athlete.name);
     final birth = TextEditingController(text: athlete.birthDate ?? '');
     final height = TextEditingController(text: athlete.heightCm?.toString() ?? '');
+    final trainingAge = TextEditingController(text: athlete.trainingExperienceYears?.toString() ?? '');
     final maturity = TextEditingController(text: athlete.biologicalMaturity ?? '');
     final notes = TextEditingController(text: athlete.notes ?? '');
     int? selectedTeamId = athlete.teamId;
@@ -199,6 +218,7 @@ class _AthletesScreenState extends State<AthletesScreen> {
               ),
               TextFormField(controller: birth, decoration: const InputDecoration(labelText: 'تاريخ الميلاد YYYY-MM-DD')),
               TextFormField(controller: height, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'الطول (سم)')),
+              TextFormField(controller: trainingAge, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'العمر التدريبي (سنوات)')),
               TextFormField(controller: maturity, decoration: const InputDecoration(labelText: 'النضج البيولوجي')),
               TextFormField(controller: notes, decoration: const InputDecoration(labelText: 'ملاحظات')),
             ])),
@@ -208,6 +228,11 @@ class _AthletesScreenState extends State<AthletesScreen> {
             FilledButton(onPressed: () async {
               if (!formKey.currentState!.validate()) return;
               final h = height.text.trim().isEmpty ? null : double.tryParse(height.text.trim().replaceAll(',', '.'));
+              final trainingYears = trainingAge.text.trim().isEmpty ? null : double.tryParse(trainingAge.text.trim().replaceAll(',', '.'));
+              if (trainingAge.text.trim().isNotEmpty && (trainingYears == null || trainingYears < 0)) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('أدخل عمراً تدريبياً صحيحاً بالسنوات')));
+                return;
+              }
               if (height.text.trim().isNotEmpty && (h == null || h <= 0)) {
                 ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('أدخل طولاً صحيحاً')));
                 return;
@@ -216,6 +241,7 @@ class _AthletesScreenState extends State<AthletesScreen> {
                 id: athlete.id, name: name.text.trim(),
                 birthDate: birth.text.trim().isEmpty ? null : birth.text.trim(),
                 heightCm: h,
+                trainingExperienceYears: trainingYears,
                 biologicalMaturity: maturity.text.trim().isEmpty ? null : maturity.text.trim(),
                 notes: notes.text.trim().isEmpty ? null : notes.text.trim(),
                 createdAt: athlete.createdAt, teamId: selectedTeamId, wrestlingStyle: style,
@@ -226,7 +252,7 @@ class _AthletesScreenState extends State<AthletesScreen> {
         ),
       ),
     );
-    name.dispose(); birth.dispose(); height.dispose(); maturity.dispose(); notes.dispose();
+    name.dispose(); birth.dispose(); height.dispose(); trainingAge.dispose(); maturity.dispose(); notes.dispose();
     if (saved == true && mounted) setState(load);
   }
 
@@ -293,6 +319,7 @@ class _AthletesScreenState extends State<AthletesScreen> {
                 if (athlete.birthDate != null && athlete.birthDate!.isNotEmpty)
                   'الميلاد: ${athlete.birthDate}',
                 if (athlete.heightCm != null) 'الطول: ${athlete.heightCm} سم',
+                if (athlete.trainingExperienceYears != null) 'العمر التدريبي: ${athlete.trainingExperienceYears} سنة',
                 if (athlete.biologicalMaturity != null &&
                     athlete.biologicalMaturity!.isNotEmpty)
                   'النضج: ${athlete.biologicalMaturity}',

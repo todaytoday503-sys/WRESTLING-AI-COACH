@@ -103,6 +103,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
           _line('الفريق', athlete.teamName ?? 'بدون فريق', font),
           _line('تاريخ الميلاد', _date(athlete.birthDate), font),
           _line('الطول', athlete.heightCm == null ? 'غير مسجل' : '${athlete.heightCm} سم', font),
+          _line('العمر التدريبي', athlete.trainingExperienceYears == null ? 'غير مسجل' : '${athlete.trainingExperienceYears} سنة', font),
           _line('النضج البيولوجي', athlete.biologicalMaturity ?? 'غير مسجل', font),
           _line('ملاحظات', athlete.notes ?? 'لا توجد', font),
           pw.SizedBox(height: 16),

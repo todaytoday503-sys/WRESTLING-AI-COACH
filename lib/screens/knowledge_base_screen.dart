@@ -2,7 +2,16 @@ import 'package:flutter/material.dart';
 import '../database/app_database.dart';
 
 class KnowledgeBaseScreen extends StatefulWidget {
-  const KnowledgeBaseScreen({super.key});
+  final int? initialReferenceId;
+  final String? initialSourcePage;
+  final String? initialEvidenceExcerpt;
+
+  const KnowledgeBaseScreen({
+    super.key,
+    this.initialReferenceId,
+    this.initialSourcePage,
+    this.initialEvidenceExcerpt,
+  });
   @override
   State<KnowledgeBaseScreen> createState() => _KnowledgeBaseScreenState();
 }
@@ -15,7 +24,15 @@ class _KnowledgeBaseScreenState extends State<KnowledgeBaseScreen> {
   String wrestlingStyle = 'كلاهما';
 
   @override
-  void initState() { super.initState(); load(); }
+  void initState() {
+    super.initState();
+    load();
+    if (widget.initialReferenceId != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) addRule();
+      });
+    }
+  }
   @override
   void dispose() { search.dispose(); super.dispose(); }
   void load() {
@@ -49,9 +66,13 @@ class _KnowledgeBaseScreenState extends State<KnowledgeBaseScreen> {
       'title': TextEditingController(), 'rule': TextEditingController(),
       'domain': TextEditingController(), 'capacity': TextEditingController(),
       'conditions': TextEditingController(), 'cautions': TextEditingController(),
-      'page': TextEditingController(), 'note': TextEditingController(),
+      'page': TextEditingController(text: widget.initialSourcePage ?? ''),
+      'note': TextEditingController(text: widget.initialEvidenceExcerpt ?? ''),
     };
-    int referenceId = refs.first['id'] as int;
+    final preferredReference = refs.where((r) => r['id'] == widget.initialReferenceId);
+    int referenceId = preferredReference.isNotEmpty
+        ? preferredReference.first['id'] as int
+        : refs.first['id'] as int;
     String age = 'براعم وناشئون', style = 'كلاهما', evidence = 'غير محدد';
     final ok = await showDialog<bool>(context: context, builder: (ctx) =>
       StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(

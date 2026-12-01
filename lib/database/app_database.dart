@@ -17,7 +17,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach.db');
     _database = await openDatabase(
       dbPath,
-      version: 18,
+      version: 19,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -33,6 +33,7 @@ class AppDatabase {
         await _ensureSessionReviewColumns(db);
         await _ensureProgramReviewColumns(db);
         await _ensureSessionTimingColumns(db);
+        await _ensureReferenceFileColumns(db);
       },
     );
 
@@ -280,10 +281,26 @@ class AppDatabase {
         doi TEXT,
         source_url TEXT,
         quality_notes TEXT,
+        file_path TEXT,
+        file_name TEXT,
+        file_size INTEGER,
+        processing_status TEXT NOT NULL DEFAULT 'metadata_only',
+        extracted_character_count INTEGER NOT NULL DEFAULT 0,
         review_status TEXT NOT NULL DEFAULT 'pending_review'
           CHECK(review_status IN ('pending_review','source_verified','approved','rejected')),
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS scientific_reference_pages(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        reference_id INTEGER NOT NULL,
+        page_number INTEGER NOT NULL,
+        page_text TEXT NOT NULL,
+        FOREIGN KEY(reference_id) REFERENCES scientific_references(id) ON DELETE CASCADE,
+        UNIQUE(reference_id, page_number)
       )
     ''');
 
@@ -631,6 +648,7 @@ class AppDatabase {
     final exerciseLibrary = await db.query('exercise_library', orderBy: 'id');
     final sessionExercises = await db.query('session_exercises', orderBy: 'id');
     final scientificReferences = await db.query('scientific_references', orderBy: 'id');
+    final scientificReferencePages = await db.query('scientific_reference_pages', orderBy: 'reference_id, page_number');
     final knowledgeRules = await db.query('knowledge_rules', orderBy: 'id');
     final knowledgeRuleSources = await db.query('knowledge_rule_sources', orderBy: 'id');
     final exerciseKnowledgeLinks = await db.query('exercise_knowledge_links', orderBy: 'id');
@@ -653,6 +671,7 @@ class AppDatabase {
       'exercise_library': exerciseLibrary,
       'session_exercises': sessionExercises,
       'scientific_references': scientificReferences,
+      'scientific_reference_pages': scientificReferencePages,
       'knowledge_rules': knowledgeRules,
       'knowledge_rule_sources': knowledgeRuleSources,
       'exercise_knowledge_links': exerciseKnowledgeLinks,
@@ -691,6 +710,7 @@ class AppDatabase {
     final exerciseLibrary = decoded['exercise_library'] == null ? <Map<String, Object?>>[] : rows('exercise_library');
     final sessionExercises = decoded['session_exercises'] == null ? <Map<String, Object?>>[] : rows('session_exercises');
     final scientificReferences = decoded['scientific_references'] == null ? <Map<String, Object?>>[] : rows('scientific_references');
+    final scientificReferencePages = decoded['scientific_reference_pages'] == null ? <Map<String, Object?>>[] : rows('scientific_reference_pages');
     final knowledgeRules = decoded['knowledge_rules'] == null ? <Map<String, Object?>>[] : rows('knowledge_rules');
     final knowledgeRuleSources = decoded['knowledge_rule_sources'] == null ? <Map<String, Object?>>[] : rows('knowledge_rule_sources');
     final exerciseKnowledgeLinks = decoded['exercise_knowledge_links'] == null ? <Map<String, Object?>>[] : rows('exercise_knowledge_links');
@@ -704,6 +724,7 @@ class AppDatabase {
       await txn.delete('exercise_knowledge_links');
       await txn.delete('knowledge_rule_sources');
       await txn.delete('knowledge_rules');
+      await txn.delete('scientific_reference_pages');
       await txn.delete('scientific_references');
       await txn.delete('exercise_library');
       await txn.delete('training_methodology_templates');
@@ -761,6 +782,12 @@ class AppDatabase {
       }
       for (final row in sessionExercises) {
         await txn.insert('session_exercises', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final row in scientificReferences) {
+        await txn.insert('scientific_references', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final row in scientificReferencePages) {
+        await txn.insert('scientific_reference_pages', row, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       for (final row in knowledgeRules) {
         await txn.insert('knowledge_rules', row, conflictAlgorithm: ConflictAlgorithm.replace);
@@ -885,6 +912,42 @@ class AppDatabase {
     });
   }
 
+  Future<void> attachScientificReferencePdf({
+    required int referenceId,
+    required String filePath,
+    required String fileName,
+    required int fileSize,
+    required List<String> pageTexts,
+  }) async {
+    final db = await database;
+    final usablePages = pageTexts.asMap().entries
+        .where((entry) => entry.value.trim().isNotEmpty).toList();
+    final totalChars = usablePages.fold<int>(0, (sum, entry) => sum + entry.value.length);
+    await db.transaction((txn) async {
+      await txn.delete('scientific_reference_pages', where: 'reference_id = ?', whereArgs: [referenceId]);
+      for (final entry in usablePages) {
+        await txn.insert('scientific_reference_pages', {
+          'reference_id': referenceId, 'page_number': entry.key + 1, 'page_text': entry.value,
+        });
+      }
+      await txn.update('scientific_references', {
+        'file_path': filePath, 'file_name': fileName, 'file_size': fileSize,
+        'processing_status': totalChars > 0 ? 'indexed' : 'needs_ocr',
+        'extracted_character_count': totalChars,
+        'updated_at': DateTime.now().toIso8601String(),
+      }, where: 'id = ?', whereArgs: [referenceId]);
+    });
+  }
+
+  Future<List<Map<String, Object?>>> getReferencePageMatches(int referenceId, String query) async {
+    final term = query.trim();
+    if (term.isEmpty) return [];
+    return (await database).query('scientific_reference_pages',
+      columns: ['page_number', 'page_text'],
+      where: 'reference_id = ? AND page_text LIKE ?',
+      whereArgs: [referenceId, '%$term%'], orderBy: 'page_number');
+  }
+
   Future<List<Map<String, Object?>>> getScientificReferences({
     String? search,
     String? reviewStatus,
@@ -894,8 +957,8 @@ class AppDatabase {
     final args = <Object?>[];
     if (search != null && search.trim().isNotEmpty) {
       final q = '%${search.trim()}%';
-      where.add('(title LIKE ? OR authors LIKE ? OR topic LIKE ? OR publisher LIKE ?)');
-      args.addAll([q,q,q,q]);
+      where.add('(title LIKE ? OR authors LIKE ? OR topic LIKE ? OR publisher LIKE ? OR id IN (SELECT reference_id FROM scientific_reference_pages WHERE page_text LIKE ?))');
+      args.addAll([q,q,q,q,q]);
     }
     if (reviewStatus != null && reviewStatus != 'الكل') {
       where.add('review_status = ?');

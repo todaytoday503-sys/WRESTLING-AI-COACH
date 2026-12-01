@@ -122,6 +122,7 @@ class _KnowledgeBaseScreenState extends State<KnowledgeBaseScreen> {
 
   Future<void> showRuleDetails(Map<String, Object?> item) async {
     final sources = await AppDatabase.instance.getKnowledgeRuleSources(item['id'] as int);
+    final reviewHistory = await AppDatabase.instance.getKnowledgeRuleReviews(item['id'] as int);
     if (!mounted) return;
     showDialog<void>(context: context, builder: (ctx) => AlertDialog(
       title: Text(item['title']?.toString() ?? ''),
@@ -156,6 +157,13 @@ class _KnowledgeBaseScreenState extends State<KnowledgeBaseScreen> {
                 Text('وجه الاستدلال: ${source['evidence_note']}'),
             ]),
           )),
+          const Divider(),
+          const Text('سجل المراجعة والاعتماد', style: TextStyle(fontWeight: FontWeight.bold)),
+          if (reviewHistory.isEmpty) const Text('لم تسجل مراجعات سابقة.'),
+          ...reviewHistory.map((entry) => Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text('${statusLabel(entry['action']?.toString() ?? 'draft')} — ${entry['reviewer']} — ${entry['created_at']}${(entry['notes']?.toString() ?? '').isEmpty ? '' : '\\n${entry['notes']}'}'),
+          )),
           if ((item['review_notes']?.toString() ?? '').isNotEmpty) ...[
             const Divider(),
             const Text('ملاحظات المراجعة', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -174,6 +182,7 @@ class _KnowledgeBaseScreenState extends State<KnowledgeBaseScreen> {
     final result = await showDialog<String>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setDialog)=>AlertDialog(
       title:const Text('مراجعة القاعدة العلمية'),
       content:Column(mainAxisSize:MainAxisSize.min,children:[
+        const Text('يجب إدخال اسم المراجع لتوثيق الإجراء في سجل القاعدة.'),
         Text(item['title']?.toString()??''),
         TextField(controller:reviewer,decoration:const InputDecoration(labelText:'اسم المدرب / المراجع *')),
         DropdownButtonFormField<String>(value:next,decoration:const InputDecoration(labelText:'الحالة'),items:const [
@@ -186,7 +195,7 @@ class _KnowledgeBaseScreenState extends State<KnowledgeBaseScreen> {
       ]),
       actions:[
         TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إلغاء')),
-        FilledButton(onPressed:()=>Navigator.pop(ctx,next),child:const Text('حفظ')),
+        FilledButton(onPressed:()=> reviewer.text.trim().isNotEmpty ? Navigator.pop(ctx,next) : setDialog(() {}),child:const Text('حفظ')),
       ],
     )));
     if(result!=null) {

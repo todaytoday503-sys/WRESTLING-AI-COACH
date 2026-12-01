@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import '../database/app_database.dart';
 import '../models/athlete.dart';
@@ -133,12 +135,20 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       for (final athlete in selectedAthletes) {
         final records = await db.getTests(athlete.id!);
         final latestByTest = <String, Map<String, Object?>>{};
+        final latestSkillByName = <String, Map<String, dynamic>>{};
         var skillAssessments = 0;
         var physicalTests = 0;
         for (final record in records) {
-          final metadata = record['values_json']?.toString() ?? '';
-          if (metadata.contains('"record_type"') && metadata.contains('skill_assessment')) {
+          final metadataText = record['values_json']?.toString() ?? '';
+          Map<String, dynamic> metadata = <String, dynamic>{};
+          try {
+            final decoded = jsonDecode(metadataText);
+            if (decoded is Map) metadata = Map<String, dynamic>.from(decoded);
+          } catch (_) {}
+          if (metadata['record_type'] == 'skill_assessment') {
             skillAssessments++;
+            final skillName = metadata['skill']?.toString() ?? record['test_name']?.toString() ?? 'مهارة غير مسماة';
+            latestSkillByName.putIfAbsent(skillName, () => metadata);
           } else {
             physicalTests++;
           }
@@ -150,8 +160,34 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           final unit = entry.value['unit']?.toString() ?? '';
           return '${entry.key}: ${value ?? 'غير مسجل'} $unit';
         }).join('؛ ');
+        final weakSkills = <String>[];
+        final dimensionTotals = <String, List<double>>{};
+        for (final entry in latestSkillByName.entries) {
+          final ratings = entry.value['ratings'];
+          if (ratings is Map) {
+            final values = ratings.values.map((v) => double.tryParse(v.toString()))
+                .whereType<double>().toList();
+            if (values.isNotEmpty) {
+              final average = values.reduce((a, b) => a + b) / values.length;
+              if (average < 3.0) weakSkills.add('${entry.key} (${average.toStringAsFixed(1)}/5)');
+            }
+            ratings.forEach((key, value) {
+              final score = double.tryParse(value.toString());
+              if (score != null) dimensionTotals.putIfAbsent(key.toString(), () => <double>[]).add(score);
+            });
+          }
+        }
+        final weakDimensions = dimensionTotals.entries
+            .map((e) => MapEntry(e.key, e.value.reduce((a, b) => a + b) / e.value.length))
+            .where((e) => e.value < 3.0)
+            .toList()
+          ..sort((a, b) => a.value.compareTo(b.value));
+        final prioritySummary = [
+          if (weakSkills.isNotEmpty) 'مهارات تحتاج متابعة وفق آخر تقييم وصفي: ${weakSkills.take(3).join('، ')}',
+          if (weakDimensions.isNotEmpty) 'جوانب تقييم أقل من 3/5: ${weakDimensions.take(3).map((e) => '${e.key} (${e.value.toStringAsFixed(1)}/5)').join('، ')}',
+        ].join(' • ');
         final coverage = 'سجلات القياس: ${records.length} • اختبارات بدنية: $physicalTests • تقييمات مهارية: $skillAssessments';
-        assessmentLines.add('${athlete.name} (${athlete.wrestlingStyle}) — $coverage. ${recentSummary.isEmpty ? 'لا توجد نتائج اختبارات مسجلة بعد؛ يلزم تقييم المصارع قبل تخصيص المحتوى.' : recentSummary}');
+        assessmentLines.add('${athlete.name} (${athlete.wrestlingStyle}) — $coverage. ${recentSummary.isEmpty ? 'لا توجد نتائج اختبارات مسجلة بعد؛ يلزم تقييم المصارع قبل تخصيص المحتوى.' : recentSummary}. ${prioritySummary.isEmpty ? 'لا توجد أولويات مهارية منخفضة محددة من البيانات المتاحة.' : prioritySummary}.');
       }
 
       final endDate = DateTime(_start.year, _start.month + months, _start.day);
@@ -204,11 +240,11 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             phase: phase,
             objective: objective,
             durationMinutes: minutes,
-            intensity: 'متوسطة',
+            intensity: 'غير محددة - يراجعها المدرب',
             warmup: 'يحدد المدرب الإحماء العام والخاص بما يتناسب مع هدف الوحدة وحالة المصارعين.',
             mainContent: content,
             cooldown: 'تهدئة واستعادة تدريجية؛ يحدد المدرب الوسائل المناسبة.',
-            notes: 'مسودة مولدة تنظيميًا. الشدة المسجلة مؤقتة للعرض وليست توصية معتمدة. راجع نتائج المصارعين المختارين في وصف البرنامج قبل تحديد الجرعات.\n$ruleNotes',
+            notes: 'مسودة مولدة تنظيميًا. الشدة غير محددة ويقررها المدرب بعد مراجعة المصارعين ومحتوى الوحدة. راجع نتائج المصارعين المختارين في وصف البرنامج قبل تحديد الجرعات.\n$ruleNotes',
           );
           createdUnits++;
           for (var i = 0; i < chosen.length; i++) {
@@ -236,7 +272,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             'التمرينات المرتبطة من المكتبة المعتمدة: $attachedExercises.\n'
             'القواعد العلمية المعتمدة المتاحة: ${rules.length}.\n\n'
             '${suitableExercises.isEmpty ? 'تنبيه: لا توجد تمرينات معتمدة مستوفية للموقف المصارعي والتركيز الفني؛ أضفها واعتمدها من مكتبة التمرينات ثم اربطها بالوحدات.' : 'راجع التمرينات والجرعات داخل كل وحدة قبل إرسالها للاعتماد.'}\n\n'
-            'لم يتم اعتماد البرنامج أو الوحدات تلقائيًا. الشدة والجرعات تحتاج مراجعة المدرب وربطًا لاحقًا بنتائج كل مصارع.',
+            'تم استخدام آخر التقييمات المهارية الوصفية لإظهار جوانب المتابعة المحتملة فقط؛ لا تمثل درجة أقل من 3/5 معيارًا علميًا عامًا. لم يتم اعتماد البرنامج أو الوحدات تلقائيًا، وتظل مطابقة التمرين والجرعات والشدة والتدرج مسؤولية المدرب.',
           ),
           actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('حسنًا'))],
         ),

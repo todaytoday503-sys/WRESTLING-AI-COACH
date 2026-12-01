@@ -725,6 +725,9 @@ class AppDatabase {
     final scientificReferencePages = await db.query('scientific_reference_pages', orderBy: 'reference_id, page_number');
     final knowledgeRules = await db.query('knowledge_rules', orderBy: 'id');
     final knowledgeRuleSources = await db.query('knowledge_rule_sources', orderBy: 'id');
+    final knowledgeRuleReviews = await db.query('knowledge_rule_reviews', orderBy: 'id');
+    final knowledgeRuleVersions = await db.query('knowledge_rule_versions', orderBy: 'id');
+    final knowledgeRuleChangeLog = await db.query('knowledge_rule_change_log', orderBy: 'id');
     final exerciseKnowledgeLinks = await db.query('exercise_knowledge_links', orderBy: 'id');
     final demoSeedRegistry = await db.query('demo_seed_registry', orderBy: 'seed_key, entity_type, entity_id');
     return jsonEncode({
@@ -748,6 +751,9 @@ class AppDatabase {
       'scientific_reference_pages': scientificReferencePages,
       'knowledge_rules': knowledgeRules,
       'knowledge_rule_sources': knowledgeRuleSources,
+      'knowledge_rule_reviews': knowledgeRuleReviews,
+      'knowledge_rule_versions': knowledgeRuleVersions,
+      'knowledge_rule_change_log': knowledgeRuleChangeLog,
       'exercise_knowledge_links': exerciseKnowledgeLinks,
       'demo_seed_registry': demoSeedRegistry,
     });
@@ -787,6 +793,9 @@ class AppDatabase {
     final scientificReferencePages = decoded['scientific_reference_pages'] == null ? <Map<String, Object?>>[] : rows('scientific_reference_pages');
     final knowledgeRules = decoded['knowledge_rules'] == null ? <Map<String, Object?>>[] : rows('knowledge_rules');
     final knowledgeRuleSources = decoded['knowledge_rule_sources'] == null ? <Map<String, Object?>>[] : rows('knowledge_rule_sources');
+    final knowledgeRuleReviews = decoded['knowledge_rule_reviews'] == null ? <Map<String, Object?>>[] : rows('knowledge_rule_reviews');
+    final knowledgeRuleVersions = decoded['knowledge_rule_versions'] == null ? <Map<String, Object?>>[] : rows('knowledge_rule_versions');
+    final knowledgeRuleChangeLog = decoded['knowledge_rule_change_log'] == null ? <Map<String, Object?>>[] : rows('knowledge_rule_change_log');
     final exerciseKnowledgeLinks = decoded['exercise_knowledge_links'] == null ? <Map<String, Object?>>[] : rows('exercise_knowledge_links');
     final demoSeedRegistry = decoded['demo_seed_registry'] == null ? <Map<String, Object?>>[] : rows('demo_seed_registry');
 
@@ -796,6 +805,9 @@ class AppDatabase {
       await txn.delete('training_load_records');
       await txn.delete('session_exercises');
       await txn.delete('exercise_knowledge_links');
+      await txn.delete('knowledge_rule_change_log');
+      await txn.delete('knowledge_rule_versions');
+      await txn.delete('knowledge_rule_reviews');
       await txn.delete('knowledge_rule_sources');
       await txn.delete('knowledge_rules');
       await txn.delete('scientific_reference_pages');
@@ -868,6 +880,15 @@ class AppDatabase {
       }
       for (final row in knowledgeRuleSources) {
         await txn.insert('knowledge_rule_sources', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final row in knowledgeRuleReviews) {
+        await txn.insert('knowledge_rule_reviews', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final row in knowledgeRuleVersions) {
+        await txn.insert('knowledge_rule_versions', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final row in knowledgeRuleChangeLog) {
+        await txn.insert('knowledge_rule_change_log', row, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       for (final row in exerciseKnowledgeLinks) {
         await txn.insert('exercise_knowledge_links', row, conflictAlgorithm: ConflictAlgorithm.replace);
@@ -1078,11 +1099,49 @@ class AppDatabase {
         throw StateError('بيانات المرجع غير مكتملة');
       }
     }
-    return db.update('scientific_references', {
-      'review_status': reviewStatus,
-      'quality_notes': qualityNotes ?? item['quality_notes'],
-      'updated_at': DateTime.now().toIso8601String(),
-    }, where: 'id = ?', whereArgs: [id]);
+    final now = DateTime.now().toIso8601String();
+    return db.transaction((txn) async {
+      final changed = await txn.update('scientific_references', {
+        'review_status': reviewStatus,
+        'quality_notes': qualityNotes ?? item['quality_notes'],
+        'updated_at': now,
+      }, where: 'id = ?', whereArgs: [id]);
+      // A knowledge rule cannot remain approved when one of its cited
+      // references is downgraded or rejected.
+      if (item['review_status'] == 'approved' && reviewStatus != 'approved') {
+        final linkedRules = await txn.rawQuery(
+          "SELECT DISTINCT k.id FROM knowledge_rules k " +
+          "JOIN knowledge_rule_sources s ON s.rule_id = k.id " +
+          "WHERE s.reference_id = ? AND k.review_status = 'approved'",
+          [id],
+        );
+        for (final linked in linkedRules) {
+          final ruleId = linked['id'] as int;
+          await txn.update('knowledge_rules', {
+            'review_status': 'draft',
+            'approved_by': null,
+            'approved_at': null,
+            'review_notes': 'أُلغي اعتماد القاعدة لأن المرجع الداعم أصبح: $reviewStatus',
+            'updated_at': now,
+          }, where: 'id = ?', whereArgs: [ruleId]);
+          await txn.insert('knowledge_rule_change_log', {
+            'rule_id': ruleId,
+            'action': 'source_status_changed_approval_revoked',
+            'changed_by': 'النظام',
+            'change_reason': 'تغيير حالة المرجع رقم $id من معتمد إلى $reviewStatus',
+            'created_at': now,
+          });
+          await txn.insert('knowledge_rule_reviews', {
+            'rule_id': ruleId,
+            'action': 'draft',
+            'reviewer': 'النظام',
+            'notes': 'أُلغي اعتماد القاعدة تلقائيًا بعد تغيير حالة المرجع الداعم.',
+            'created_at': now,
+          });
+        }
+      }
+      return changed;
+    });
   }
 
 

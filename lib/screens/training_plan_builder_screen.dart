@@ -67,11 +67,58 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
     if (selected != null) setState(() => _start = selected);
   }
 
-  String _phaseFor(int week, int totalWeeks) {
+  List<Map<String, dynamic>> _approvedPhaseSchedule(List<Map<String, Object?>> templates) {
+    for (final template in templates.where((t) => t['status'] == 'approved')) {
+      try {
+        final decoded = jsonDecode(template['content_json']?.toString() ?? '');
+        if (decoded is! Map || decoded['phases'] is! List) continue;
+        final phases = (decoded['phases'] as List).whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
+        final total = phases.fold<double>(0, (sum, phase) => sum + (double.tryParse('${phase['duration_percent']}') ?? 0));
+        if (phases.isNotEmpty && phases.every((p) => (p['name']?.toString().trim().isNotEmpty ?? false) && (double.tryParse('${p['duration_percent']}') ?? 0) > 0) && (total - 100).abs() <= 0.5) return phases;
+      } catch (_) {}
+    }
+    return <Map<String, dynamic>>[];
+  }
+
+  String _phaseFor(int week, int totalWeeks, List<Map<String, dynamic>> schedule) {
+    if (schedule.isNotEmpty) {
+      final progress = ((week + 1) / totalWeeks) * 100;
+      var cumulative = 0.0;
+      for (final phase in schedule) {
+        cumulative += double.parse('${phase['duration_percent']}');
+        if (progress <= cumulative + 0.0001) return phase['name'].toString();
+      }
+      return schedule.last['name'].toString();
+    }
     final ratio = (week + 1) / totalWeeks;
     if (ratio <= 0.34) return 'الإعداد العام';
     if (ratio <= 0.67) return 'الإعداد الخاص';
     return 'ما قبل المنافسات';
+  }
+
+  Map<String, int>? _approvedTimeDistribution(List<Map<String, Object?>> templates, int durationMinutes) {
+    for (final template in templates.where((t) => t['status'] == 'approved')) {
+      try {
+        final decoded = jsonDecode(template['content_json']?.toString() ?? '');
+        if (decoded is! Map) continue;
+        final data = Map<String, dynamic>.from(decoded);
+        final exactDuration = int.tryParse('${data['duration_minutes']}');
+        final warm = int.tryParse('${data['warmup_minutes']}');
+        final main = int.tryParse('${data['main_minutes']}');
+        final cool = int.tryParse('${data['cooldown_minutes']}');
+        if (exactDuration == durationMinutes && warm != null && main != null && cool != null && warm > 0 && main > 0 && cool > 0 && warm + main + cool == durationMinutes) return {'warmup': warm, 'main': main, 'cooldown': cool};
+        final wp = double.tryParse('${data['warmup_percent']}');
+        final mp = double.tryParse('${data['main_percent']}');
+        final cp = double.tryParse('${data['cooldown_percent']}');
+        if (wp != null && mp != null && cp != null && wp > 0 && mp > 0 && cp > 0 && (wp + mp + cp - 100).abs() <= 0.5) {
+          final w = (durationMinutes * wp / 100).round();
+          final c = (durationMinutes * cp / 100).round();
+          final m = durationMinutes - w - c;
+          if (w > 0 && m > 0 && c > 0) return {'warmup': w, 'main': m, 'cooldown': c};
+        }
+      } catch (_) {}
+    }
+    return null;
   }
 
   String _objectiveFor(String phase, int sessionNumber) {
@@ -121,6 +168,12 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
         ageGroup: _ageGroup,
         wrestlingStyle: _style,
       );
+      final programTemplates = await db.getMethodologyTemplates(templateType: 'program');
+      final timeTemplates = await db.getMethodologyTemplates(templateType: 'time_distribution');
+      final phaseSchedule = _approvedPhaseSchedule(programTemplates);
+      final timeDistribution = _approvedTimeDistribution(timeTemplates, minutes);
+      final phaseTemplate = programTemplates.firstWhere((t) => t['status'] == 'approved' && phaseSchedule.isNotEmpty, orElse: () => <String, Object?>{});
+      final timeTemplate = timeTemplates.firstWhere((t) => t['status'] == 'approved' && timeDistribution != null, orElse: () => <String, Object?>{});
       final selectedAthletes = _athletes
           .where((a) => a.id != null && _selectedAthleteIds.contains(a.id))
           .toList();
@@ -212,7 +265,13 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       final assessmentContext = assessmentLines.isEmpty
           ? 'لا توجد ملخصات اختبارات متاحة.'
           : assessmentLines.join('\n');
-      final programObjective = '${_objective.text.trim()}\nالفئة: $_ageGroup • الأسلوب: $_style\n\nتحليل بيانات المصارعين المختارين (عدد السجلات وأحدث نتائج الاختبارات والتقييمات المهارية؛ للاطلاع والمراجعة دون تصنيف معياري):\n$assessmentContext\n\nملاحظة تحليلية: هذه البيانات تصف القياسات المسجلة فقط؛ لا تستنتج مستوى معياريًا أو نضجًا بيولوجيًا، ولا تُستخدم وحدها لتحديد الشدة أو الجرعات. مسودة تخطيط أولية قابلة للتعديل وليست وصفة تدريبية معتمدة.';
+      final methodologyNote = phaseSchedule.isEmpty
+          ? 'لم يُعثر على نموذج برنامج معتمد قابل للقراءة؛ تقسيم المراحل المستخدم هيكل تنظيمي مؤقت متساوٍ، وليس توزيعًا علميًا معتمدًا.'
+          : 'تم استخدام نموذج المراحل المعتمد: ${phaseTemplate['title']}.';
+      final timingNote = timeDistribution == null
+          ? 'لا يوجد نموذج توزيع زمني معتمد مطابق لزمن الوحدة؛ تُترك أزمنة الأجزاء للمدرب.'
+          : 'تم استخدام نموذج التوزيع الزمني المعتمد: ${timeTemplate['title']}.';
+      final programObjective = '${_objective.text.trim()}\nالفئة: $_ageGroup • الأسلوب: $_style\n$methodologyNote\n$timingNote\n\nتحليل بيانات المصارعين المختارين (عدد السجلات وأحدث نتائج الاختبارات والتقييمات المهارية؛ للاطلاع والمراجعة دون تصنيف معياري):\n$assessmentContext\n\nملاحظة تحليلية: هذه البيانات تصف القياسات المسجلة فقط؛ لا تستنتج مستوى معياريًا أو نضجًا بيولوجيًا، ولا تُستخدم وحدها لتحديد الشدة أو الجرعات. مسودة تخطيط أولية قابلة للتعديل وليست وصفة تدريبية معتمدة.';
       final programId = await db.addTrainingProgram(
         name: _name.text.trim(),
         startDate: _start.toIso8601String(),
@@ -225,7 +284,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       var createdUnits = 0;
       var attachedExercises = 0;
       for (var week = 0; week < totalWeeks; week++) {
-        final phase = _phaseFor(week, totalWeeks);
+        final phase = _phaseFor(week, totalWeeks, phaseSchedule);
         for (var day = 0; day < sessionsPerWeek; day++) {
           final offset = week * 7 + ((day * 7) / sessionsPerWeek).floor();
           final date = _start.add(Duration(days: offset));
@@ -257,9 +316,12 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           }
           final chosenPrioritySkills = commonPrioritySkills.where((skill) => chosen.any((exercise) =>
             (exercise['target_capacities']?.toString() ?? '').contains(skill))).toList();
+          final chosenSummary = chosen.map((exercise) =>
+            '• ${exercise['exercise_name'] ?? 'تدريب'} — الموقف: ${exercise['wrestling_situation']} — التركيز الفني: ${exercise['technical_focus']} — المستهدف: ${exercise['target_capacities'] ?? 'غير محدد'}'
+          ).join('\n');
           final content = chosen.isEmpty
               ? 'مسودة محتوى: حدد المدرب التدريبات من مكتبة المصارعة المعتمدة، ثم راجع الجرعات والتدرج قبل اعتماد الوحدة.'
-              : 'تم اختيار تدريبات من المكتبة المعتمدة لهذه المسودة. راجع ترتيبها والجرعات والأحمال قبل الاعتماد.' +
+              : 'التدريبات المختارة من المكتبة المعتمدة لهذه المسودة:\n$chosenSummary\nراجع ترتيبها والجرعات والأحمال قبل الاعتماد.' +
                 (chosenPrioritySkills.isEmpty ? '' : '\nارتباط أولي بأولويات مشتركة في التقييم: ${chosenPrioritySkills.join('، ')}. تحقق من ملاءمة هذا الارتباط قبل الاعتماد.');
           final ruleNotes = rules.take(2).map((r) => '• ${r['title']}: ${r['rule_text']}').join('\n');
           final sessionId = await db.addTrainingSession(
@@ -272,7 +334,10 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             warmup: 'يحدد المدرب الإحماء العام والخاص بما يتناسب مع هدف الوحدة وحالة المصارعين.',
             mainContent: content,
             cooldown: 'تهدئة واستعادة تدريجية؛ يحدد المدرب الوسائل المناسبة.',
-            notes: 'مسودة مولدة تنظيميًا. الشدة غير محددة ويقررها المدرب بعد مراجعة المصارعين ومحتوى الوحدة. راجع نتائج المصارعين المختارين في وصف البرنامج قبل تحديد الجرعات.\n$ruleNotes',
+            warmupMinutes: timeDistribution?['warmup'],
+            mainMinutes: timeDistribution?['main'],
+            cooldownMinutes: timeDistribution?['cooldown'],
+            notes: 'مسودة مولدة تنظيميًا. $methodologyNote $timingNote  الشدة غير محددة ويقررها المدرب بعد مراجعة المصارعين ومحتوى الوحدة. راجع نتائج المصارعين المختارين في وصف البرنامج قبل تحديد الجرعات.\n$ruleNotes',
           );
           createdUnits++;
           for (var i = 0; i < chosen.length; i++) {
@@ -300,7 +365,8 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           content: Text(
             'تم إنشاء البرنامج «${_name.text.trim()}» مع $createdUnits وحدة تدريبية.\n'
             'التدريبات المرتبطة من المكتبة المعتمدة: $attachedExercises.\n'
-            'القواعد العلمية المعتمدة المتاحة: ${rules.length}.\n\n'
+            'القواعد العلمية المعتمدة المتاحة: ${rules.length}.\n'
+            '$methodologyNote\n$timingNote\n\n'
             '${suitableExercises.isEmpty ? 'تنبيه: لا توجد تدريبات معتمدة مستوفية للموقف المصارعي والتركيز الفني؛ أضفها واعتمدها من مكتبة التدريبات ثم اربطها بالوحدات.' : 'راجع التدريبات والجرعات داخل كل وحدة قبل إرسالها للاعتماد.'}\n\n'
             'تم استخدام آخر التقييمات المهارية الوصفية لإظهار جوانب المتابعة المحتملة فقط؛ لا تمثل درجة أقل من 3/5 معيارًا علميًا عامًا. لم يتم اعتماد البرنامج أو الوحدات تلقائيًا، وتظل مطابقة التدريب والجرعات والشدة والتدرج مسؤولية المدرب.',
           ),

@@ -77,6 +77,44 @@ class _AthleteAssessmentScreenState extends State<AthleteAssessmentScreen> {
     return value.toStringAsFixed(value == value.roundToDouble() ? 0 : 2);
   }
 
+  List<_AssessmentTrend> _trends(Iterable<Map<String, Object?>> rows) {
+    final grouped = <String, List<Map<String, Object?>>>{};
+    for (final row in rows) {
+      final name = row['test_name']?.toString().trim() ?? '';
+      final value = row['result_value'];
+      if (name.isEmpty || value is! num) continue;
+      grouped.putIfAbsent(name, () => []).add(row);
+    }
+    final result = <_AssessmentTrend>[];
+    for (final entry in grouped.entries) {
+      final history = entry.value
+        ..sort((a, b) => (a['recorded_at']?.toString() ?? '')
+            .compareTo(b['recorded_at']?.toString() ?? ''));
+      if (history.length < 2) continue;
+      final latest = history.last;
+      final previous = history[history.length - 2];
+      final currentValue = (latest['result_value'] as num).toDouble();
+      final previousValue = (previous['result_value'] as num).toDouble();
+      final metadata = _metadata(latest);
+      final lowerIsBetter = metadata['lower_is_better'] == true;
+      final delta = currentValue - previousValue;
+      final improved = delta == 0 ? null : (lowerIsBetter ? delta < 0 : delta > 0);
+      result.add(_AssessmentTrend(
+        name: entry.key,
+        unit: latest['unit']?.toString() ?? '',
+        current: currentValue,
+        previous: previousValue,
+        delta: delta,
+        improved: improved,
+        history: history.map((row) => (row['result_value'] as num).toDouble()).toList(),
+        date: latest['recorded_at']?.toString(),
+        isSkill: metadata['record_type'] == 'skill_assessment',
+      ));
+    }
+    result.sort((a, b) => a.name.compareTo(b.name));
+    return result;
+  }
+
   Map<String, int> _categoryCounts(Iterable<Map<String, Object?>> rows) {
     final counts = <String, int>{};
     for (final row in rows) {
@@ -99,6 +137,7 @@ class _AthleteAssessmentScreenState extends State<AthleteAssessmentScreen> {
         .where((name) => name.isNotEmpty)
         .toSet();
     final categories = _categoryCounts(physical);
+    final trends = _trends(_records);
 
     return Scaffold(
       appBar: AppBar(title: const Text('ملف التقييم الشامل')),
@@ -175,6 +214,18 @@ class _AthleteAssessmentScreenState extends State<AthleteAssessmentScreen> {
                                 trailing: Chip(label: Text('${entry.value} قياس')),
                               ),
                             )),
+                      const SizedBox(height: 18),
+                      Text('التغير بين آخر قياسين', style: Theme.of(context).textTheme.titleMedium),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'تُقارن النتيجة الأحدث بالقياس السابق للاختبار أو المهارة نفسها. اتجاه التحسن يعتمد على طبيعة الاختبار المسجلة، ولا يمثل تصنيفًا معياريًا.',
+                        style: TextStyle(color: Colors.blueGrey),
+                      ),
+                      const SizedBox(height: 8),
+                      if (trends.isEmpty)
+                        const _EmptyNotice(text: 'يلزم تسجيل قياسين على الأقل للاختبار أو المهارة نفسها حتى يظهر اتجاه التغير.')
+                      else
+                        ...trends.map((trend) => _AssessmentTrendCard(trend: trend, dateLabel: _date(trend.date), number: _number)),
                       const SizedBox(height: 14),
                       Text('أحدث نتائج الاختبارات', style: Theme.of(context).textTheme.titleMedium),
                       const SizedBox(height: 8),
@@ -218,6 +269,105 @@ class _AthleteAssessmentScreenState extends State<AthleteAssessmentScreen> {
                 ),
     );
   }
+}
+
+class _AssessmentTrend {
+  final String name;
+  final String unit;
+  final double current;
+  final double previous;
+  final double delta;
+  final bool? improved;
+  final List<double> history;
+  final String? date;
+  final bool isSkill;
+
+  const _AssessmentTrend({
+    required this.name, required this.unit, required this.current,
+    required this.previous, required this.delta, required this.improved,
+    required this.history, required this.date, required this.isSkill,
+  });
+}
+
+class _AssessmentTrendCard extends StatelessWidget {
+  final _AssessmentTrend trend;
+  final String dateLabel;
+  final String Function(Object?) number;
+
+  const _AssessmentTrendCard({
+    required this.trend, required this.dateLabel, required this.number,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final color = trend.improved == null
+        ? Colors.blueGrey
+        : trend.improved! ? Colors.green.shade700 : Colors.deepOrange;
+    final status = trend.improved == null
+        ? 'ثبات بين القياسين'
+        : trend.improved! ? 'تحسن في النتيجة' : 'انخفاض في النتيجة';
+    final sign = trend.delta > 0 ? '+' : '';
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(trend.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 5),
+            Text('الأحدث: ${number(trend.current)} ${trend.unit}  •  السابق: ${number(trend.previous)} ${trend.unit}'),
+            const SizedBox(height: 4),
+            Text('$status  •  التغير: $sign${number(trend.delta)} ${trend.unit}',
+                style: TextStyle(color: color, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 54,
+              width: double.infinity,
+              child: CustomPaint(painter: _AssessmentSparkline(trend.history)),
+            ),
+            Text('آخر قياس: $dateLabel  •  عدد القياسات: ${trend.history.length}',
+                style: Theme.of(context).textTheme.bodySmall),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AssessmentSparkline extends CustomPainter {
+  final List<double> values;
+  const _AssessmentSparkline(this.values);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (values.length < 2) return;
+    final minValue = values.reduce((a, b) => a < b ? a : b);
+    final maxValue = values.reduce((a, b) => a > b ? a : b);
+    final range = (maxValue - minValue).abs();
+    final points = <Offset>[];
+    for (var i = 0; i < values.length; i++) {
+      final x = size.width * i / (values.length - 1);
+      final normalized = range == 0 ? 0.5 : (values[i] - minValue) / range;
+      final y = size.height - 6 - normalized * (size.height - 12);
+      points.add(Offset(x, y));
+    }
+    final line = Paint()
+      ..color = Colors.blue.shade700
+      ..strokeWidth = 2.5
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+    final path = Path()..moveTo(points.first.dx, points.first.dy);
+    for (final point in points.skip(1)) {
+      path.lineTo(point.dx, point.dy);
+    }
+    canvas.drawPath(path, line);
+    final dot = Paint()..color = Colors.blue.shade700;
+    canvas.drawCircle(points.last, 4, dot);
+  }
+
+  @override
+  bool shouldRepaint(covariant _AssessmentSparkline oldDelegate) =>
+      oldDelegate.values != values;
 }
 
 class _SummaryTile extends StatelessWidget {

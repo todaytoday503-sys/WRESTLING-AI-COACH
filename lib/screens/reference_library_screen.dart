@@ -240,6 +240,93 @@ class _ReferenceLibraryScreenState extends State<ReferenceLibraryScreen> {
     }
   }
 
+  Future<void> showReferenceContent(Map<String, Object?> item) async {
+    final id = item['id'] as int;
+    final query = TextEditingController();
+    List<Map<String, Object?>> pages = [];
+    bool loading = true;
+    String? error;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialog) {
+          Future<void> loadPages() async {
+            setDialog(() { loading = true; error = null; });
+            try {
+              final term = query.text.trim();
+              final result = term.isEmpty
+                  ? await AppDatabase.instance.getScientificReferencePages(id)
+                  : await AppDatabase.instance.getReferencePageMatches(id, term);
+              setDialog(() { pages = result; loading = false; });
+            } catch (e) {
+              setDialog(() { error = e.toString(); loading = false; });
+            }
+          }
+          if (loading && pages.isEmpty && error == null) {
+            // Initial load is triggered once by the dialog's first frame.
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (dialogContext.mounted && loading) loadPages();
+            });
+          }
+          return AlertDialog(
+            title: Text(item['title']?.toString() ?? 'محتوى المرجع'),
+            content: SizedBox(
+              width: 560,
+              height: 480,
+              child: Column(children: [
+                TextField(
+                  controller: query,
+                  decoration: InputDecoration(
+                    labelText: 'بحث داخل صفحات المرجع',
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: IconButton(
+                      icon: const Icon(Icons.clear),
+                      onPressed: () { query.clear(); loadPages(); },
+                    ),
+                  ),
+                  onSubmitted: (_) => loadPages(),
+                ),
+                const SizedBox(height: 8),
+                Expanded(
+                  child: loading
+                    ? const Center(child: CircularProgressIndicator())
+                    : error != null
+                      ? Center(child: Text('تعذر تحميل الصفحات: $error'))
+                      : pages.isEmpty
+                        ? const Center(child: Text('لا توجد صفحات نصية قابلة للعرض أو لا توجد نتائج مطابقة. قد يحتاج الملف المصور إلى OCR.'))
+                        : ListView.builder(
+                            itemCount: pages.length,
+                            itemBuilder: (_, index) {
+                              final page = pages[index];
+                              return Card(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(10),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text('صفحة ${page['page_number']}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                                      const SizedBox(height: 6),
+                                      SelectableText(page['page_text']?.toString() ?? ''),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                ),
+              ]),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إغلاق')),
+              TextButton(onPressed: loadPages, child: const Text('عرض كل الصفحات')),
+            ],
+          );
+        },
+      ),
+    );
+    query.dispose();
+  }
+
   Future<void> review(Map<String, Object?> item) async {
     String selected = item['review_status'] as String? ?? 'pending_review';
     final notes = TextEditingController(text: item['quality_notes']?.toString() ?? '');
@@ -356,7 +443,21 @@ class _ReferenceLibraryScreenState extends State<ReferenceLibraryScreen> {
                       if ((item['processing_status'] ?? '').toString() == 'needs_ocr') const Text('الملف يحتاج OCR لاستخراج النص'),
                     ]),
                     isThreeLine: true,
-                    trailing: IconButton(icon: const Icon(Icons.fact_check_outlined), tooltip: 'مراجعة المرجع', onPressed: () => review(item)),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.menu_book_outlined),
+                          tooltip: 'عرض صفحات المرجع',
+                          onPressed: () => showReferenceContent(item),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.fact_check_outlined),
+                          tooltip: 'مراجعة المرجع',
+                          onPressed: () => review(item),
+                        ),
+                      ],
+                    ),
                     onTap: () => review(item),
                   ),
                 );

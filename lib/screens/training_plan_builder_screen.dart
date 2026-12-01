@@ -122,6 +122,13 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       final selectedAthletes = _athletes
           .where((a) => a.id != null && _selectedAthleteIds.contains(a.id))
           .toList();
+      final incompatibleAthletes = selectedAthletes
+          .where((a) => a.wrestlingStyle != _style)
+          .toList();
+      if (incompatibleAthletes.isNotEmpty) {
+        final names = incompatibleAthletes.map((a) => a.name).join('، ');
+        throw StateError('يوجد مصارعون لا يتوافق أسلوبهم مع أسلوب البرنامج المحدد ($_style): $names. اختر مصارعين من الأسلوب نفسه أو غيّر أسلوب البرنامج.');
+      }
       final assessmentLines = <String>[];
       for (final athlete in selectedAthletes) {
         final records = await db.getTests(athlete.id!);
@@ -141,7 +148,10 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       final endDate = DateTime(_start.year, _start.month + months, _start.day);
       final totalDays = endDate.difference(_start).inDays;
       final totalWeeks = (totalDays / 7).ceil();
-      final programObjective = '${_objective.text.trim()}\nالفئة: $_ageGroup • الأسلوب: $_style\nملاحظة: مسودة تخطيط أولية قابلة للتعديل، وليست وصفة تدريبية معتمدة.';
+      final assessmentContext = assessmentLines.isEmpty
+          ? 'لا توجد ملخصات اختبارات متاحة.'
+          : assessmentLines.join('\n');
+      final programObjective = '${_objective.text.trim()}\nالفئة: $_ageGroup • الأسلوب: $_style\n\nملخص أحدث نتائج المصارعين المختارين (للاطلاع والمراجعة، دون تصنيف معياري):\n$assessmentContext\n\nملاحظة: مسودة تخطيط أولية قابلة للتعديل، وليست وصفة تدريبية معتمدة.';
       final programId = await db.addTrainingProgram(
         name: _name.text.trim(),
         startDate: _start.toIso8601String(),
@@ -189,7 +199,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             warmup: 'يحدد المدرب الإحماء العام والخاص بما يتناسب مع هدف الوحدة وحالة المصارعين.',
             mainContent: content,
             cooldown: 'تهدئة واستعادة تدريجية؛ يحدد المدرب الوسائل المناسبة.',
-            notes: 'مسودة مولدة تنظيميًا. الشدة المسجلة مؤقتة للعرض وليست توصية معتمدة؛ يجب ضبطها بعد مراجعة نتائج الاختبارات وحالة المصارعين.\n$ruleNotes',
+            notes: 'مسودة مولدة تنظيميًا. الشدة المسجلة مؤقتة للعرض وليست توصية معتمدة. راجع نتائج المصارعين المختارين في وصف البرنامج قبل تحديد الجرعات.\n$ruleNotes',
           );
           createdUnits++;
           for (var i = 0; i < chosen.length; i++) {

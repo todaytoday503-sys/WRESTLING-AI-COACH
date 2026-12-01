@@ -51,6 +51,7 @@ class AppDatabase {
         name TEXT NOT NULL,
         birth_date TEXT,
         height_cm REAL,
+        training_experience_years REAL,
         biological_maturity TEXT,
         notes TEXT,
         created_at TEXT NOT NULL,

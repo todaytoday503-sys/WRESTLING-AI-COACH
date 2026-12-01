@@ -78,7 +78,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       child: Stack(
                         alignment: Alignment.center,
                         children: [
-                          const Icon(Icons.sports_martial_arts, size: 68, color: Color(0xFF71D5E8)),
+                          const CustomPaint(size: Size(150, 112), painter: WrestlingWelcomePainter()),
                           Positioned(
                             bottom: 25,
                             child: Text('WAC', style: TextStyle(
@@ -223,4 +223,61 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       ),
     );
   }
+}
+
+
+/// Original WAC artwork: two wrestlers in a low clinch/tie-up position.
+class WrestlingWelcomePainter extends CustomPainter {
+  const WrestlingWelcomePainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final glow = Paint()..color = const Color(0xFF71D5E8).withValues(alpha: .12);
+    canvas.drawOval(Rect.fromCenter(center: Offset(size.width / 2, size.height * .84), width: size.width * .88, height: 18), glow);
+    final line = Paint()
+      ..color = const Color(0xFF71D5E8)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 7
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final leftFill = Paint()..color = const Color(0xFF71D5E8);
+    final rightFill = Paint()..color = Colors.white;
+
+    // Left wrestler: low stance, bent knees and forward hand-fighting posture.
+    canvas.drawCircle(Offset(size.width * .30, size.height * .22), 11, leftFill);
+    final left = Path()
+      ..moveTo(size.width * .30, size.height * .34)
+      ..lineTo(size.width * .23, size.height * .53)
+      ..lineTo(size.width * .12, size.height * .72)
+      ..moveTo(size.width * .23, size.height * .53)
+      ..lineTo(size.width * .43, size.height * .61)
+      ..lineTo(size.width * .50, size.height * .78)
+      ..moveTo(size.width * .28, size.height * .39)
+      ..lineTo(size.width * .48, size.height * .35)
+      ..lineTo(size.width * .62, size.height * .43);
+    canvas.drawPath(left, line);
+
+    // Right wrestler: bent forward, engaging the opponent at close range.
+    canvas.drawCircle(Offset(size.width * .70, size.height * .24), 11, rightFill);
+    final right = Path()
+      ..moveTo(size.width * .69, size.height * .36)
+      ..lineTo(size.width * .77, size.height * .54)
+      ..lineTo(size.width * .88, size.height * .72)
+      ..moveTo(size.width * .77, size.height * .54)
+      ..lineTo(size.width * .59, size.height * .63)
+      ..lineTo(size.width * .55, size.height * .79)
+      ..moveTo(size.width * .70, size.height * .40)
+      ..lineTo(size.width * .57, size.height * .36)
+      ..lineTo(size.width * .48, size.height * .43);
+    canvas.drawPath(right, line);
+
+    final contact = Paint()
+      ..color = const Color(0xFFB7F0F5)
+      ..strokeWidth = 8
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(Offset(size.width * .48, size.height * .43), Offset(size.width * .62, size.height * .43), contact);
+  }
+
+  @override
+  bool shouldRepaint(covariant WrestlingWelcomePainter oldDelegate) => false;
 }

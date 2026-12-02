@@ -14,6 +14,39 @@ class TrainingCompatibilityReport {
 }
 
 class TrainingCompatibilityEngine {
+  /// Returns blocking issues when an assigned athlete objective is not in that
+  /// athlete's coach-selected objectives for the same program.
+  static List<TrainingCompatibilityIssue> validateIndividualAssignments({
+    required List<Map<String, Object?>> assignments,
+    required List<Map<String, Object?>> individualObjectives,
+    String context = '',
+  }) {
+    final objectivesByAthlete = <int, Set<String>>{};
+    for (final row in individualObjectives) {
+      final athleteId = row['athlete_id'];
+      final objective = row['capacity_name']?.toString().trim() ?? '';
+      if (athleteId is int && objective.isNotEmpty) {
+        objectivesByAthlete.putIfAbsent(athleteId, () => <String>{}).add(objective);
+      }
+    }
+    final issues = <TrainingCompatibilityIssue>[];
+    for (final assignment in assignments) {
+      final athleteId = assignment['athlete_id'];
+      final objective = assignment['objective_name']?.toString().trim() ?? '';
+      final athleteName = assignment['athlete_name']?.toString() ?? 'مصارع غير محدد';
+      if (athleteId is! int || objective.isEmpty ||
+          !(objectivesByAthlete[athleteId]?.contains(objective) ?? false)) {
+        issues.add(TrainingCompatibilityIssue(
+          title: 'تخصيص فردي يحتاج إلى تصحيح',
+          detail: (context.isEmpty ? '' : context + ': ') +
+              'التدريب الفردي للمصارع ' + athleteName + ' مرتبط بهدف «' +
+              objective + '» غير موجود ضمن أهدافه الفردية المسجلة.',
+          blocking: true,
+        ));
+      }
+    }
+    return issues;
+  }
   /// Organizational checks only; not a scientific prescription or safety verdict.
   static TrainingCompatibilityReport analyze({
     required List<Map<String, Object?>> sessions,

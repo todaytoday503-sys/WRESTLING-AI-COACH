@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 /// Transparent, descriptive decision support for the coach.
 /// This is not a predictive model, medical screening tool, or load prescription.
 class TrainingDecisionInsight {
@@ -143,6 +145,7 @@ class TrainingDecisionSupportEngine {
       final interpreted = <String>[];
       var withoutMapping = 0;
       var normativeOnly = 0;
+      var descriptiveOnly = 0;
       var protocolMismatch = 0;
       var ambiguousMapping = 0;
       for (final entry in grouped.entries) {
@@ -172,7 +175,11 @@ class TrainingDecisionSupportEngine {
           normativeOnly++;
           continue;
         }
-        if (method != 'within_athlete' || history.length < 2) continue;
+        if (method != 'within_athlete') {
+          descriptiveOnly++;
+          continue;
+        }
+        if (history.length < 2) continue;
 
         final previous = history[history.length - 2];
         final previousMeta = metadataOf(previous);
@@ -205,11 +212,11 @@ class TrainingDecisionSupportEngine {
           coachPrompt: 'عُرض التغير الحسابي داخل المصارع فقط بعد تطابق البروتوكول والوحدة والفئة والأسلوب ووجود ربط واحد معتمد. راجع ظروف القياس وخطأ القياس؛ لا يُعد الفرق وحده دليلًا على تحسن حقيقي أو ضعف.',
         ));
       }
-      if (withoutMapping > 0 || normativeOnly > 0 || protocolMismatch > 0 || ambiguousMapping > 0) {
+      if (withoutMapping > 0 || normativeOnly > 0 || descriptiveOnly > 0 || protocolMismatch > 0 || ambiguousMapping > 0) {
         insights.add(TrainingDecisionInsight(
           category: 'assessment',
           title: 'قياسات تحتاج استكمال التحقق قبل المقارنة',
-          detail: '$withoutMapping اختبار/اختبارات بلا ربط معتمد مطابق، و$normativeOnly ربط معياري بلا معايير مرجعية متاحة، و$protocolMismatch مقارنة/مقارنات ببروتوكول أو وحدة أو نطاق غير متطابق، و$ambiguousMapping اختبار/اختبارات لها أكثر من ربط معتمد محتمل.',
+          detail: '$withoutMapping اختبار/اختبارات بلا ربط معتمد مطابق، و$normativeOnly ربط معياري بلا معايير مرجعية متاحة، و$descriptiveOnly ربط وصفي لا يسمح بمقارنة تطورية، و$protocolMismatch مقارنة/مقارنات ببروتوكول أو وحدة أو نطاق غير متطابق، و$ambiguousMapping اختبار/اختبارات لها أكثر من ربط معتمد محتمل.',
           coachPrompt: 'راجع تعريف الاختبار وبروتوكوله ونطاق الربط واعتماد المرجع قبل استخدام القياسات في اختيار أهداف التطوير.',
         ));
       }

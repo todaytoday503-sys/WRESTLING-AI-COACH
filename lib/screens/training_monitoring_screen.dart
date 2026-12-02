@@ -247,7 +247,7 @@ class _TrainingMonitoringScreenState extends State<TrainingMonitoringScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(children: [
-                      Icon(insight.category == 'wellbeing' ? Icons.health_and_safety_outlined : insight.category == 'evidence' ? Icons.menu_book : insight.category == 'trend' ? Icons.insights : Icons.fact_check_outlined),
+                      Icon(insight.category == 'wellbeing' ? Icons.health_and_safety_outlined : insight.category == 'evidence' ? Icons.menu_book : insight.category == 'trend' ? Icons.insights : insight.category == 'assessment' ? Icons.fitness_center : Icons.fact_check_outlined),
                       const SizedBox(width: 8),
                       Expanded(child: Text(insight.title, style: const TextStyle(fontWeight: FontWeight.bold))),
                     ]),

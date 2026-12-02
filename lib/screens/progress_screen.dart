@@ -119,12 +119,12 @@ class _ProgressScreenState extends State<ProgressScreen> {
       final lowerIsBetter = meta['lower_is_better'] is bool
           ? meta['lower_is_better'] as bool
           : mapping == null ? null : (mapping['lower_is_better'] as num?)?.toInt() == 1;
-      final latestProtocol = (meta['protocol'] ?? meta['assessment_context'])?.toString().trim();
+      final latestProtocolRaw = (meta['protocol'] ?? meta['assessment_context'])?.toString().trim();
       final previousMeta = previous == null ? <String, dynamic>{} : _metadata(previous);
-      final previousProtocol = (previousMeta['protocol'] ?? previousMeta['assessment_context'])?.toString().trim();
-      final protocolConsistent = previous == null ||
-          (latestProtocol == null && previousProtocol == null) ||
-          (latestProtocol != null && latestProtocol.isNotEmpty && latestProtocol == previousProtocol);
+      final previousProtocolRaw = (previousMeta['protocol'] ?? previousMeta['assessment_context'])?.toString().trim();
+      final latestProtocol = latestProtocolRaw == null || latestProtocolRaw.isEmpty ? null : latestProtocolRaw;
+      final previousProtocol = previousProtocolRaw == null || previousProtocolRaw.isEmpty ? null : previousProtocolRaw;
+      final protocolConsistent = previous == null || latestProtocol == previousProtocol;
       double? change;
       double? percent;
       bool? improved;

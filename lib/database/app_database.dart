@@ -18,7 +18,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach.db');
     _database = await openDatabase(
       dbPath,
-      version: 26,
+      version: 27,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -491,6 +491,32 @@ class AppDatabase {
         updated_at TEXT NOT NULL
       )
     ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS test_capacity_mappings(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        test_name TEXT NOT NULL,
+        capacity_id INTEGER NOT NULL,
+        measurement_unit TEXT NOT NULL,
+        lower_is_better INTEGER NOT NULL DEFAULT 0,
+        age_group TEXT NOT NULL DEFAULT 'براعم وناشئون',
+        wrestling_style TEXT NOT NULL DEFAULT 'كلاهما',
+        interpretation_method TEXT NOT NULL DEFAULT 'descriptive'
+          CHECK(interpretation_method IN ('normative','within_athlete','descriptive')),
+        mapping_rationale TEXT NOT NULL,
+        source_reference_id INTEGER,
+        source_page TEXT,
+        evidence_note TEXT,
+        review_status TEXT NOT NULL DEFAULT 'draft'
+          CHECK(review_status IN ('draft','pending_review','approved','rejected')),
+        reviewer_name TEXT,
+        reviewed_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(capacity_id) REFERENCES training_capacity_catalog(id) ON DELETE RESTRICT,
+        FOREIGN KEY(source_reference_id) REFERENCES scientific_references(id) ON DELETE RESTRICT
+      )
+    ''');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_test_capacity_mapping_test ON test_capacity_mappings(test_name, age_group, wrestling_style, review_status)');
 
   }
 
@@ -862,6 +888,89 @@ class AppDatabase {
         'is_active':active ? 1 : 0,'updated_at':DateTime.now().toIso8601String(),
       }, where:'id = ?', whereArgs:[id]);
 
+  /// Test-to-capacity links remain descriptive until a reviewer verifies the
+  /// protocol, age/style fit, evidence source, and interpretation method.
+  Future<int> addTestCapacityMapping({
+    required String testName,
+    required int capacityId,
+    required String measurementUnit,
+    required bool lowerIsBetter,
+    required String ageGroup,
+    required String wrestlingStyle,
+    required String interpretationMethod,
+    required String mappingRationale,
+    int? sourceReferenceId,
+    String? sourcePage,
+    String? evidenceNote,
+  }) async {
+    const methods = {'normative', 'within_athlete', 'descriptive'};
+    if (testName.trim().isEmpty || measurementUnit.trim().isEmpty ||
+        mappingRationale.trim().isEmpty || !methods.contains(interpretationMethod)) {
+      throw ArgumentError('اسم الاختبار ووحدة القياس ومبرر الربط وطريقة التفسير مطلوبة');
+    }
+    final now = DateTime.now().toIso8601String();
+    return (await database).insert('test_capacity_mappings', {
+      'test_name': testName.trim(), 'capacity_id': capacityId,
+      'measurement_unit': measurementUnit.trim(),
+      'lower_is_better': lowerIsBetter ? 1 : 0,
+      'age_group': ageGroup, 'wrestling_style': wrestlingStyle,
+      'interpretation_method': interpretationMethod,
+      'mapping_rationale': mappingRationale.trim(),
+      'source_reference_id': sourceReferenceId,
+      'source_page': sourcePage?.trim(), 'evidence_note': evidenceNote?.trim(),
+      'review_status': 'draft', 'created_at': now, 'updated_at': now,
+    });
+  }
+
+  Future<List<Map<String, Object?>>> getTestCapacityMappings({
+    String? testName, bool approvedOnly = false,
+  }) async {
+    final where = <String>[];
+    final args = <Object?>[];
+    if (testName != null) { where.add('test_name = ?'); args.add(testName); }
+    if (approvedOnly) {
+      where.add("review_status = 'approved'");
+      where.add("source_reference_id IS NOT NULL");
+      where.add("TRIM(COALESCE(source_page, '')) <> ''");
+    }
+    return (await database).query('test_capacity_mappings',
+      where: where.isEmpty ? null : where.join(' AND '),
+      whereArgs: args.isEmpty ? null : args,
+      orderBy: 'test_name COLLATE NOCASE, id DESC');
+  }
+
+  Future<int> reviewTestCapacityMapping({
+    required int id, required String reviewerName,
+    required String reviewStatus, String? evidenceNote,
+  }) async {
+    const statuses = {'draft', 'pending_review', 'approved', 'rejected'};
+    if (!statuses.contains(reviewStatus) || reviewerName.trim().isEmpty) {
+      throw ArgumentError('حالة المراجعة واسم المراجع مطلوبان');
+    }
+    final db = await database;
+    final rows = await db.query('test_capacity_mappings',
+      where: 'id = ?', whereArgs: [id], limit: 1);
+    if (rows.isEmpty) throw StateError('ربط الاختبار بعنصر التطوير غير موجود');
+    final row = rows.first;
+    if (reviewStatus == 'approved') {
+      if (row['source_reference_id'] == null ||
+          (row['source_page']?.toString().trim().isEmpty ?? true)) {
+        throw StateError('لا يمكن اعتماد الربط دون مرجع علمي وصفحة أو قسم محدد');
+      }
+      final refs = await db.query('scientific_references',
+        where: "id = ? AND review_status = 'approved'",
+        whereArgs: [row['source_reference_id']], limit: 1);
+      if (refs.isEmpty) throw StateError('يجب اعتماد المرجع العلمي أولاً');
+    }
+    return db.update('test_capacity_mappings', {
+      'review_status': reviewStatus,
+      'reviewer_name': reviewerName.trim(),
+      'reviewed_at': DateTime.now().toIso8601String(),
+      'evidence_note': evidenceNote?.trim() ?? row['evidence_note'],
+      'updated_at': DateTime.now().toIso8601String(),
+    }, where: 'id = ?', whereArgs: [id]);
+  }
+
   static const String _demoSeedKey = 'wac_demo_roster_v1';
   static const String demoTeamName = 'WAC • نموذج تجريبي • 10 مصارعين';
 
@@ -1056,6 +1165,7 @@ class AppDatabase {
     final trainingCapacities = await db.query('training_capacity_catalog', orderBy: 'id');
     final trainingCapacityChangeLog = await db.query('training_capacity_change_log', orderBy: 'id');
     final customTests = await db.query('custom_test_catalog', orderBy: 'id');
+    final testCapacityMappings = await db.query('test_capacity_mappings', orderBy: 'id');
     return jsonEncode({
       'format': 'WRESTLING_AI_COACH_BACKUP',
       'version': 1,
@@ -1088,6 +1198,7 @@ class AppDatabase {
       'training_capacity_catalog': trainingCapacities,
       'training_capacity_change_log': trainingCapacityChangeLog,
       'custom_test_catalog': customTests,
+      'test_capacity_mappings': testCapacityMappings,
     });
   }
 
@@ -1159,6 +1270,7 @@ class AppDatabase {
     final trainingCapacities = decoded['training_capacity_catalog'] == null ? <Map<String, Object?>>[] : rows('training_capacity_catalog');
     final trainingCapacityChangeLog = decoded['training_capacity_change_log'] == null ? <Map<String, Object?>>[] : rows('training_capacity_change_log');
     final customTests = decoded['custom_test_catalog'] == null ? <Map<String, Object?>>[] : rows('custom_test_catalog');
+    final testCapacityMappings = decoded['test_capacity_mappings'] == null ? <Map<String, Object?>>[] : rows('test_capacity_mappings');
 
     final db = await database;
     await db.transaction((txn) async {
@@ -1188,6 +1300,7 @@ class AppDatabase {
       await txn.delete('demo_seed_registry');
       await txn.delete('training_capacity_change_log');
       await txn.delete('training_capacity_catalog');
+      await txn.delete('test_capacity_mappings');
       await txn.delete('custom_test_catalog');
 
       for (final row in teams) {
@@ -1207,6 +1320,12 @@ class AppDatabase {
       }
       for (final row in customTests) {
         await txn.insert('custom_test_catalog', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final row in testCapacityMappings) {
+        final compatible = Map<String, Object?>.from(row);
+        final cols = (await txn.rawQuery('PRAGMA table_info(test_capacity_mappings)')).map((x) => x['name'] as String).toSet();
+        compatible.removeWhere((key, value) => !cols.contains(key));
+        await txn.insert('test_capacity_mappings', compatible, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       for (final row in weights) {
         await txn.insert('weight_records', row, conflictAlgorithm: ConflictAlgorithm.replace);

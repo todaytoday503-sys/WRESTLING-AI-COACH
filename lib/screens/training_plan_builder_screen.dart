@@ -537,10 +537,22 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             (item['age_group'] == 'براعم وناشئون' || item['age_group'] == age) &&
             (item['wrestling_style'] == 'كلاهما' || item['wrestling_style'] == style)
           ).toList();
-          if (matchingMappings.isEmpty) continue;
+          if (matchingMappings.isEmpty) {
+            physicalEvidence.add(
+              'الاختبار: $testName = ${record['result_value'] ?? 'غير مسجل'} $unit. لا يوجد ربط علمي معتمد مطابق للوحدة والفئة والأسلوب؛ لا يُستخدم لترشيح هدف تطوير.'
+            );
+            if (physicalEvidence.length >= 8) break;
+            continue;
+          }
           // Multiple approved mappings for the same test/scope are ambiguous;
-          // do not choose one arbitrarily in the plan review summary.
-          if (matchingMappings.length != 1) continue;
+          // surface the ambiguity instead of selecting one arbitrarily.
+          if (matchingMappings.length != 1) {
+            physicalEvidence.add(
+              'الاختبار: $testName. يوجد أكثر من ربط علمي معتمد محتمل؛ يلزم حسمه ومراجعته قبل ربطه بعنصر تطوير.'
+            );
+            if (physicalEvidence.length >= 8) break;
+            continue;
+          }
           final mapping = matchingMappings.single;
 
           final current = record['result_value'];

@@ -18,6 +18,7 @@ import 'knowledge_base_screen.dart';
 import 'athlete_assessment_screen.dart';
 import 'demo_data_screen.dart';
 import 'methodology_templates_screen.dart';
+import 'training_capacity_catalog_screen.dart';
 class HomeScreen extends StatelessWidget{
  const HomeScreen({super.key});
  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('WAC'),actions:[IconButton(tooltip:'تعليمات البرنامج',icon:const Icon(Icons.help_outline),onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const OnboardingScreen(replay:true,showInstructions:true))))]),
@@ -34,6 +35,7 @@ class HomeScreen extends StatelessWidget{
  _Menu(icon:Icons.library_books,title:'مكتبة التدريبات',sub:'تنظيم التدريبات ومراجعتها قبل اعتمادها',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const ExerciseLibraryScreen()))),
  _Menu(icon:Icons.account_tree_outlined,title:'نماذج المنهجية التدريبية',sub:'إضافة ومراجعة واعتماد نماذج البرامج والوحدات والتوزيع الزمني',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const MethodologyTemplatesScreen()))),
  _Menu(icon:Icons.menu_book,title:'المراجع العلمية',sub:'إدارة المصادر العلمية والتحقق منها واعتمادها',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const ReferenceLibraryScreen()))),
+ _Menu(icon:Icons.tune,title:'إدارة عناصر التطوير',sub:'إضافة وتعديل عناصر اللياقة والمهارات والخطط والقدرات الحركية',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const TrainingCapacityCatalogScreen()))),
  _Menu(icon:Icons.account_tree,title:'قاعدة المعرفة التدريبية',sub:'قواعد علمية مرتبطة بمراجع وصفحات معتمدة',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const KnowledgeBaseScreen()))),
  _Menu(icon:Icons.monitor_heart,title:'متابعة الحمل التدريبي',sub:'تسجيل RPE وحساب الحمل الداخلي لكل مصارع',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const TrainingLoadScreen()))),
  _Menu(icon:Icons.health_and_safety_outlined,title:'استجابة المصارع والاستشفاء',sub:'تسجيل التعب والاستعداد والنوم والألم قبل الوحدة وبعدها',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const AthleteResponseScreen()))),

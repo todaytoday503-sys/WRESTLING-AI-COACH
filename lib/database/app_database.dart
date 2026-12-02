@@ -933,6 +933,24 @@ class AppDatabase {
       where.add("source_reference_id IS NOT NULL");
       where.add("TRIM(COALESCE(source_page, '')) <> ''");
     }
+    if (approvedOnly) {
+      final clauses = <String>[
+        "m.review_status = 'approved'",
+        "m.source_reference_id IS NOT NULL",
+        "TRIM(COALESCE(m.source_page, '')) <> ''",
+        "r.review_status = 'approved'",
+      ];
+      if (testName != null) {
+        clauses.add('m.test_name = ?');
+        args.add(testName);
+      }
+      return (await database).rawQuery('''
+        SELECT m.* FROM test_capacity_mappings m
+        INNER JOIN scientific_references r ON r.id = m.source_reference_id
+        WHERE ${clauses.join(' AND ')}
+        ORDER BY m.test_name COLLATE NOCASE, m.id DESC
+      ''', args);
+    }
     return (await database).query('test_capacity_mappings',
       where: where.isEmpty ? null : where.join(' AND '),
       whereArgs: args.isEmpty ? null : args,

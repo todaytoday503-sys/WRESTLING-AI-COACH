@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../database/app_database.dart';
 import '../models/athlete.dart';
+import '../services/development_target_evidence.dart';
 
 /// Creates an editable draft schedule from coach-selected constraints.
 /// Only coach-approved exercises are attached; no unverified dosage is invented.
@@ -385,8 +386,8 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                       ),
                     ),
                     Builder(builder: (context) {
-                      final evidence = approvedMappings.where((mapping) =>
-                        mapping['capacity_id'] == item['id']).toList();
+                      final evidence = DevelopmentTargetEvidence.forCapacity(
+                        item['id'], approvedMappings);
                       if (evidence.isEmpty) {
                         return const Padding(
                           padding: EdgeInsetsDirectional.only(start: 16, bottom: 8),

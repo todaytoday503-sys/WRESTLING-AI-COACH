@@ -16,6 +16,7 @@ class _TestDefinition {
   final String suitability;
   final bool juniorsOnly;
   final bool custom;
+  final int? customId;
   final String ageGroup;
   final String wrestlingStyle;
 
@@ -29,6 +30,7 @@ class _TestDefinition {
     this.suitability = 'البراعم والناشئون وفق ملاءمة الاختبار',
     this.juniorsOnly = false,
     this.custom = false,
+    this.customId,
     this.ageGroup = 'براعم وناشئون',
     this.wrestlingStyle = 'كلاهما',
   });
@@ -99,6 +101,7 @@ class _TestsScreenState extends State<TestsScreen> {
       protocol: row['protocol'].toString(),
       suitability: row['suitability']?.toString() ?? '',
       custom: true,
+      customId: row['id'] as int?,
       ageGroup: row['age_group']?.toString() ?? 'براعم وناشئون',
       wrestlingStyle: row['wrestling_style']?.toString() ?? 'كلاهما',
     )).toList();
@@ -188,6 +191,7 @@ class _TestsScreenState extends State<TestsScreen> {
         valuesJson: jsonEncode({
           'category': _test!.category,
           'custom_test': _test!.custom,
+          'custom_test_id': _test!.customId,
           'test_age_group': _test!.ageGroup,
           'test_wrestling_style': _test!.wrestlingStyle,
           'stage': _stage,

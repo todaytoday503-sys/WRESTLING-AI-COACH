@@ -43,6 +43,34 @@ void main() {
       expect(report.warnings.any((item) => item.title == 'تكرار التدريب عبر الوحدات'), isTrue);
     });
 
+    test('blocks approval when an assigned objective is not saved for the athlete', () {
+      final issues = TrainingCompatibilityEngine.validateIndividualAssignments(
+        assignments: [
+          {'athlete_id': 5, 'athlete_name': 'مصارع 1', 'objective_name': 'القوة القصوى'},
+        ],
+        individualObjectives: [
+          {'athlete_id': 5, 'capacity_name': 'التحمل الخاص'},
+        ],
+        context: 'الوحدة الأولى',
+      );
+      expect(issues, hasLength(1));
+      expect(issues.single.blocking, isTrue);
+      expect(issues.single.detail, contains('القوة القصوى'));
+    });
+
+    test('allows approval when the assigned objective is saved for that athlete', () {
+      final issues = TrainingCompatibilityEngine.validateIndividualAssignments(
+        assignments: [
+          {'athlete_id': 5, 'athlete_name': 'مصارع 1', 'objective_name': 'القوة القصوى'},
+        ],
+        individualObjectives: [
+          {'athlete_id': 5, 'capacity_name': 'القوة القصوى'},
+          {'athlete_id': 6, 'capacity_name': 'التحمل الخاص'},
+        ],
+      );
+      expect(issues, isEmpty);
+    });
+
     test('flags an individual assignment if its objective is no longer recorded', () {
       final report = TrainingCompatibilityEngine.analyze(
         sessions: [

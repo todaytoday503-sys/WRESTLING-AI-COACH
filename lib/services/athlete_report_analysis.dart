@@ -117,8 +117,12 @@ class AthleteReportAnalysis {
       var allowed = false;
       if (candidates.length == 1) {
         final mapping = candidates.single;
-        final sameAge = _age(previousMeta) == _age(currentMeta);
-        final sameStyle = _style(previousMeta) == _style(currentMeta);
+        final previousAge = _age(previousMeta);
+        final currentAge = _age(currentMeta);
+        final previousStyle = _style(previousMeta);
+        final currentStyle = _style(currentMeta);
+        final sameAge = previousAge.isNotEmpty && currentAge.isNotEmpty && previousAge == currentAge;
+        final sameStyle = previousStyle.isNotEmpty && currentStyle.isNotEmpty && previousStyle == currentStyle;
         final previousUnit = previous['unit']?.toString() ?? '';
         final previousProtocol = _protocol(previousMeta);
         final currentProtocol = _protocol(currentMeta);
@@ -135,7 +139,7 @@ class AthleteReportAnalysis {
             previousConditions != currentConditions) {
           reason = 'ظروف القياس غير مسجلة أو غير متطابقة.';
         } else if (!sameAge || !sameStyle) {
-          reason = 'الفئة العمرية أو أسلوب المصارعة غير متطابق بين السجلين.';
+          reason = 'الفئة العمرية أو أسلوب المصارعة مفقود أو غير متطابق بين السجلين.';
         } else {
           allowed = true;
           reason = 'مقارنة حسابية داخل المصارع بعد تطابق الربط والبروتوكول والوحدة والنطاق وظروف القياس؛ لا تثبت وحدها تحسنًا حقيقيًا.';

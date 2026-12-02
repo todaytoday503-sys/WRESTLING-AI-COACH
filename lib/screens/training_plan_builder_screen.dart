@@ -221,7 +221,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       return;
     }
 
-    setState(() { _busy = true; _status = 'جارٍ فحص مكتبة التدريبات والقواعد العلمية المعتمدة...'; });
+    setState(() { _busy = true; _status = 'جارٍ فحص بيانات المصارعين والعناصر النشطة والتدريبات والقواعد العلمية المعتمدة...'; });
     try {
       final db = AppDatabase.instance;
       final exercises = await db.getExerciseLibrary(
@@ -238,6 +238,32 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
         ageGroup: _ageGroup,
         wrestlingStyle: _style,
       );
+      // Read the live, coach-editable target catalogue on every generation.
+      final allCapacityDefinitions = await db.getTrainingCapacities();
+      final applicableCapacities = allCapacityDefinitions.where((item) {
+        final age = item['age_group']?.toString() ?? 'براعم وناشئون';
+        final style = item['wrestling_style']?.toString() ?? 'كلاهما';
+        return (age == 'براعم وناشئون' || age == _ageGroup) &&
+            (style == 'كلاهما' || style == _style);
+      }).toList();
+      final capacityGroups = <String, List<String>>{
+        'physical': <String>[], 'skill': <String>[],
+        'tactical': <String>[], 'motor': <String>[],
+      };
+      for (final capacity in applicableCapacities) {
+        final domain = capacity['domain']?.toString() ?? '';
+        final name = capacity['name']?.toString().trim() ?? '';
+        if (capacityGroups.containsKey(domain) && name.isNotEmpty) {
+          capacityGroups[domain]!.add(name);
+        }
+      }
+      final capacityContext = [
+        if (capacityGroups['physical']!.isNotEmpty) 'عناصر اللياقة البدنية: ${capacityGroups['physical']!.join('، ')}',
+        if (capacityGroups['skill']!.isNotEmpty) 'العناصر المهارية: ${capacityGroups['skill']!.join('، ')}',
+        if (capacityGroups['tactical']!.isNotEmpty) 'العناصر الخططية: ${capacityGroups['tactical']!.join('، ')}',
+        if (capacityGroups['motor']!.isNotEmpty) 'القدرات الحركية: ${capacityGroups['motor']!.join('، ')}',
+      ].join('\\n');
+
       final programTemplates = await db.getMethodologyTemplates(templateType: 'program');
       final weeklyTemplate = programTemplates.firstWhere(
         (t) => t['status'] == 'approved' && _approvedWeeklyFocus([t]).isNotEmpty,
@@ -369,7 +395,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       final unitMethodologyNote = unitTemplateRecord.isEmpty
           ? 'لا يوجد نموذج وحدة معتمد صالح؛ تُستخدم بنية مسودة تحتاج مراجعة المدرب.'
           : 'تم استخدام نموذج الوحدة المعتمد: ${unitTemplateRecord['title']}.';
-      final programObjective = '${_objective.text.trim()}\nالفئة: $_ageGroup • الأسلوب: $_style\n$methodologyNote\n$timingNote\n$unitMethodologyNote\n\nتحليل بيانات المصارعين المختارين (عدد السجلات وأحدث نتائج الاختبارات والتقييمات المهارية؛ للاطلاع والمراجعة دون تصنيف معياري):\n$assessmentContext\n\nملاحظة تحليلية: هذه البيانات تصف القياسات المسجلة فقط؛ لا تستنتج مستوى معياريًا أو نضجًا بيولوجيًا، ولا تُستخدم وحدها لتحديد الشدة أو الجرعات. مسودة تخطيط أولية قابلة للتعديل وليست وصفة تدريبية معتمدة.';
+      final programObjective = '${_objective.text.trim()}\nالفئة: $_ageGroup • الأسلوب: $_style\n$methodologyNote\n$timingNote\n$unitMethodologyNote\n\nعناصر التطوير النشطة في المكتبة وقت التوليد (للمراجعة، وليس اعتمادًا تلقائيًا لكل العناصر):\n${capacityContext.isEmpty ? 'لا توجد عناصر نشطة مطابقة للفئة والأسلوب.' : capacityContext}\n\nتحليل بيانات المصارعين المختارين (عدد السجلات وأحدث نتائج الاختبارات والتقييمات المهارية؛ للاطلاع والمراجعة دون تصنيف معياري):\n$assessmentContext\n\nملاحظة تحليلية: هذه البيانات تصف القياسات المسجلة فقط؛ لا تستنتج مستوى معياريًا أو نضجًا بيولوجيًا، ولا تُستخدم وحدها لتحديد الشدة أو الجرعات. لم يكتمل بعد ربط كل عنصر باختباراته ومراجعه ومحرك اختيار الأهداف. مسودة تخطيط أولية قابلة للتعديل وليست وصفة تدريبية معتمدة.';
       final programId = await db.addTrainingProgram(
         name: _name.text.trim(),
         startDate: _start.toIso8601String(),
@@ -510,7 +536,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           content: Text(
             'تم إنشاء البرنامج «${_name.text.trim()}» مع $createdUnits وحدة تدريبية.\n'
             'التدريبات المرتبطة من المكتبة المعتمدة: $attachedExercises.\n'
-            'القواعد العلمية المعتمدة المتاحة: ${rules.length}.\n'
+            'القواعد العلمية المعتمدة المتاحة: ${rules.length}.\n'            'عناصر التطوير النشطة المطابقة للفئة والأسلوب: ${applicableCapacities.length}.\n'
             '$methodologyNote\n$weeklyMethodologyNote\n$timingNote\n$unitMethodologyNote\n\n'
             'مراجعة التغطية الأسبوعية (مؤشر تنظيمي للمراجعة):\n$weeklyCoverageLines\n'
             'الإجمالي: وحدات بلا تدريبات $totalEmptyUnits، وأجزاء بلا تدريب مطابق $totalMissingBlocks.\n\n'

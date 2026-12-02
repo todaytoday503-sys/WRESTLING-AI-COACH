@@ -439,7 +439,7 @@ class AppDatabase {
         notes TEXT,
         FOREIGN KEY(athlete_id) REFERENCES athletes(id) ON DELETE CASCADE
       )
-    ''')
+    ''');
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS training_capacity_catalog(
@@ -474,7 +474,6 @@ class AppDatabase {
       CREATE INDEX IF NOT EXISTS idx_capacity_catalog_domain_active
       ON training_capacity_catalog(domain, is_active, sort_order, name)
     ''');
-;
   }
 
   Future<void> _ensureAthleteColumns(DatabaseExecutor db) async {

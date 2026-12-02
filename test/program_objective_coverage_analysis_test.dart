@@ -84,9 +84,12 @@ void main() {
           7: [{'test_name':'الوثب العريض','unit':'سم','result_value':185,'recorded_at':'2026-11-01'}],
         },
       );
+
       expect(result, hasLength(2));
-      expect(result.first.athleteId, 7);
-      expect(result.last.hasRecordedData, isFalse);
+      final athleteSeven = result.singleWhere((item) => item.athleteId == 7);
+      final athleteEight = result.singleWhere((item) => item.athleteId == 8);
+      expect(athleteSeven.hasRecordedData, isTrue);
+      expect(athleteEight.hasRecordedData, isFalse);
     });
   });
 }

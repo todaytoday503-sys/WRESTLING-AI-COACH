@@ -97,7 +97,8 @@ class _ProgressScreenState extends State<ProgressScreen> {
     }
     final items = <_ProgressItem>[];
     for (final entry in grouped.entries) {
-      final rows = entry.value;
+      final rows = entry.value.where((row) => row['result_value'] is num).toList();
+      if (rows.isEmpty) continue;
       rows.sort((a, b) => (b['recorded_at']?.toString() ?? '')
           .compareTo(a['recorded_at']?.toString() ?? ''));
       final latest = rows.first;
@@ -118,10 +119,16 @@ class _ProgressScreenState extends State<ProgressScreen> {
       final lowerIsBetter = meta['lower_is_better'] is bool
           ? meta['lower_is_better'] as bool
           : mapping == null ? null : (mapping['lower_is_better'] as num?)?.toInt() == 1;
+      final latestProtocol = (meta['protocol'] ?? meta['assessment_context'])?.toString().trim();
+      final previousMeta = previous == null ? <String, dynamic>{} : _metadata(previous);
+      final previousProtocol = (previousMeta['protocol'] ?? previousMeta['assessment_context'])?.toString().trim();
+      final protocolConsistent = previous == null ||
+          (latestProtocol == null && previousProtocol == null) ||
+          (latestProtocol != null && latestProtocol.isNotEmpty && latestProtocol == previousProtocol);
       double? change;
       double? percent;
       bool? improved;
-      if (currentValue != null && previousValue != null) {
+      if (currentValue != null && previousValue != null && protocolConsistent) {
         change = currentValue - previousValue;
         if (previousValue != 0) percent = change / previousValue.abs() * 100;
         if (change != 0 && isSkill) {
@@ -138,6 +145,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
         sourceTitle: mapping?['source_title']?.toString(),
         mappingMethod: mapping?['interpretation_method']?.toString(),
         sourcePage: mapping?['source_page']?.toString(),
+        protocolConsistent: protocolConsistent,
         current: currentValue,
         previous: previousValue,
         change: change,
@@ -320,6 +328,8 @@ class _ProgressScreenState extends State<ProgressScreen> {
                                   const Divider(),
                                   if (item.previous == null || item.current == null)
                                     const Text('لا تتوافر نتيجتان صالحتان للمقارنة؛ أعد الاختبار لاحقًا لاحتساب التغير.')
+                                  else if (!item.protocolConsistent)
+                                    const Text('لم تُحسب المقارنة لاختلاف بروتوكول الاختبار أو سياق التقييم بين القياسين.')
                                   else ...[
                                     Text('القياس السابق: ${_number(item.previous!)} ${item.unit}'),
                                     Text('التغير: ${item.change! > 0 ? '+' : ''}${_number(item.change!)} ${item.unit}'),
@@ -373,6 +383,7 @@ class _ProgressItem {
   final String? mappingMethod;
   final String? sourceTitle;
   final String? sourcePage;
+  final bool protocolConsistent;
   final double? current;
   final double? previous;
   final double? change;
@@ -390,6 +401,7 @@ class _ProgressItem {
     required this.mappingMethod,
     required this.sourceTitle,
     required this.sourcePage,
+    required this.protocolConsistent,
     required this.current,
     required this.previous,
     required this.change,

@@ -17,6 +17,8 @@ class _ProgressScreenState extends State<ProgressScreen> {
   Athlete? _selected;
   List<Map<String, Object?>> _records = [];
   List<Map<String, Object?>> _weights = [];
+  List<Map<String, Object?>> _approvedMappings = [];
+  bool _includeDemoData = false;
   bool _loading = true;
 
   @override
@@ -45,12 +47,19 @@ class _ProgressScreenState extends State<ProgressScreen> {
     if (athlete?.id == null) return;
     setState(() => _loading = true);
     try {
-      final rows = await AppDatabase.instance.getTests(athlete!.id!);
-      final weights = await AppDatabase.instance.getWeights(athlete.id!);
+      final results = await Future.wait([
+        AppDatabase.instance.getTests(athlete!.id!),
+        AppDatabase.instance.getWeights(athlete.id!),
+        AppDatabase.instance.getTestCapacityMappings(approvedOnly: true),
+      ]);
+      final rows = results[0] as List<Map<String, Object?>>;
+      final weights = results[1] as List<Map<String, Object?>>;
+      final mappings = results[2] as List<Map<String, Object?>>;
       if (!mounted) return;
       setState(() {
         _records = rows;
         _weights = weights;
+        _approvedMappings = mappings;
         _loading = false;
       });
     } catch (e) {
@@ -77,9 +86,14 @@ class _ProgressScreenState extends State<ProgressScreen> {
 
   List<_ProgressItem> get _progressItems {
     final grouped = <String, List<Map<String, Object?>>>{};
-    for (final row in _records) {
+    final visibleRecords = _records.where((row) {
+      if (_includeDemoData) return true;
+      return _metadata(row)['demo_data'] != true;
+    }).toList();
+    for (final row in visibleRecords) {
       final name = row['test_name']?.toString() ?? 'اختبار غير معروف';
-      grouped.putIfAbsent(name, () => []).add(row);
+      final unit = row['unit']?.toString() ?? '';
+      grouped.putIfAbsent('$name|$unit', () => []).add(row);
     }
     final items = <_ProgressItem>[];
     for (final entry in grouped.entries) {
@@ -91,19 +105,36 @@ class _ProgressScreenState extends State<ProgressScreen> {
       final currentValue = (latest['result_value'] as num?)?.toDouble();
       final previousValue = (previous?['result_value'] as num?)?.toDouble();
       final meta = _metadata(latest);
-      final lowerIsBetter = meta['lower_is_better'] == true;
       final isSkill = meta['record_type'] == 'skill_assessment';
       final unit = latest['unit']?.toString() ?? '';
+      final ageGroup = meta['stage']?.toString() ?? meta['test_age_group']?.toString() ?? '';
+      final style = meta['wrestling_style']?.toString() ?? _selected?.wrestlingStyle ?? '';
+      final mappingMatches = _approvedMappings.where((mapping) =>
+        mapping['test_name'] == latest['test_name'] &&
+        mapping['measurement_unit'] == unit &&
+        (mapping['age_group'] == 'براعم وناشئون' || mapping['age_group'] == ageGroup) &&
+        (mapping['wrestling_style'] == 'كلاهما' || mapping['wrestling_style'] == style));
+      final mapping = mappingMatches.isEmpty ? null : mappingMatches.first;
+      final lowerIsBetter = meta['lower_is_better'] is bool
+          ? meta['lower_is_better'] as bool
+          : mapping == null ? null : (mapping['lower_is_better'] as num?)?.toInt() == 1;
       double? change;
       double? percent;
       bool? improved;
       if (currentValue != null && previousValue != null) {
         change = currentValue - previousValue;
         if (previousValue != 0) percent = change / previousValue.abs() * 100;
-        improved = change == 0 ? null : (lowerIsBetter ? change < 0 : change > 0);
+        if (change != 0 && isSkill) {
+          improved = change > 0;
+        } else if (change != 0 && lowerIsBetter != null) {
+          improved = lowerIsBetter ? change < 0 : change > 0;
+        }
       }
       items.add(_ProgressItem(
-        name: entry.key,
+        name: latest['test_name']?.toString() ?? 'اختبار غير معروف',
+        capacityName: mapping == null ? null : mapping['capacity_id']?.toString(),
+        mappingMethod: mapping?['interpretation_method']?.toString(),
+        sourcePage: mapping?['source_page']?.toString(),
         current: currentValue,
         previous: previousValue,
         change: change,
@@ -186,7 +217,15 @@ class _ProgressScreenState extends State<ProgressScreen> {
                           ),
                         ),
                       ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 8),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('إظهار البيانات التجريبية'),
+                      subtitle: const Text('مغلقة افتراضيًا حتى لا تختلط النتائج الافتراضية بتقييم المصارعين الحقيقيين.'),
+                      value: _includeDemoData,
+                      onChanged: (value) => setState(() => _includeDemoData = value),
+                    ),
+                    const SizedBox(height: 4),
                     Card(
                       child: Padding(
                         padding: const EdgeInsets.all(14),
@@ -241,6 +280,12 @@ class _ProgressScreenState extends State<ProgressScreen> {
                                   Text('أحدث نتيجة: ${item.current == null ? 'غير متاحة' : '${_number(item.current!)} ${item.unit}'}'),
                                   Text('تاريخ القياس: ${_date(item.date)}'),
                                   Text('عدد مرات القياس: ${item.count}'),
+                                  if (item.capacityName != null) ...[
+                                    const SizedBox(height: 4),
+                                    Text('عنصر التطوير المرتبط: رقم ${item.capacityName}'),
+                                    Text('طريقة التفسير المعتمدة: ${item.mappingMethod == 'within_athlete' ? 'متابعة التغير داخل المصارع' : item.mappingMethod == 'normative' ? 'مقارنة معيارية (لا تُعرض دون جدول معايير)' : 'وصفي فقط'} • المرجع: الصفحة/القسم ${item.sourcePage ?? 'غير محدد'}', style: const TextStyle(fontSize: 11, color: Colors.blueGrey)),
+                                  ] else if (!item.isSkill)
+                                    const Text('لا يوجد ربط علمي معتمد لهذا الاختبار بعنصر تطوير؛ تُعرض النتيجة والتغير حسابيًا دون استنتاج احتياج تدريبي.', style: TextStyle(fontSize: 11, color: Colors.deepOrange)),
                                   if (item.history.length >= 2) ...[
                                     const SizedBox(height: 12),
                                     const Text('منحنى تطور النتائج',
@@ -296,8 +341,10 @@ class _ProgressScreenState extends State<ProgressScreen> {
                             ),
                           )),
                     const SizedBox(height: 12),
-                    const Text(
-                      'تنبيه: المقارنة حسابية بين قياسين مسجلين فقط، وليست حكمًا معياريًا على مستوى المصارع. يجب توحيد بروتوكول الاختبار وظروف القياس قبل تفسير التغير.',
+                    Text(
+                      _includeDemoData
+                          ? 'تنبيه: تتضمن الشاشة بيانات تجريبية افتراضية؛ لا تستخدمها لاتخاذ قرار تدريبي أو تقييم لاعب حقيقي.'
+                          : 'تنبيه: البيانات التجريبية مستبعدة افتراضيًا. المقارنة حسابية بين قياسات اللاعب وليست حكمًا معياريًا أو دليلًا قاطعًا على تحسن حقيقي؛ يجب توحيد البروتوكول وظروف القياس ومراعاة خطأ القياس.',
                       style: TextStyle(color: Colors.deepOrange),
                     ),
                   ],
@@ -308,6 +355,9 @@ class _ProgressScreenState extends State<ProgressScreen> {
 
 class _ProgressItem {
   final String name;
+  final String? capacityName;
+  final String? mappingMethod;
+  final String? sourcePage;
   final double? current;
   final double? previous;
   final double? change;
@@ -321,6 +371,9 @@ class _ProgressItem {
 
   const _ProgressItem({
     required this.name,
+    required this.capacityName,
+    required this.mappingMethod,
+    required this.sourcePage,
     required this.current,
     required this.previous,
     required this.change,

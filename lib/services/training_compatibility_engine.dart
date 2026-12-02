@@ -66,7 +66,7 @@ class TrainingCompatibilityEngine {
         checkedExercises++;
         final sessionExerciseId = exercise['id'] as int;
         final libraryExerciseId = exercise['exercise_id'] as int? ?? sessionExerciseId;
-        final exerciseName = exercise['exercise_name']?.toString() ?? ('تدريب ' + exerciseId.toString());
+        final exerciseName = exercise['exercise_name']?.toString() ?? ('تدريب ' + libraryExerciseId.toString());
         occurrences.putIfAbsent(libraryExerciseId, () => <String>[]).add(label);
         if (exercise['objective_link']?.toString().trim().isNotEmpty != true) {
           warnings.add(TrainingCompatibilityIssue(

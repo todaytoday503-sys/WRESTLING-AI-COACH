@@ -1321,12 +1321,6 @@ class AppDatabase {
       for (final row in customTests) {
         await txn.insert('custom_test_catalog', row, conflictAlgorithm: ConflictAlgorithm.replace);
       }
-      for (final row in testCapacityMappings) {
-        final compatible = Map<String, Object?>.from(row);
-        final cols = (await txn.rawQuery('PRAGMA table_info(test_capacity_mappings)')).map((x) => x['name'] as String).toSet();
-        compatible.removeWhere((key, value) => !cols.contains(key));
-        await txn.insert('test_capacity_mappings', compatible, conflictAlgorithm: ConflictAlgorithm.replace);
-      }
       for (final row in weights) {
         await txn.insert('weight_records', row, conflictAlgorithm: ConflictAlgorithm.replace);
       }
@@ -1371,6 +1365,12 @@ class AppDatabase {
       }
       for (final row in scientificReferences) {
         await txn.insert('scientific_references', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final row in testCapacityMappings) {
+        final compatible = Map<String, Object?>.from(row);
+        final cols = (await txn.rawQuery('PRAGMA table_info(test_capacity_mappings)')).map((x) => x['name'] as String).toSet();
+        compatible.removeWhere((key, value) => !cols.contains(key));
+        await txn.insert('test_capacity_mappings', compatible, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       for (final row in scientificReferencePages) {
         await txn.insert('scientific_reference_pages', row, conflictAlgorithm: ConflictAlgorithm.replace);

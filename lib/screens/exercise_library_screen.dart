@@ -303,7 +303,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
         title: Text(item['exercise_name'] as String),
         content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
           const Text('لا تختر «تم التحقق من المصدر» إلا بعد مراجعة المرجع وبياناته. ويُسجل اسم المراجع وتاريخ كل انتقال في حالة الاعتماد.'),
-          TextField(controller: reviewer, decoration: const InputDecoration(labelText: 'اسم المراجع / المدرب *')),
+          TextField(controller: reviewer, onChanged: (_) => setDialog(() {}), decoration: const InputDecoration(labelText: 'اسم المراجع / المدرب *')),
           DropdownButtonFormField<String>(value: selected, decoration: const InputDecoration(labelText: 'حالة المراجعة'), items: const [
             DropdownMenuItem(value: 'needs_review', child: Text('يحتاج إلى مراجعة')),
             DropdownMenuItem(value: 'source_verified', child: Text('تم التحقق من المصدر')),

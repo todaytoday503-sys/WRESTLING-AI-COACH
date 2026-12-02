@@ -782,6 +782,7 @@ class AppDatabase {
     final athleteResponses = await db.query('athlete_response_records', orderBy: 'id');
     final methodologyTemplates = await db.query('training_methodology_templates', orderBy: 'id');
     final exerciseLibrary = await db.query('exercise_library', orderBy: 'id');
+    final exerciseReviewHistory = await db.query('exercise_review_history', orderBy: 'id');
     final sessionExercises = await db.query('session_exercises', orderBy: 'id');
     final scientificReferences = await db.query('scientific_references', orderBy: 'id');
     final scientificReferencePages = await db.query('scientific_reference_pages', orderBy: 'reference_id, page_number');
@@ -821,6 +822,7 @@ class AppDatabase {
       'athlete_response_records': athleteResponses,
       'training_methodology_templates': methodologyTemplates,
       'exercise_library': exerciseLibrary,
+      'exercise_review_history': exerciseReviewHistory,
       'session_exercises': sessionExercises,
       'scientific_references': scientificReferences,
       'scientific_reference_pages': scientificReferencePages,
@@ -865,6 +867,7 @@ class AppDatabase {
     final athleteResponses = decoded['athlete_response_records'] == null ? <Map<String, Object?>>[] : rows('athlete_response_records');
     final methodologyTemplates = decoded['training_methodology_templates'] == null ? <Map<String, Object?>>[] : rows('training_methodology_templates');
     final exerciseLibrary = decoded['exercise_library'] == null ? <Map<String, Object?>>[] : rows('exercise_library');
+    final exerciseReviewHistory = decoded['exercise_review_history'] == null ? <Map<String, Object?>>[] : rows('exercise_review_history');
     final sessionExercises = decoded['session_exercises'] == null ? <Map<String, Object?>>[] : rows('session_exercises');
     final scientificReferences = decoded['scientific_references'] == null ? <Map<String, Object?>>[] : rows('scientific_references');
     final scientificReferencePages = decoded['scientific_reference_pages'] == null ? <Map<String, Object?>>[] : rows('scientific_reference_pages');
@@ -913,6 +916,7 @@ class AppDatabase {
       await txn.delete('knowledge_rules');
       await txn.delete('scientific_reference_pages');
       await txn.delete('scientific_references');
+      await txn.delete('exercise_review_history');
       await txn.delete('exercise_library');
       await txn.delete('training_methodology_templates');
       await txn.delete('training_approval_history');
@@ -970,6 +974,9 @@ class AppDatabase {
       }
       for (final row in exerciseLibrary) {
         await txn.insert('exercise_library', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final row in exerciseReviewHistory) {
+        await txn.insert('exercise_review_history', row, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       for (final row in sessionExercises) {
         await txn.insert('session_exercises', row, conflictAlgorithm: ConflictAlgorithm.replace);

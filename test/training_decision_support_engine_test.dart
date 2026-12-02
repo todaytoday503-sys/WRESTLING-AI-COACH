@@ -117,5 +117,67 @@ void main() {
       expect(assessment.detail, isNot(contains('القوة:')));
     });
 
+
+    test('does not compare assessment records when protocol differs or is missing', () {
+      final result = TrainingDecisionSupportEngine.analyze(
+        weeks: const [], latestResponses: const [], approvedRules: const [],
+        ruleSources: const {},
+        assessmentRecords: [
+          {'test_name':'الوثب','result_value':180,'unit':'سم','recorded_at':'2026-10-01',
+           'values_json':'{"protocol":"بروتوكول أ","stage":"ناشئين","wrestling_style":"حرة"}'},
+          {'test_name':'الوثب','result_value':185,'unit':'سم','recorded_at':'2026-11-01',
+           'values_json':'{"protocol":"بروتوكول ب","stage":"ناشئين","wrestling_style":"حرة"}'},
+        ],
+        approvedMappings: [
+          {'test_name':'الوثب','capacity_name':'القدرة','measurement_unit':'سم',
+           'age_group':'ناشئين','wrestling_style':'حرة','interpretation_method':'within_athlete'},
+        ],
+      );
+      final assessment = result.where((item) => item.category == 'assessment').toList();
+      expect(assessment.any((item) => item.title.contains('تحتاج استكمال')), isTrue);
+      expect(assessment.any((item) => item.detail.contains('180.00 إلى 185.00')), isFalse);
+    });
+
+    test('requires one unique approved mapping with matching unit and scope', () {
+      final result = TrainingDecisionSupportEngine.analyze(
+        weeks: const [], latestResponses: const [], approvedRules: const [],
+        ruleSources: const {},
+        assessmentRecords: [
+          {'test_name':'اختبار','result_value':20,'unit':'ثانية','recorded_at':'2026-10-01',
+           'values_json':'{"protocol":"P","stage":"ناشئين","wrestling_style":"حرة"}'},
+          {'test_name':'اختبار','result_value':19,'unit':'ثانية','recorded_at':'2026-11-01',
+           'values_json':'{"protocol":"P","stage":"ناشئين","wrestling_style":"حرة"}'},
+        ],
+        approvedMappings: [
+          {'test_name':'اختبار','capacity_name':'السرعة','measurement_unit':'ثانية',
+           'age_group':'ناشئين','wrestling_style':'حرة','interpretation_method':'within_athlete'},
+          {'test_name':'اختبار','capacity_name':'الرشاقة','measurement_unit':'ثانية',
+           'age_group':'ناشئين','wrestling_style':'حرة','interpretation_method':'within_athlete'},
+        ],
+      );
+      final assessment = result.singleWhere((item) => item.category == 'assessment');
+      expect(assessment.detail, contains('أكثر من ربط معتمد'));
+      expect(assessment.detail, isNot(contains('20.00 إلى 19.00')));
+    });
+
+    test('does not compare a descriptive mapping as a validated within-athlete trend', () {
+      final result = TrainingDecisionSupportEngine.analyze(
+        weeks: const [], latestResponses: const [], approvedRules: const [],
+        ruleSources: const {},
+        assessmentRecords: [
+          {'test_name':'اختبار','result_value':20,'unit':'درجة','recorded_at':'2026-10-01',
+           'values_json':'{"protocol":"P"}'},
+          {'test_name':'اختبار','result_value':22,'unit':'درجة','recorded_at':'2026-11-01',
+           'values_json':'{"protocol":"P"}'},
+        ],
+        approvedMappings: [
+          {'test_name':'اختبار','capacity_name':'قدرة','measurement_unit':'درجة',
+           'interpretation_method':'descriptive'},
+        ],
+      );
+      expect(result.any((item) => item.category == 'assessment' &&
+        item.detail.contains('20.00 إلى 22.00')), isFalse);
+    });
+
   });
 }

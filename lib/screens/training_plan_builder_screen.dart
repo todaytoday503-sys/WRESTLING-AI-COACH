@@ -582,9 +582,9 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           final currentConditions = metadata['measurement_conditions']?.toString().trim() ?? '';
           final previousConditions = previousMetadata['measurement_conditions']?.toString().trim() ?? '';
           final currentAge = (metadata['stage'] ?? metadata['test_age_group'])?.toString() ?? '';
-          final previousAge = (previousMetadata['test_age_group'] ?? previousMetadata['stage'])?.toString() ?? '';
+          final previousAge = (previousMetadata['stage'] ?? previousMetadata['test_age_group'])?.toString() ?? '';
           final currentStyle = (metadata['wrestling_style'] ?? metadata['test_wrestling_style'])?.toString() ?? '';
-          final previousStyle = (previousMetadata['test_wrestling_style'] ?? previousMetadata['wrestling_style'])?.toString() ?? '';
+          final previousStyle = (previousMetadata['wrestling_style'] ?? previousMetadata['test_wrestling_style'])?.toString() ?? '';
           var changeNote = 'لا توجد مقارنة تطورية؛ يلزم تطابق البروتوكول وظروف القياس والفئة والأسلوب.';
           if (method == 'within_athlete' &&
               current is num && previous?['result_value'] is num &&

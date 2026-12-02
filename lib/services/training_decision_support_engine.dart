@@ -185,6 +185,10 @@ class TrainingDecisionSupportEngine {
         final previousMeta = metadataOf(previous);
         final latestProtocol = (latestMeta['protocol'] ?? latestMeta['assessment_context'])?.toString().trim() ?? '';
         final previousProtocol = (previousMeta['protocol'] ?? previousMeta['assessment_context'])?.toString().trim() ?? '';
+        final latestConditions = latestMeta['measurement_conditions']?.toString().trim() ?? '';
+        final previousConditions = previousMeta['measurement_conditions']?.toString().trim() ?? '';
+        final conditionsMatch = (latestConditions.isEmpty && previousConditions.isEmpty) ||
+          (latestConditions.isNotEmpty && latestConditions == previousConditions);
         final previousUnit = previous['unit']?.toString().trim() ?? '';
         final sameScope = scopeMatches(mapping, previousMeta) &&
           (latestMeta['stage']?.toString() ?? latestMeta['test_age_group']?.toString() ?? '') ==
@@ -192,7 +196,7 @@ class TrainingDecisionSupportEngine {
           (latestMeta['wrestling_style']?.toString() ?? latestMeta['test_wrestling_style']?.toString() ?? '') ==
             (previousMeta['wrestling_style']?.toString() ?? previousMeta['test_wrestling_style']?.toString() ?? '');
         if (latestProtocol.isEmpty || previousProtocol.isEmpty ||
-            latestProtocol != previousProtocol || previousUnit != unit || !sameScope) {
+            latestProtocol != previousProtocol || previousUnit != unit || !sameScope || !conditionsMatch) {
           protocolMismatch++;
           continue;
         }

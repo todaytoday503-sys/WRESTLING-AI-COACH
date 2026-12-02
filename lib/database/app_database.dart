@@ -18,7 +18,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach.db');
     _database = await openDatabase(
       dbPath,
-      version: 25,
+      version: 26,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -474,6 +474,24 @@ class AppDatabase {
       CREATE INDEX IF NOT EXISTS idx_capacity_catalog_domain_active
       ON training_capacity_catalog(domain, is_active, sort_order, name)
     ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS custom_test_catalog(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        category TEXT NOT NULL,
+        unit TEXT NOT NULL,
+        lower_is_better INTEGER NOT NULL DEFAULT 0,
+        attempts INTEGER NOT NULL DEFAULT 1,
+        protocol TEXT NOT NULL,
+        suitability TEXT NOT NULL,
+        age_group TEXT NOT NULL DEFAULT 'براعم وناشئون',
+        wrestling_style TEXT NOT NULL DEFAULT 'كلاهما',
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
   }
 
   Future<void> _ensureAthleteColumns(DatabaseExecutor db) async {
@@ -783,6 +801,55 @@ class AppDatabase {
       (await database).query('training_capacity_change_log',
         where:'capacity_id = ?', whereArgs:[capacityId], orderBy:'created_at DESC, id DESC');
 
+
+  Future<List<Map<String, Object?>>> getCustomTests({bool includeArchived = false}) async {
+    return (await database).query('custom_test_catalog',
+      where: includeArchived ? null : 'is_active = 1',
+      orderBy: 'category COLLATE NOCASE, name COLLATE NOCASE');
+  }
+
+  Future<int> addCustomTest({
+    required String name, required String category, required String unit,
+    required bool lowerIsBetter, required int attempts, required String protocol,
+    required String suitability, required String ageGroup, required String wrestlingStyle,
+  }) async {
+    if (name.trim().isEmpty || category.trim().isEmpty || unit.trim().isEmpty || protocol.trim().isEmpty) {
+      throw ArgumentError('اسم الاختبار ومجاله ووحدته وبروتوكوله مطلوبة');
+    }
+    if (attempts < 1 || attempts > 3) throw ArgumentError('عدد المحاولات يجب أن يكون من 1 إلى 3');
+    final now = DateTime.now().toIso8601String();
+    return (await database).insert('custom_test_catalog', {
+      'name':name.trim(),'category':category.trim(),'unit':unit.trim(),
+      'lower_is_better':lowerIsBetter ? 1 : 0,'attempts':attempts,
+      'protocol':protocol.trim(),'suitability':suitability.trim(),
+      'age_group':ageGroup,'wrestling_style':wrestlingStyle,
+      'is_active':1,'created_at':now,'updated_at':now,
+    });
+  }
+
+  Future<int> updateCustomTest({
+    required int id, required String name, required String category, required String unit,
+    required bool lowerIsBetter, required int attempts, required String protocol,
+    required String suitability, required String ageGroup, required String wrestlingStyle,
+  }) async {
+    if (name.trim().isEmpty || category.trim().isEmpty || unit.trim().isEmpty || protocol.trim().isEmpty) {
+      throw ArgumentError('اسم الاختبار ومجاله ووحدته وبروتوكوله مطلوبة');
+    }
+    if (attempts < 1 || attempts > 3) throw ArgumentError('عدد المحاولات يجب أن يكون من 1 إلى 3');
+    return (await database).update('custom_test_catalog', {
+      'name':name.trim(),'category':category.trim(),'unit':unit.trim(),
+      'lower_is_better':lowerIsBetter ? 1 : 0,'attempts':attempts,
+      'protocol':protocol.trim(),'suitability':suitability.trim(),
+      'age_group':ageGroup,'wrestling_style':wrestlingStyle,
+      'updated_at':DateTime.now().toIso8601String(),
+    }, where:'id = ?', whereArgs:[id]);
+  }
+
+  Future<int> setCustomTestActive({required int id, required bool active}) async =>
+      (await database).update('custom_test_catalog', {
+        'is_active':active ? 1 : 0,'updated_at':DateTime.now().toIso8601String(),
+      }, where:'id = ?', whereArgs:[id]);
+
   static const String _demoSeedKey = 'wac_demo_roster_v1';
   static const String demoTeamName = 'WAC • نموذج تجريبي • 10 مصارعين';
 
@@ -976,6 +1043,7 @@ class AppDatabase {
     final demoSeedRegistry = await db.query('demo_seed_registry', orderBy: 'seed_key, entity_type, entity_id');
     final trainingCapacities = await db.query('training_capacity_catalog', orderBy: 'id');
     final trainingCapacityChangeLog = await db.query('training_capacity_change_log', orderBy: 'id');
+    final customTests = await db.query('custom_test_catalog', orderBy: 'id');
     return jsonEncode({
       'format': 'WRESTLING_AI_COACH_BACKUP',
       'version': 1,
@@ -1007,6 +1075,7 @@ class AppDatabase {
       'demo_seed_registry': demoSeedRegistry,
       'training_capacity_catalog': trainingCapacities,
       'training_capacity_change_log': trainingCapacityChangeLog,
+      'custom_test_catalog': customTests,
     });
   }
 
@@ -1077,6 +1146,7 @@ class AppDatabase {
     final demoSeedRegistry = decoded['demo_seed_registry'] == null ? <Map<String, Object?>>[] : rows('demo_seed_registry');
     final trainingCapacities = decoded['training_capacity_catalog'] == null ? <Map<String, Object?>>[] : rows('training_capacity_catalog');
     final trainingCapacityChangeLog = decoded['training_capacity_change_log'] == null ? <Map<String, Object?>>[] : rows('training_capacity_change_log');
+    final customTests = decoded['custom_test_catalog'] == null ? <Map<String, Object?>>[] : rows('custom_test_catalog');
 
     final db = await database;
     await db.transaction((txn) async {
@@ -1106,6 +1176,7 @@ class AppDatabase {
       await txn.delete('demo_seed_registry');
       await txn.delete('training_capacity_change_log');
       await txn.delete('training_capacity_catalog');
+      await txn.delete('custom_test_catalog');
 
       for (final row in teams) {
         await txn.insert('teams', row, conflictAlgorithm: ConflictAlgorithm.replace);
@@ -1121,6 +1192,9 @@ class AppDatabase {
       }
       for (final row in trainingCapacityChangeLog) {
         await txn.insert('training_capacity_change_log', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final row in customTests) {
+        await txn.insert('custom_test_catalog', row, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       for (final row in weights) {
         await txn.insert('weight_records', row, conflictAlgorithm: ConflictAlgorithm.replace);

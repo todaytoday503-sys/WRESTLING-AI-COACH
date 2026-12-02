@@ -198,5 +198,25 @@ void main() {
         item.detail.contains('20.00 إلى 22.00')), isFalse);
     });
 
+    test('uses the athlete stage and wrestling style over broad test-catalog applicability', () {
+      final result = TrainingDecisionSupportEngine.analyze(
+        weeks: const [], latestResponses: const [], approvedRules: const [],
+        ruleSources: const {},
+        assessmentRecords: [
+          {'test_name':'اختبار خاص','result_value':20,'unit':'ثانية','recorded_at':'2026-10-01',
+           'values_json':'{"test_age_group":"براعم وناشئون","test_wrestling_style":"كلاهما","stage":"ناشئين","wrestling_style":"حرة","protocol":"P","measurement_conditions":"بساط موحد"}'},
+          {'test_name':'اختبار خاص','result_value':19,'unit':'ثانية','recorded_at':'2026-11-01',
+           'values_json':'{"test_age_group":"براعم وناشئون","test_wrestling_style":"كلاهما","stage":"ناشئين","wrestling_style":"حرة","protocol":"P","measurement_conditions":"بساط موحد"}'},
+        ],
+        approvedMappings: [
+          {'test_name':'اختبار خاص','capacity_name':'السرعة','measurement_unit':'ثانية',
+           'age_group':'ناشئين','wrestling_style':'حرة','interpretation_method':'within_athlete'},
+        ],
+      );
+      final assessment = result.singleWhere((item) => item.category == 'assessment');
+      expect(assessment.detail, contains('20.00 إلى 19.00'));
+      expect(assessment.detail, isNot(contains('بلا ربط معتمد مطابق')));
+    });
+
   });
 }

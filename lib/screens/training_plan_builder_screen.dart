@@ -305,6 +305,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
     List<Map<String, Object?>> capacities,
     Set<String> suggestedSkills,
     String assessmentSummary,
+    List<Map<String, Object?>> approvedMappings,
   ) async {
     final candidates = capacities.where((item) =>
       item['name']?.toString().trim().isNotEmpty == true).toList();
@@ -365,7 +366,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                     style: TextStyle(fontSize: 12, color: Colors.blueGrey),
                   ),
                   const SizedBox(height: 8),
-                  for (final item in candidates)
+                  for (final item in candidates) ...[
                     CheckboxListTile(
                       contentPadding: EdgeInsets.zero,
                       value: selected.contains(item['name'].toString()),
@@ -383,6 +384,64 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                         '${(item['description']?.toString().trim().isNotEmpty ?? false) ? '\n${item['description']}' : ''}',
                       ),
                     ),
+                    Builder(builder: (context) {
+                      final evidence = approvedMappings.where((mapping) =>
+                        mapping['capacity_id'] == item['id']).toList();
+                      if (evidence.isEmpty) {
+                        return const Padding(
+                          padding: EdgeInsetsDirectional.only(start: 16, bottom: 8),
+                          child: Text(
+                            'لا يوجد حاليًا اختبار مرتبط بهذا العنصر بربط علمي معتمد؛ الاختيار متاح للمدرب فقط.',
+                            style: TextStyle(fontSize: 11, color: Colors.blueGrey),
+                          ),
+                        );
+                      }
+                      return ExpansionTile(
+                        tilePadding: const EdgeInsetsDirectional.only(start: 12, end: 8),
+                        dense: true,
+                        title: Text('الأدلة المرتبطة المعتمدة (${evidence.length})',
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                        subtitle: const Text('عرض الاختبارات والمراجع ونطاق التطبيق'),
+                        children: evidence.map((mapping) => Padding(
+                          padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 10),
+                          child: Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('${mapping['test_name']} — ${mapping['measurement_unit']}',
+                                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12)),
+                                Text('الفئة: ${mapping['age_group']} • الأسلوب: ${mapping['wrestling_style']}',
+                                  style: const TextStyle(fontSize: 11)),
+                                Text('طريقة التفسير: ${mapping['interpretation_method'] == 'normative' ? 'معياري (لا يصنف دون معيار مناسب)' : mapping['interpretation_method'] == 'within_athlete' ? 'مقارنة داخل المصارع بشروط متطابقة' : 'وصفي فقط'}',
+                                  style: const TextStyle(fontSize: 11)),
+                                if ((mapping['mapping_rationale']?.toString().trim().isNotEmpty ?? false))
+                                  Text('مبرر الربط: ${mapping['mapping_rationale']}',
+                                    style: const TextStyle(fontSize: 11)),
+                                Text('المرجع: ${mapping['source_title'] ?? 'غير محدد'}'
+                                  '${(mapping['source_authors']?.toString().isNotEmpty ?? false) ? ' — ${mapping['source_authors']}' : ''}'
+                                  '${mapping['source_year'] != null ? ' (${mapping['source_year']})' : ''}',
+                                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+                                Text('الصفحة/القسم: ${mapping['source_page'] ?? 'غير محدد'}',
+                                  style: const TextStyle(fontSize: 11)),
+                                if ((mapping['source_doi']?.toString().isNotEmpty ?? false))
+                                  Text('DOI: ${mapping['source_doi']}',
+                                    style: const TextStyle(fontSize: 10, color: Colors.blueGrey)),
+                                if ((mapping['evidence_note']?.toString().trim().isNotEmpty ?? false))
+                                  Text('ملاحظة الدليل: ${mapping['evidence_note']}',
+                                    style: const TextStyle(fontSize: 11)),
+                              ],
+                            ),
+                          ),
+                        )).toList(),
+                      );
+                    }),
+                  ],
                   const Divider(height: 22),
                   const Text('الأهداف المشتركة للبرنامج',
                     style: TextStyle(fontWeight: FontWeight.bold)),
@@ -644,6 +703,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
         applicableCapacities,
         commonPrioritySkills,
         assessmentContext,
+        approvedTestMappings,
       );
       if (selectedDevelopmentTargets == null || selectedDevelopmentTargets.isEmpty) {
         if (mounted) setState(() { _busy = false; _status = ''; });

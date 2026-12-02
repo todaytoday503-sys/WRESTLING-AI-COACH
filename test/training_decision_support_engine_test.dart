@@ -74,5 +74,48 @@ void main() {
       );
       expect(result.any((item) => item.detail.contains('1 إحالة مصدرية')), isTrue);
     });
+    test('describes assessment changes only when a reviewed mapping exists', () {
+      final result = TrainingDecisionSupportEngine.analyze(
+        weeks: const [],
+        latestResponses: const [],
+        approvedRules: const [],
+        ruleSources: const {},
+        assessmentRecords: [
+          {'test_name': 'الوثب العريض', 'result_value': 180, 'unit': 'سم', 'recorded_at': '2026-11-01'},
+          {'test_name': 'الوثب العريض', 'result_value': 185, 'unit': 'سم', 'recorded_at': '2026-12-01'},
+        ],
+        approvedMappings: [
+          {'test_name': 'الوثب العريض', 'capacity_name': 'القدرة الانفجارية',
+           'interpretation_method': 'within_athlete', 'measurement_unit': 'سم'},
+        ],
+      );
+      final assessment = result.singleWhere((item) => item.category == 'assessment');
+      expect(assessment.detail, contains('180.00 إلى 185.00'));
+      expect(assessment.coachPrompt, contains('لا تُستخدم'));
+    });
+
+    test('does not interpret normative scores or unmapped tests as weaknesses', () {
+      final result = TrainingDecisionSupportEngine.analyze(
+        weeks: const [],
+        latestResponses: const [],
+        approvedRules: const [],
+        ruleSources: const {},
+        assessmentRecords: [
+          {'test_name': 'اختبار معياري', 'result_value': 40, 'recorded_at': '2026-11-01'},
+          {'test_name': 'اختبار معياري', 'result_value': 42, 'recorded_at': '2026-12-01'},
+          {'test_name': 'اختبار غير مربوط', 'result_value': 10, 'recorded_at': '2026-11-01'},
+          {'test_name': 'اختبار غير مربوط', 'result_value': 12, 'recorded_at': '2026-12-01'},
+        ],
+        approvedMappings: [
+          {'test_name': 'اختبار معياري', 'capacity_name': 'القوة',
+           'interpretation_method': 'normative', 'measurement_unit': 'درجة'},
+        ],
+      );
+      final assessment = result.singleWhere((item) => item.category == 'assessment');
+      expect(assessment.detail, contains('1 اختبار/اختبارات بلا ربط'));
+      expect(assessment.detail, contains('1 اختبار/اختبارات ذات ربط معياري'));
+      expect(assessment.detail, isNot(contains('القوة:')));
+    });
+
   });
 }

@@ -126,9 +126,9 @@ class TrainingDecisionSupportEngine {
 
       bool scopeMatches(Map<String, Object?> mapping, Map<String, Object?> metadata) {
         final mappedAge = mapping['age_group']?.toString() ?? 'براعم وناشئون';
-        final recordedAge = (metadata['test_age_group'] ?? metadata['stage'] ?? metadata['age_group'])?.toString();
+        final recordedAge = (metadata['stage'] ?? metadata['test_age_group'] ?? metadata['age_group'])?.toString();
         final mappedStyle = mapping['wrestling_style']?.toString() ?? 'كلاهما';
-        final recordedStyle = (metadata['test_wrestling_style'] ?? metadata['wrestling_style'])?.toString();
+        final recordedStyle = (metadata['wrestling_style'] ?? metadata['test_wrestling_style'])?.toString();
         final ageOk = mappedAge == 'براعم وناشئون' || (recordedAge != null && recordedAge.isNotEmpty && mappedAge == recordedAge);
         final styleOk = mappedStyle == 'كلاهما' || (recordedStyle != null && recordedStyle.isNotEmpty && mappedStyle == recordedStyle);
         return ageOk && styleOk;

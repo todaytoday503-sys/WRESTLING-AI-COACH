@@ -337,24 +337,6 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
         return (age == 'براعم وناشئون' || age == _ageGroup) &&
             (style == 'كلاهما' || style == _style);
       }).toList();
-      final capacityGroups = <String, List<String>>{
-        'physical': <String>[], 'skill': <String>[],
-        'tactical': <String>[], 'motor': <String>[],
-      };
-      for (final capacity in applicableCapacities) {
-        final domain = capacity['domain']?.toString() ?? '';
-        final name = capacity['name']?.toString().trim() ?? '';
-        if (capacityGroups.containsKey(domain) && name.isNotEmpty) {
-          capacityGroups[domain]!.add(name);
-        }
-      }
-      final capacityContext = [
-        if (capacityGroups['physical']!.isNotEmpty) 'عناصر اللياقة البدنية: ${capacityGroups['physical']!.join('، ')}',
-        if (capacityGroups['skill']!.isNotEmpty) 'العناصر المهارية: ${capacityGroups['skill']!.join('، ')}',
-        if (capacityGroups['tactical']!.isNotEmpty) 'العناصر الخططية: ${capacityGroups['tactical']!.join('، ')}',
-        if (capacityGroups['motor']!.isNotEmpty) 'القدرات الحركية: ${capacityGroups['motor']!.join('، ')}',
-      ].join('\\n');
-
       final programTemplates = await db.getMethodologyTemplates(templateType: 'program');
       final weeklyTemplate = programTemplates.firstWhere(
         (t) => t['status'] == 'approved' && _approvedWeeklyFocus([t]).isNotEmpty,

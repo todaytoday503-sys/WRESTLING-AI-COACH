@@ -538,7 +538,10 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             (item['wrestling_style'] == 'كلاهما' || item['wrestling_style'] == style)
           ).toList();
           if (matchingMappings.isEmpty) continue;
-          final mapping = matchingMappings.first;
+          // Multiple approved mappings for the same test/scope are ambiguous;
+          // do not choose one arbitrarily in the plan review summary.
+          if (matchingMappings.length != 1) continue;
+          final mapping = matchingMappings.single;
 
           final current = record['result_value'];
           final currentProtocol = (metadata['protocol'] ??

@@ -316,9 +316,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
             ArabicPdfText.text('لا تتوافر قياسات متكررة كافية لعرض مقارنة تاريخية.', font, size: 8),
           if (weights.length >= 2 || trendEntries.isNotEmpty) ...[
             pw.SizedBox(height: 16),
-            _sectionTitle('منحنيات التطور التاريخي', font),
+            _sectionTitle('السجل الزمني للقيم المسجلة', font),
             ArabicPdfText.text(
-              'تعرض الرسوم القيم المسجلة بترتيب زمني، وهي للمقارنة داخل سجل المصارع نفسه وليست مستويات معيارية.',
+              'تعرض الرسوم القيم المسجلة بترتيب زمني داخل مجموعات متطابقة من الاختبار والوحدة والبيانات الوصفية؛ ولا تمثل حكمًا على التحسن أو مستوى معياريًا.',
               font, size: 8, color: PdfColors.grey700,
             ),
             if (weights.length >= 2) ...[

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../database/app_database.dart';
+import 'demo_training_cycle_screen.dart';
 
 class DemoTrainingModelsScreen extends StatefulWidget {
   const DemoTrainingModelsScreen({super.key});
@@ -190,6 +191,18 @@ class _DemoTrainingModelsScreenState extends State<DemoTrainingModelsScreen> {
               Text('لا تُحفظ هذه النماذج ضمن برامج المدرب الحقيقية، ولا تُستخدم بياناتها لإصدار أحكام أو توصيات آلية عن مستوى لاعب حقيقي.',
                 style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
             ]),
+          ),
+        ),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.play_circle_outline),
+            title: const Text('ابدأ محاكاة دورة تدريبية تجريبية',
+              style: TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: const Text('اختيار مصارع، مراجعة قياساته، تحديد أهداف، محاكاة الحمل، ثم مقارنة إعادة قياس افتراضية دون حفظ.'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () => Navigator.push(context, MaterialPageRoute(
+              builder: (_) => const DemoTrainingCycleScreen(),
+            )),
           ),
         ),
         _sectionTitle('اللاعبون التجريبيون'),

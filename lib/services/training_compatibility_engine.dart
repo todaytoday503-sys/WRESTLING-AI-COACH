@@ -64,16 +64,17 @@ class TrainingCompatibilityEngine {
       }
       for (final exercise in exercises) {
         checkedExercises++;
-        final exerciseId = exercise['id'] as int;
+        final sessionExerciseId = exercise['id'] as int;
+        final libraryExerciseId = exercise['exercise_id'] as int? ?? sessionExerciseId;
         final exerciseName = exercise['exercise_name']?.toString() ?? ('تدريب ' + exerciseId.toString());
-        occurrences.putIfAbsent(exerciseId, () => <String>[]).add(label);
+        occurrences.putIfAbsent(libraryExerciseId, () => <String>[]).add(label);
         if (exercise['objective_link']?.toString().trim().isNotEmpty != true) {
           warnings.add(TrainingCompatibilityIssue(
             title: 'تدريب بلا هدف موضح',
             detail: '«' + exerciseName + '» في ' + label + ' لا يحتوي على ربط صريح بهدف الوحدة.',
           ));
         }
-        final assignments = assignmentsByExercise[exerciseId] ?? const <Map<String, Object?>>[];
+        final assignments = assignmentsByExercise[sessionExerciseId] ?? const <Map<String, Object?>>[];
         for (final assignment in assignments) {
           final athleteId = assignment['athlete_id'];
           final objective = assignment['objective_name']?.toString().trim() ?? '';
@@ -102,7 +103,7 @@ class TrainingCompatibilityEngine {
     for (final entry in occurrences.entries) {
       if (entry.value.length > 1) {
         final matching = exercisesBySession.values.expand((rows) => rows)
-            .where((row) => row['id'] == entry.key);
+            .where((row) => row['exercise_id'] == entry.key);
         final exerciseName = matching.isEmpty ? 'تدريب' :
             matching.first['exercise_name']?.toString() ?? 'تدريب';
         warnings.add(TrainingCompatibilityIssue(

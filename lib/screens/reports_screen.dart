@@ -9,6 +9,7 @@ import 'package:pdf_text_shaper/pdf_text_shaper.dart';
 import '../database/app_database.dart';
 import '../models/athlete.dart';
 import '../utils/arabic_pdf_text.dart';
+import '../services/athlete_report_analysis.dart';
 
 class ReportsScreen extends StatefulWidget {
   const ReportsScreen({super.key});
@@ -131,48 +132,39 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
       final trendGroups = <String, List<Map<String, Object?>>>{};
       for (final row in tests) {
-        final name = row['test_name']?.toString() ?? 'اختبار غير معروف';
-        trendGroups.putIfAbsent(name, () => []).add(row);
+        Map<String, dynamic> metadata = <String, dynamic>{};
+        try {
+          final decoded = jsonDecode(row['values_json']?.toString() ?? '');
+          if (decoded is Map) metadata = Map<String, dynamic>.from(decoded);
+        } catch (_) {}
+        final identity = [
+          row['test_name']?.toString() ?? '',
+          row['unit']?.toString() ?? '',
+          metadata['record_type']?.toString() ?? 'physical',
+          (metadata['protocol'] ?? metadata['assessment_context'])?.toString() ?? '',
+          metadata['measurement_conditions']?.toString() ?? '',
+          (metadata['stage'] ?? metadata['test_age_group'] ?? metadata['age_group'])?.toString() ?? '',
+          (metadata['wrestling_style'] ?? metadata['test_wrestling_style'])?.toString() ?? '',
+        ].join('|');
+        trendGroups.putIfAbsent(identity, () => []).add(row);
       }
       final trendEntries = trendGroups.entries.where((entry) => entry.value.length >= 2).toList()
         ..sort((a, b) => a.key.compareTo(b.key));
       final isDemo = await _isDemoAthlete(athlete.id!);
       final skillProfile = _latestSkillCriterionProfile(skillAssessments);
-      final trendSummaryRows = <List<String>>[];
-      for (final entry in trendEntries) {
-        final ordered = [...entry.value]
-          ..sort((a, b) => (a['recorded_at']?.toString() ?? '')
-              .compareTo(b['recorded_at']?.toString() ?? ''));
-        final latest = ordered.last;
-        final previous = ordered[ordered.length - 2];
-        final currentValue = latest['result_value'] as num?;
-        final previousValue = previous['result_value'] as num?;
-        if (currentValue == null || previousValue == null) continue;
-        Map<String, dynamic> metadata = <String, dynamic>{};
-        try {
-          final decoded = jsonDecode(latest['values_json']?.toString() ?? '');
-          if (decoded is Map) metadata = Map<String, dynamic>.from(decoded);
-        } catch (_) {}
-        final isSkill = metadata['record_type'] == 'skill_assessment';
-        final delta = currentValue - previousValue;
-        final lowerIsBetter = metadata['lower_is_better'];
-        final status = delta == 0
-            ? 'ثبات'
-            : isSkill
-                ? (delta > 0 ? 'ارتفاع في التقييم الوصفي' : 'انخفاض في التقييم الوصفي')
-                : lowerIsBetter is bool
-                    ? ((lowerIsBetter ? delta < 0 : delta > 0)
-                        ? 'تحسن وفق اتجاه الاختبار'
-                        : 'انخفاض وفق اتجاه الاختبار')
-                    : 'تغير مسجل؛ اتجاه الأفضلية غير محدد';
-        trendSummaryRows.add([
-          entry.key,
-          _number(previousValue),
-          _number(currentValue),
-          '${delta > 0 ? '+' : ''}${_number(delta)}',
-          status,
-        ]);
-      }
+      final approvedMappings = await AppDatabase.instance.getTestCapacityMappings(approvedOnly: true);
+      final reportTrends = AthleteReportAnalysis.build(
+        records: tests,
+        approvedMappings: approvedMappings,
+      );
+      final trendSummaryRows = reportTrends.map((trend) => [
+        trend.testName,
+        _number(trend.previousValue),
+        _number(trend.currentValue),
+        '${trend.delta > 0 ? '+' : ''}${_number(trend.delta)}',
+        trend.status,
+        trend.note,
+      ]).toList();
 
       final pdf = pw.Document();
       pdf.addPage(pw.MultiPage(
@@ -314,19 +306,19 @@ class _ReportsScreenState extends State<ReportsScreen> {
             ArabicPdfText.text('لا تتوافر تقييمات مهارية كافية لاستخراج ملخص المحكات.', font, size: 8),
           if (trendSummaryRows.isNotEmpty) ...[
             pw.SizedBox(height: 10),
-            ArabicPdfText.text('مقارنة آخر قياسين لكل اختبار أو مهارة:', font, size: 9),
+            ArabicPdfText.text('عرض آخر قياسين عند توافرهما؛ المقارنة التطورية لا تظهر إلا عند اكتمال شروط التوافق والربط العلمي المعتمد:', font, size: 8),
             ArabicPdfText.table(
-              ['المؤشر', 'السابق', 'الأحدث', 'التغير', 'الوصف'],
+              ['المؤشر', 'السابق', 'الأحدث', 'التغير الحسابي', 'حالة المقارنة', 'سبب/حدود التفسير'],
               trendSummaryRows,
-              font, fontSize: 7,
+              font, fontSize: 6,
             ),
           ] else
-            ArabicPdfText.text('لا تتوافر قياسات متكررة كافية للمقارنة الزمنية.', font, size: 8),
+            ArabicPdfText.text('لا تتوافر قياسات متكررة كافية لعرض مقارنة تاريخية.', font, size: 8),
           if (weights.length >= 2 || trendEntries.isNotEmpty) ...[
             pw.SizedBox(height: 16),
-            _sectionTitle('منحنيات التطور التاريخي', font),
+            _sectionTitle('السجل الزمني للقيم المسجلة', font),
             ArabicPdfText.text(
-              'تعرض الرسوم القيم المسجلة بترتيب زمني، وهي للمقارنة داخل سجل المصارع نفسه وليست مستويات معيارية.',
+              'تعرض الرسوم القيم المسجلة بترتيب زمني داخل مجموعات متطابقة من الاختبار والوحدة والبيانات الوصفية؛ ولا تمثل حكمًا على التحسن أو مستوى معياريًا.',
               font, size: 8, color: PdfColors.grey700,
             ),
             if (weights.length >= 2) ...[
@@ -353,7 +345,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 child: pw.Column(
                   crossAxisAlignment: pw.CrossAxisAlignment.stretch,
                   children: [
-                    ArabicPdfText.text('${isSkill ? 'مهارة' : 'اختبار'}: ${entry.key}', font, size: 9),
+                    ArabicPdfText.text('${isSkill ? 'مهارة' : 'اختبار'}: ${ordered.last['test_name']} (${ordered.last['unit'] ?? ''})', font, size: 9),
                     pw.SvgImage(svg: _trendSvg(values), width: 500, height: 90),
                   ],
                 ),

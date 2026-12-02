@@ -2557,7 +2557,20 @@ class AppDatabase {
       WHERE se.session_id = ?
       ORDER BY se.order_index ASC, se.id ASC
     ''', [sessionId]);
-    return jsonEncode({'unit': unit, 'exercises': exercises});
+    final individualAssignments = await txn.rawQuery('''
+      SELECT sea.id, sea.session_exercise_id, sea.session_id, sea.program_id,
+             sea.athlete_id, sea.objective_name, sea.assignment_source,
+             sea.coach_notes, sea.created_at, a.name AS athlete_name
+      FROM session_exercise_athlete_assignments sea
+      JOIN athletes a ON a.id = sea.athlete_id
+      WHERE sea.session_id = ?
+      ORDER BY sea.session_exercise_id ASC, a.name COLLATE NOCASE
+    ''', [sessionId]);
+    return jsonEncode({
+      'unit': unit,
+      'exercises': exercises,
+      'individual_assignments': individualAssignments,
+    });
   }
 
   Future<String> _programApprovalSnapshot(Transaction txn, int programId) async {

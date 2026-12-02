@@ -581,9 +581,9 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           final method = mapping['interpretation_method']?.toString() ?? 'descriptive';
           final currentConditions = metadata['measurement_conditions']?.toString().trim() ?? '';
           final previousConditions = previousMetadata['measurement_conditions']?.toString().trim() ?? '';
-          final currentAge = (metadata['test_age_group'] ?? metadata['stage'])?.toString() ?? '';
+          final currentAge = (metadata['stage'] ?? metadata['test_age_group'])?.toString() ?? '';
           final previousAge = (previousMetadata['test_age_group'] ?? previousMetadata['stage'])?.toString() ?? '';
-          final currentStyle = (metadata['test_wrestling_style'] ?? metadata['wrestling_style'])?.toString() ?? '';
+          final currentStyle = (metadata['wrestling_style'] ?? metadata['test_wrestling_style'])?.toString() ?? '';
           final previousStyle = (previousMetadata['test_wrestling_style'] ?? previousMetadata['wrestling_style'])?.toString() ?? '';
           var changeNote = 'لا توجد مقارنة تطورية؛ يلزم تطابق البروتوكول وظروف القياس والفئة والأسلوب.';
           if (method == 'within_athlete' &&

@@ -124,16 +124,18 @@ class _ProgressScreenState extends State<ProgressScreen> {
       final previousProtocolRaw = (previousMeta['protocol'] ?? previousMeta['assessment_context'])?.toString().trim();
       final latestProtocol = latestProtocolRaw == null || latestProtocolRaw.isEmpty ? null : latestProtocolRaw;
       final previousProtocol = previousProtocolRaw == null || previousProtocolRaw.isEmpty ? null : previousProtocolRaw;
-      final protocolConsistent = previous == null || latestProtocol == previousProtocol;
+      // Without an explicit matching protocol/context, two values are not
+      // treated as comparable; missing metadata is not evidence of equivalence.
+      final protocolConsistent = previous == null ||
+          (latestProtocol != null && previousProtocol != null &&
+              latestProtocol == previousProtocol);
       double? change;
       double? percent;
       bool? improved;
       if (currentValue != null && previousValue != null && protocolConsistent) {
         change = currentValue - previousValue;
         if (previousValue != 0) percent = change / previousValue.abs() * 100;
-        if (change != 0 && isSkill) {
-          improved = change > 0;
-        } else if (change != 0 && mapping != null &&
+        if (change != 0 && !isSkill && mapping != null &&
             mapping['interpretation_method'] == 'within_athlete' &&
             lowerIsBetter != null) {
           improved = lowerIsBetter ? change < 0 : change > 0;
@@ -320,7 +322,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
                                     ),
                                     Text(
                                       item.isSkill
-                                          ? 'ارتفاع الدرجة يعكس تحسن التقدير الوصفي.'
+                                          ? 'يعرض تغير التقدير المهاري المسجل فقط؛ تفسيره يتطلب سلم تقييم موحدًا ومعتمدًا.'
                                           : 'يعرض المنحنى القيم المسجلة زمنيًا فقط؛ لا يُستنتج مستوى أو احتياج تدريبي دون تفسير موثق.',
                                       style: const TextStyle(fontSize: 11, color: Colors.blueGrey),
                                     ),
@@ -329,7 +331,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
                                   if (item.previous == null || item.current == null)
                                     const Text('لا تتوافر نتيجتان صالحتان للمقارنة؛ أعد الاختبار لاحقًا لاحتساب التغير.')
                                   else if (!item.protocolConsistent)
-                                    const Text('لم تُحسب المقارنة لاختلاف بروتوكول الاختبار أو سياق التقييم بين القياسين.')
+                                    const Text('لم تُحسب المقارنة: بروتوكول الاختبار أو سياق التقييم غير مسجل في أحد القياسين أو مختلف بينهما.')
                                   else ...[
                                     Text('القياس السابق: ${_number(item.previous!)} ${item.unit}'),
                                     Text('التغير: ${item.change! > 0 ? '+' : ''}${_number(item.change!)} ${item.unit}'),

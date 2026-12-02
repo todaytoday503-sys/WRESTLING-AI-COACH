@@ -43,6 +43,7 @@ class _TrainingMonitoringScreenState extends State<TrainingMonitoringScreen> {
         SELECT strftime('%Y-%W', substr(s.session_date,1,10)) AS week_key,
                MIN(substr(s.session_date,1,10)) AS first_date,
                COUNT(s.id) AS planned_units,
+               SUM(CASE WHEN s.completed = 1 THEN 1 ELSE 0 END) AS completed_units,
                SUM(s.duration_minutes) AS planned_minutes
         FROM training_sessions s
         INNER JOIN training_program_athletes pa ON pa.program_id = s.program_id
@@ -52,7 +53,7 @@ class _TrainingMonitoringScreenState extends State<TrainingMonitoringScreen> {
       ''', [id]);
       final actual = await db.rawQuery('''
         SELECT strftime('%Y-%W', substr(s.session_date,1,10)) AS week_key,
-               COUNT(l.id) AS completed_units,
+               COUNT(l.id) AS load_recorded_units,
                SUM(l.actual_duration_minutes) AS actual_minutes,
                SUM(l.session_load) AS total_load,
                AVG(l.rpe) AS average_rpe
@@ -81,7 +82,8 @@ class _TrainingMonitoringScreenState extends State<TrainingMonitoringScreen> {
           'week_key': key, 'first_date': row['first_date'],
           'planned_units': row['planned_units'] ?? 0,
           'planned_minutes': row['planned_minutes'] ?? 0,
-          'completed_units': 0, 'actual_minutes': 0,
+          'completed_units': row['completed_units'] ?? 0,
+          'load_recorded_units': 0, 'actual_minutes': 0,
           'total_load': 0, 'average_rpe': null,
           'avg_readiness': null, 'avg_sleep': null,
           'avg_post_fatigue': null, 'max_pain': null, 'response_count': 0,
@@ -91,7 +93,7 @@ class _TrainingMonitoringScreenState extends State<TrainingMonitoringScreen> {
         final key = row['week_key']?.toString() ?? 'غير محدد';
         weeks.putIfAbsent(key, () => {'week_key':key});
         weeks[key]!.addAll({
-          'completed_units': row['completed_units'] ?? 0,
+          'load_recorded_units': row['load_recorded_units'] ?? 0,
           'actual_minutes': row['actual_minutes'] ?? 0,
           'total_load': row['total_load'] ?? 0,
           'average_rpe': row['average_rpe'],
@@ -191,18 +193,20 @@ class _TrainingMonitoringScreenState extends State<TrainingMonitoringScreen> {
                   Row(children: [
                     _metric('وحدات مخططة', '${w['planned_units'] ?? 0}'),
                     const SizedBox(width: 8),
-                    _metric('وحدات مسجلة', '${w['completed_units'] ?? 0}'),
+                    _metric('وحدات مكتملة', '${w['completed_units'] ?? 0}'),
                   ]),
                   const SizedBox(height: 8),
                   Row(children: [
+                    _metric('سجلات الحمل', '${w['load_recorded_units'] ?? 0}'),
+                    const SizedBox(width: 8),
                     _metric('زمن مخطط', '${_number(planned,digits:0)}', suffix:' د'),
                     const SizedBox(width: 8),
-                    _metric('زمن منفذ مسجل', '${_number(actual,digits:0)}', suffix:' د'),
+                    _metric('زمن التنفيذ المسجل مع الحمل', '${_number(actual,digits:0)}', suffix:' د'),
                   ]),
                   const SizedBox(height: 8),
                   LinearProgressIndicator(value: ratio, minHeight: 7),
                   const SizedBox(height: 5),
-                  Text(planned <= 0 ? 'لا يوجد زمن مخطط للمقارنة' : 'المسجل من الزمن المخطط: ${_number(actual/planned*100,digits:0)}%'),
+                  Text(planned <= 0 ? 'لا يوجد زمن مخطط للمقارنة' : 'الزمن المسجل مع الحمل مقارنة بالمخطط: ${_number(actual/planned*100,digits:0)}%'),
                   const Divider(height: 20),
                   Row(children: [
                     _metric('الحمل الداخلي', _number(w['total_load'],digits:0), suffix:' AU'),

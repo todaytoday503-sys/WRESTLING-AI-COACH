@@ -218,5 +218,26 @@ void main() {
       expect(assessment.detail, isNot(contains('بلا ربط معتمد مطابق')));
     });
 
+    test('does not compare records across different age groups when legacy age_group metadata is used', () {
+      final result = TrainingDecisionSupportEngine.analyze(
+        weeks: const [], latestResponses: const [], approvedRules: const [],
+        ruleSources: const {},
+        assessmentRecords: [
+          {'test_name':'اختبار','result_value':20,'unit':'ثانية','recorded_at':'2026-10-01',
+           'values_json':'{"protocol":"P","measurement_conditions":"بساط موحد","age_group":"براعم"}'},
+          {'test_name':'اختبار','result_value':19,'unit':'ثانية','recorded_at':'2026-11-01',
+           'values_json':'{"protocol":"P","measurement_conditions":"بساط موحد","age_group":"ناشئين"}'},
+        ],
+        approvedMappings: [
+          {'test_name':'اختبار','capacity_name':'السرعة','measurement_unit':'ثانية',
+           'age_group':'براعم وناشئون','wrestling_style':'كلاهما','interpretation_method':'within_athlete'},
+        ],
+      );
+      expect(result.any((item) => item.category == 'assessment' &&
+        item.detail.contains('20.00 إلى 19.00')), isFalse);
+      expect(result.any((item) => item.category == 'assessment' &&
+        item.detail.contains('تحتاج استكمال التحقق')), isTrue);
+    });
+
   });
 }

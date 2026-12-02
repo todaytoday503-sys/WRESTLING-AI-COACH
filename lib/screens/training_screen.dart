@@ -376,6 +376,52 @@ class _TrainingScreenState extends State<TrainingScreen> {
       ),
     );
   }
+  Widget _approvalHistoryPanel(String entityType, int entityId) {
+    return FutureBuilder<List<Map<String,Object?>>>(
+      future: AppDatabase.instance.getTrainingApprovalHistory(
+        entityType: entityType, entityId: entityId),
+      builder: (context, snapshot) {
+        final rows = snapshot.data ?? [];
+        if (snapshot.connectionState != ConnectionState.done || rows.isEmpty) {
+          return const SizedBox.shrink();
+        }
+        return ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          title: Text('أرشيف نسخ الاعتماد السابقة (${rows.length})'),
+          subtitle: const Text('نسخ تاريخية للمحتوى الذي أقر المدرب اعتماده'),
+          children: rows.map((row) => Card(
+            margin: const EdgeInsets.symmetric(vertical: 4),
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text('المدرب: ${row['coach_name']}',
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+                Text('تاريخ الاعتماد: ${row['approved_at']}'),
+                Text('إقرار القراءة: ${row['acknowledged_read'] == 1 ? 'نعم' : 'لا'} • تحمل المسؤولية: ${row['accepted_responsibility'] == 1 ? 'نعم' : 'لا'}'),
+                Text(row['declaration_text']?.toString() ?? ''),
+                TextButton.icon(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: const Text('نسخة المحتوى وقت الاعتماد'),
+                      content: SizedBox(width: double.maxFinite,
+                        child: SingleChildScrollView(
+                          child: SelectableText(row['content_snapshot']?.toString() ?? ''),
+                        )),
+                      actions: [TextButton(onPressed: () => Navigator.pop(ctx),
+                        child: const Text('إغلاق'))],
+                    )),
+                  icon: const Icon(Icons.history),
+                  label: const Text('عرض النسخة المحفوظة'),
+                ),
+              ]),
+            ),
+          )).toList(),
+        );
+      },
+    );
+  }
+
   Future<void> _unitReviewDialog(Map<String,Object?> unit, String action) async {
     final coach = TextEditingController();
     final notes = TextEditingController();
@@ -443,6 +489,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
           OutlinedButton.icon(onPressed:()=>_unitReviewDialog(unit,'reject'), icon:const Icon(Icons.close), label:const Text('رفض')),
         ],
       ]),
+      _approvalHistoryPanel('session', unit['id'] as int),
       FutureBuilder<List<Map<String,Object?>>>(future:AppDatabase.instance.getTrainingSessionReviews(unit['id'] as int), builder:(context,snap) {
         final history = snap.data ?? [];
         if (history.isEmpty) return const SizedBox.shrink();
@@ -532,6 +579,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
               icon:const Icon(Icons.close),label:const Text('رفض')),
           ],
         ]),
+        _approvalHistoryPanel('program', program['id'] as int),
         FutureBuilder<List<Map<String,Object?>>>(future:AppDatabase.instance.getTrainingProgramReviews(program['id'] as int),
           builder:(context,snap) {
             final history = snap.data ?? [];

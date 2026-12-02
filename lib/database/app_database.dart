@@ -18,7 +18,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach.db');
     _database = await openDatabase(
       dbPath,
-      version: 22,
+      version: 23,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -36,6 +36,7 @@ class AppDatabase {
         await _ensureSessionTimingColumns(db);
         await _ensureReferenceFileColumns(db);
         await _ensureApprovalSnapshotColumns(db);
+        await _ensureApprovalHistoryTable(db);
       },
     );
 
@@ -165,6 +166,8 @@ class AppDatabase {
         FOREIGN KEY(session_id) REFERENCES training_sessions(id) ON DELETE CASCADE
       )
     ''');
+
+    await _ensureApprovalHistoryTable(db);
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS training_methodology_templates(
@@ -530,6 +533,29 @@ class AppDatabase {
     }
   }
 
+  Future<void> _ensureApprovalHistoryTable(DatabaseExecutor db) async {
+    // Keep historical audit records independent from editable program rows.
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS training_approval_history(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        entity_type TEXT NOT NULL CHECK(entity_type IN ('program','session')),
+        entity_id INTEGER NOT NULL,
+        parent_program_id INTEGER,
+        coach_name TEXT NOT NULL,
+        approved_at TEXT NOT NULL,
+        declaration_text TEXT NOT NULL,
+        acknowledged_read INTEGER NOT NULL CHECK(acknowledged_read IN (0,1)),
+        accepted_responsibility INTEGER NOT NULL CHECK(accepted_responsibility IN (0,1)),
+        content_snapshot TEXT NOT NULL,
+        review_notes TEXT
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_training_approval_history_entity
+      ON training_approval_history(entity_type, entity_id, approved_at DESC)
+    ''');
+  }
+
   Future<void> _ensureApprovalSnapshotColumns(DatabaseExecutor db) async {
     for (final table in ['training_programs', 'training_sessions']) {
       final rows = await db.rawQuery('PRAGMA table_info($table)');
@@ -731,6 +757,7 @@ class AppDatabase {
     final programReviews = await db.query('training_program_reviews', orderBy: 'id');
     final sessions = await db.query('training_sessions', orderBy: 'id');
     final sessionReviews = await db.query('training_session_reviews', orderBy: 'id');
+    final approvalHistory = await db.query('training_approval_history', orderBy: 'id');
     final trainingLoads = await db.query('training_load_records', orderBy: 'id');
     final athleteResponses = await db.query('athlete_response_records', orderBy: 'id');
     final methodologyTemplates = await db.query('training_methodology_templates', orderBy: 'id');
@@ -769,6 +796,7 @@ class AppDatabase {
       'training_program_reviews': programReviews,
       'training_sessions': sessions,
       'training_session_reviews': sessionReviews,
+      'training_approval_history': approvalHistory,
       'training_load_records': trainingLoads,
       'athlete_response_records': athleteResponses,
       'training_methodology_templates': methodologyTemplates,
@@ -812,6 +840,7 @@ class AppDatabase {
     final sessions = decoded['training_sessions'] == null ? <Map<String, Object?>>[] : rows('training_sessions');
     final programReviews = decoded['training_program_reviews'] == null ? <Map<String, Object?>>[] : rows('training_program_reviews');
     final sessionReviews = decoded['training_session_reviews'] == null ? <Map<String, Object?>>[] : rows('training_session_reviews');
+    final approvalHistory = decoded['training_approval_history'] == null ? <Map<String, Object?>>[] : rows('training_approval_history');
     final trainingLoads = decoded['training_load_records'] == null ? <Map<String, Object?>>[] : rows('training_load_records');
     final athleteResponses = decoded['athlete_response_records'] == null ? <Map<String, Object?>>[] : rows('athlete_response_records');
     final methodologyTemplates = decoded['training_methodology_templates'] == null ? <Map<String, Object?>>[] : rows('training_methodology_templates');
@@ -866,6 +895,7 @@ class AppDatabase {
       await txn.delete('scientific_references');
       await txn.delete('exercise_library');
       await txn.delete('training_methodology_templates');
+      await txn.delete('training_approval_history');
       await txn.delete('training_session_reviews');
       await txn.delete('training_program_reviews');
       await txn.delete('training_sessions');
@@ -905,6 +935,9 @@ class AppDatabase {
       }
       for (final row in sessionReviews) {
         await txn.insert('training_session_reviews', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final row in approvalHistory) {
+        await txn.insert('training_approval_history', row, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       for (final row in trainingLoads) {
         await txn.insert('training_load_records', row, conflictAlgorithm: ConflictAlgorithm.replace);
@@ -1931,23 +1964,45 @@ class AppDatabase {
     }
     final now = DateTime.now().toIso8601String();
     await db.transaction((txn) async {
+      final snapshot = approve ? await _programApprovalSnapshot(txn, programId) : null;
       await txn.update('training_programs', {
         'review_status': approve ? 'approved' : 'rejected',
         'approved_by': approve ? coachName.trim() : null,
         'approved_at': approve ? now : null,
         'review_notes': recordedNotes,
-        'approved_content_snapshot': approve ? await _programApprovalSnapshot(txn, programId) : null,
+        'approved_content_snapshot': snapshot,
       }, where: 'id = ?', whereArgs: [programId]);
       await txn.insert('training_program_reviews', {
         'program_id': programId, 'action': approve ? 'approved' : 'rejected',
         'coach_name': coachName.trim(), 'notes': recordedNotes, 'created_at': now,
       });
+      if (approve && snapshot != null) {
+        await txn.insert('training_approval_history', {
+          'entity_type': 'program', 'entity_id': programId,
+          'parent_program_id': programId, 'coach_name': coachName.trim(),
+          'approved_at': now,
+          'declaration_text': 'أقر المدرب بأنه قرأ البرنامج وراجع أهدافه ومراحله وخطته ووحداته التابعة، ويتحمل مسؤولية قرار اعتماده وتطبيقه.',
+          'acknowledged_read': 1, 'accepted_responsibility': 1,
+          'content_snapshot': snapshot, 'review_notes': notes?.trim(),
+        });
+      }
     });
   }
 
   Future<List<Map<String, Object?>>> getTrainingProgramReviews(int programId) async =>
       (await database).query('training_program_reviews', where: 'program_id = ?',
         whereArgs: [programId], orderBy: 'created_at DESC, id DESC');
+
+  Future<List<Map<String, Object?>>> getTrainingApprovalHistory({
+    required String entityType, required int entityId,
+  }) async {
+    if (entityType != 'program' && entityType != 'session') {
+      throw ArgumentError('نوع سجل الاعتماد غير مدعوم');
+    }
+    return (await database).query('training_approval_history',
+      where: 'entity_type = ? AND entity_id = ?',
+      whereArgs: [entityType, entityId], orderBy: 'approved_at DESC, id DESC');
+  }
 
   Future<int> addTrainingSession({
     required int programId, required String sessionDate, required String phase,
@@ -2092,21 +2147,33 @@ class AppDatabase {
     }
     final now = DateTime.now().toIso8601String();
     await db.transaction((txn) async {
+      final snapshot = approve ? await _sessionApprovalSnapshot(txn, sessionId) : null;
+      final parent = await txn.query('training_sessions', columns: ['program_id'],
+        where: 'id = ?', whereArgs: [sessionId], limit: 1);
+      final parentProgramId = parent.isEmpty ? null : parent.first['program_id'] as int;
       await txn.update('training_sessions', {
         'review_status': approve ? 'approved' : 'rejected',
         'approved_by': approve ? coachName.trim() : null,
         'approved_at': approve ? now : null,
         'review_notes': recordedNotes,
-        'approved_content_snapshot': approve ? await _sessionApprovalSnapshot(txn, sessionId) : null,
+        'approved_content_snapshot': snapshot,
       }, where:'id = ?', whereArgs:[sessionId]);
       await txn.insert('training_session_reviews', {
         'session_id':sessionId,'action':approve ? 'approved' : 'rejected',
         'coach_name':coachName.trim(),'notes':recordedNotes,'created_at':now,
       });
-      final parent = await txn.query('training_sessions', columns: ['program_id'],
-        where: 'id = ?', whereArgs: [sessionId], limit: 1);
-      if (parent.isNotEmpty) {
-        await _invalidateProgramReview(txn, parent.first['program_id'] as int,
+      if (approve && snapshot != null) {
+        await txn.insert('training_approval_history', {
+          'entity_type': 'session', 'entity_id': sessionId,
+          'parent_program_id': parentProgramId, 'coach_name': coachName.trim(),
+          'approved_at': now,
+          'declaration_text': 'أقر المدرب بأنه قرأ الوحدة وراجع أهدافها وتدريباتها وجرعاتها وتوزيعها الزمني وملاحظات السلامة، ويتحمل مسؤولية قرار اعتمادها وتطبيقها.',
+          'acknowledged_read': 1, 'accepted_responsibility': 1,
+          'content_snapshot': snapshot, 'review_notes': notes?.trim(),
+        });
+      }
+      if (parentProgramId != null) {
+        await _invalidateProgramReview(txn, parentProgramId,
           reason: 'تغيرت حالة اعتماد إحدى الوحدات التابعة للبرنامج');
       }
     });

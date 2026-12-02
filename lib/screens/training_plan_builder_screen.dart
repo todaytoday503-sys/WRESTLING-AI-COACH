@@ -528,9 +528,9 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           final unit = record['unit']?.toString() ?? '';
           final key = '$testName|$unit';
           if (!seenTests.add(key)) continue;
-          final age = (metadata['test_age_group'] ?? metadata['stage'])?.toString() ?? '';
-          final style = (metadata['test_wrestling_style'] ??
-              metadata['wrestling_style'] ?? athlete.wrestlingStyle).toString();
+          final age = (metadata['stage'] ?? metadata['test_age_group'])?.toString() ?? '';
+          final style = (metadata['wrestling_style'] ??
+              metadata['test_wrestling_style'] ?? athlete.wrestlingStyle).toString();
           final matchingMappings = approvedTestMappings.where((item) =>
             item['test_name'] == testName &&
             item['measurement_unit'] == unit &&

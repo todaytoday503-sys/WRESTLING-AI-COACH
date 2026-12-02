@@ -528,7 +528,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           final unit = record['unit']?.toString() ?? '';
           final key = '$testName|$unit';
           if (!seenTests.add(key)) continue;
-          final age = (metadata['stage'] ?? metadata['test_age_group'])?.toString() ?? '';
+          final age = (metadata['stage'] ?? metadata['test_age_group'] ?? metadata['age_group'])?.toString() ?? '';
           final style = (metadata['wrestling_style'] ??
               metadata['test_wrestling_style'] ?? athlete.wrestlingStyle).toString();
           final matchingMappings = approvedTestMappings.where((item) =>
@@ -581,8 +581,8 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           final method = mapping['interpretation_method']?.toString() ?? 'descriptive';
           final currentConditions = metadata['measurement_conditions']?.toString().trim() ?? '';
           final previousConditions = previousMetadata['measurement_conditions']?.toString().trim() ?? '';
-          final currentAge = (metadata['stage'] ?? metadata['test_age_group'])?.toString() ?? '';
-          final previousAge = (previousMetadata['stage'] ?? previousMetadata['test_age_group'])?.toString() ?? '';
+          final currentAge = (metadata['stage'] ?? metadata['test_age_group'] ?? metadata['age_group'])?.toString() ?? '';
+          final previousAge = (previousMetadata['stage'] ?? previousMetadata['test_age_group'] ?? previousMetadata['age_group'])?.toString() ?? '';
           final currentStyle = (metadata['wrestling_style'] ?? metadata['test_wrestling_style'])?.toString() ?? '';
           final previousStyle = (previousMetadata['wrestling_style'] ?? previousMetadata['test_wrestling_style'])?.toString() ?? '';
           var changeNote = 'لا توجد مقارنة تطورية؛ يلزم تطابق البروتوكول وظروف القياس والفئة والأسلوب.';

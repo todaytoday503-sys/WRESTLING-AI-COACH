@@ -33,6 +33,8 @@ class TrainingDecisionSupportEngine {
     required List<Map<String, Object?>> latestResponses,
     required List<Map<String, Object?>> approvedRules,
     required Map<int, List<Map<String, Object?>>> ruleSources,
+    List<Map<String, Object?>> assessmentRecords = const [],
+    List<Map<String, Object?>> approvedMappings = const [],
   }) {
     final insights = <TrainingDecisionInsight>[];
     final latest = weeks.isEmpty ? null : weeks.first;
@@ -109,6 +111,63 @@ class TrainingDecisionSupportEngine {
         detail: 'هذا وصف للبيانات المدخلة فقط، ولا يثبت غياب الإصابة أو المشكلة الصحية.',
         coachPrompt: 'استمر في سؤال المصارع وتسجيل استجابته بانتظام.',
       ));
+    }
+
+    if (assessmentRecords.isNotEmpty) {
+      final mappingsByTest = <String, Map<String, Object?>>{
+        for (final mapping in approvedMappings)
+          if ((mapping['test_name']?.toString().trim().isNotEmpty ?? false))
+            mapping['test_name'].toString(): mapping,
+      };
+      final grouped = <String, List<Map<String, Object?>>>{};
+      for (final row in assessmentRecords) {
+        final name = row['test_name']?.toString().trim() ?? '';
+        if (name.isNotEmpty && _number(row['result_value']) != null) {
+          grouped.putIfAbsent(name, () => []).add(row);
+        }
+      }
+      final interpreted = <String>[];
+      var withoutMapping = 0;
+      var normativeOnly = 0;
+      for (final entry in grouped.entries) {
+        final history = entry.value
+          ..sort((a, b) => (a['recorded_at']?.toString() ?? '')
+              .compareTo(b['recorded_at']?.toString() ?? ''));
+        final mapping = mappingsByTest[entry.key];
+        if (mapping == null) {
+          withoutMapping++;
+          continue;
+        }
+        if (history.length < 2) continue;
+        final method = mapping['interpretation_method']?.toString() ?? 'descriptive';
+        if (method == 'normative') {
+          normativeOnly++;
+          continue;
+        }
+        final current = _number(history.last['result_value'])!;
+        final previousValue = _number(history[history.length - 2]['result_value'])!;
+        final delta = current - previousValue;
+        final sign = delta > 0 ? '+' : '';
+        final capacity = mapping['capacity_name']?.toString() ?? 'عنصر غير محدد';
+        final unit = history.last['unit']?.toString() ?? mapping['measurement_unit']?.toString() ?? '';
+        interpreted.add('${entry.key} ← ${capacity}: ${previousValue.toStringAsFixed(2)} إلى ${current.toStringAsFixed(2)} ($sign${delta.toStringAsFixed(2)} $unit)');
+      }
+      if (interpreted.isNotEmpty) {
+        insights.add(TrainingDecisionInsight(
+          category: 'assessment',
+          title: 'تغيرات القياسات المرتبطة بربط علمي معتمد',
+          detail: interpreted.join(' • '),
+          coachPrompt: 'راجع بروتوكول الاختبار وظروف القياس واتجاه تفسيره قبل الاستنتاج؛ لا تُستخدم هذه الفروق لتصنيف المستوى أو إثبات قصور.',
+        ));
+      }
+      if (withoutMapping > 0 || normativeOnly > 0) {
+        insights.add(TrainingDecisionInsight(
+          category: 'assessment',
+          title: 'قياسات لا تسمح بتفسير آلي للقدرة',
+          detail: '${withoutMapping} اختبار/اختبارات بلا ربط علمي معتمد، و${normativeOnly} اختبار/اختبارات ذات ربط معياري لا تتوافر هنا معاييره المرجعية.',
+          coachPrompt: 'استكمل مراجعة الربط والمراجع والمعايير المناسبة قبل تفسير نتائج هذه الاختبارات.',
+        ));
+      }
     }
 
     final sourceCount = ruleSources.values.fold<int>(

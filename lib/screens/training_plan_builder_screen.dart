@@ -468,6 +468,9 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
         }
       }
 
+      final assessmentContext = assessmentLines.isEmpty
+          ? 'لا توجد ملخصات اختبارات متاحة.'
+          : assessmentLines.join('\n');
       final selectedDevelopmentTargets = await _chooseDevelopmentTargets(
         applicableCapacities,
         commonPrioritySkills,
@@ -481,9 +484,6 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       final endDate = DateTime(_start.year, _start.month + months, _start.day);
       final totalDays = endDate.difference(_start).inDays;
       final totalWeeks = (totalDays / 7).ceil();
-      final assessmentContext = assessmentLines.isEmpty
-          ? 'لا توجد ملخصات اختبارات متاحة.'
-          : assessmentLines.join('\n');
       final methodologyNote = phaseSchedule.isEmpty
           ? 'لم يُعثر على نموذج برنامج معتمد قابل للقراءة؛ تقسيم المراحل المستخدم هيكل تنظيمي مؤقت تقريبي 34/33/33، وليس توزيعًا علميًا معتمدًا.'
           : 'تم استخدام نموذج المراحل المعتمد: ${phaseTemplate['title']}.';

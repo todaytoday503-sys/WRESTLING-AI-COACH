@@ -126,13 +126,16 @@ class _ProgressScreenState extends State<ProgressScreen> {
         if (previousValue != 0) percent = change / previousValue.abs() * 100;
         if (change != 0 && isSkill) {
           improved = change > 0;
-        } else if (change != 0 && lowerIsBetter != null) {
+        } else if (change != 0 && mapping != null &&
+            mapping['interpretation_method'] == 'within_athlete' &&
+            lowerIsBetter != null) {
           improved = lowerIsBetter ? change < 0 : change > 0;
         }
       }
       items.add(_ProgressItem(
         name: latest['test_name']?.toString() ?? 'اختبار غير معروف',
-        capacityName: mapping == null ? null : mapping['capacity_id']?.toString(),
+        capacityName: mapping == null ? null : mapping['capacity_name']?.toString(),
+        sourceTitle: mapping?['source_title']?.toString(),
         mappingMethod: mapping?['interpretation_method']?.toString(),
         sourcePage: mapping?['source_page']?.toString(),
         current: currentValue,
@@ -152,6 +155,15 @@ class _ProgressScreenState extends State<ProgressScreen> {
     }
     items.sort((a, b) => a.name.compareTo(b.name));
     return items;
+  }
+
+  String _mappingMethodLabel(String? method) {
+    switch (method) {
+      case 'within_athlete': return 'متابعة التغير داخل المصارع';
+      case 'normative': return 'مقارنة معيارية؛ لا تُطبق دون بيانات معيارية مناسبة';
+      case 'descriptive': return 'وصفي فقط';
+      default: return 'غير محددة';
+    }
   }
 
   @override
@@ -282,8 +294,8 @@ class _ProgressScreenState extends State<ProgressScreen> {
                                   Text('عدد مرات القياس: ${item.count}'),
                                   if (item.capacityName != null) ...[
                                     const SizedBox(height: 4),
-                                    Text('عنصر التطوير المرتبط: رقم ${item.capacityName}'),
-                                    Text('طريقة التفسير المعتمدة: ${item.mappingMethod == 'within_athlete' ? 'متابعة التغير داخل المصارع' : item.mappingMethod == 'normative' ? 'مقارنة معيارية (لا تُعرض دون جدول معايير)' : 'وصفي فقط'} • المرجع: الصفحة/القسم ${item.sourcePage ?? 'غير محدد'}', style: const TextStyle(fontSize: 11, color: Colors.blueGrey)),
+                                    Text('عنصر التطوير المرتبط: ${item.capacityName}'),
+                                    Text("طريقة التفسير: ${_mappingMethodLabel(item.mappingMethod)} • المرجع: ${item.sourceTitle ?? 'غير محدد'} • الصفحة/القسم: ${item.sourcePage ?? 'غير محدد'}", style: const TextStyle(fontSize: 11, color: Colors.blueGrey)),
                                   ] else if (!item.isSkill)
                                     const Text('لا يوجد ربط علمي معتمد لهذا الاختبار بعنصر تطوير؛ تُعرض النتيجة والتغير حسابيًا دون استنتاج احتياج تدريبي.', style: TextStyle(fontSize: 11, color: Colors.deepOrange)),
                                   if (item.history.length >= 2) ...[
@@ -357,6 +369,7 @@ class _ProgressItem {
   final String name;
   final String? capacityName;
   final String? mappingMethod;
+  final String? sourceTitle;
   final String? sourcePage;
   final double? current;
   final double? previous;
@@ -373,6 +386,7 @@ class _ProgressItem {
     required this.name,
     required this.capacityName,
     required this.mappingMethod,
+    required this.sourceTitle,
     required this.sourcePage,
     required this.current,
     required this.previous,

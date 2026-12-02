@@ -18,7 +18,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach.db');
     _database = await openDatabase(
       dbPath,
-      version: 24,
+      version: 25,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -41,6 +41,7 @@ class AppDatabase {
     );
 
     // Seed the isolated sample roster once; the registry prevents duplicates.
+    await ensureTrainingCapacityDefaults();
     await ensureDemoDataset();
     return _database!;
   }
@@ -438,7 +439,42 @@ class AppDatabase {
         notes TEXT,
         FOREIGN KEY(athlete_id) REFERENCES athletes(id) ON DELETE CASCADE
       )
+    ''')
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS training_capacity_catalog(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        code TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        domain TEXT NOT NULL CHECK(domain IN ('physical','skill','tactical','motor')),
+        description TEXT,
+        measurement_method TEXT,
+        age_group TEXT NOT NULL DEFAULT 'براعم وناشئون',
+        wrestling_style TEXT NOT NULL DEFAULT 'كلاهما',
+        is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0,1)),
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
     ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS training_capacity_change_log(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        capacity_id INTEGER NOT NULL,
+        action TEXT NOT NULL,
+        changed_by TEXT NOT NULL,
+        change_reason TEXT NOT NULL,
+        old_data_json TEXT,
+        new_data_json TEXT,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(capacity_id) REFERENCES training_capacity_catalog(id) ON DELETE RESTRICT
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_capacity_catalog_domain_active
+      ON training_capacity_catalog(domain, is_active, sort_order, name)
+    ''');
+;
   }
 
   Future<void> _ensureAthleteColumns(DatabaseExecutor db) async {
@@ -613,6 +649,140 @@ class AppDatabase {
       )
     ''');
   }
+
+
+  static const List<Map<String, String>> _defaultTrainingCapacities = [
+    {'code':'physical_strength','name':'القوة العضلية','domain':'physical','description':'القدرة على إنتاج القوة وفق متطلبات المصارعة.'},
+    {'code':'physical_power','name':'القدرة العضلية','domain':'physical','description':'إنتاج القوة بسرعة في مواقف المصارعة.'},
+    {'code':'physical_speed','name':'السرعة','domain':'physical','description':'سرعة الأداء والاستجابة الحركية المرتبطة بالموقف المصارعي.'},
+    {'code':'physical_endurance','name':'التحمل','domain':'physical','description':'القدرة على الاستمرار في الأداء وفق متطلبات الجهد.'},
+    {'code':'physical_agility','name':'الرشاقة','domain':'physical','description':'تغيير الاتجاه والوضع بسرعة وتحكم.'},
+    {'code':'physical_flexibility','name':'المرونة','domain':'physical','description':'مدى الحركة المناسب لمتطلبات الأداء.'},
+    {'code':'physical_coordination','name':'التوافق','domain':'physical','description':'تنظيم الحركات والأجزاء الجسمية أثناء الأداء.'},
+    {'code':'skill_stance','name':'الوقفة والتحرك المصارعي','domain':'skill','description':'المحافظة على الوقفة والتحرك والتمركز.'},
+    {'code':'skill_attack','name':'الهجوم والاختراق','domain':'skill','description':'تنفيذ مداخل الهجوم والاختراق وفق الموقف.'},
+    {'code':'skill_defense','name':'الدفاع وإحباط الهجوم','domain':'skill','description':'الدفاع عن المحاولات الهجومية للمنافس.'},
+    {'code':'skill_takedowns','name':'الإسقاط والرميات','domain':'skill','description':'تنفيذ المهارات الهجومية المناسبة لأسلوب المصارعة.'},
+    {'code':'skill_mat_control','name':'السيطرة والعمل الأرضي','domain':'skill','description':'التحكم وتنفيذ المهارات في أوضاع الأرض.'},
+    {'code':'skill_transition','name':'الانتقال بين الهجوم والدفاع','domain':'skill','description':'التحول الملائم بين الأدوار الهجومية والدفاعية.'},
+    {'code':'tactical_decision','name':'اتخاذ القرار الخططي','domain':'tactical','description':'اختيار الاستجابة المناسبة وفق تغير الموقف.'},
+    {'code':'tactical_distance','name':'إدارة المسافة والتوقيت','domain':'tactical','description':'إدارة المسافة واختيار توقيت المبادرة.'},
+    {'code':'motor_balance','name':'الاتزان والتحكم الحركي','domain':'motor','description':'التحكم في مركز الثقل والاتزان أثناء المواقف.'},
+    {'code':'motor_reaction','name':'سرعة الاستجابة الحركية','domain':'motor','description':'الاستجابة للمثيرات والمواقف المتغيرة.'},
+  ];
+
+  Future<void> ensureTrainingCapacityDefaults() async {
+    final db = await database;
+    final now = DateTime.now().toIso8601String();
+    await db.transaction((txn) async {
+      for (var i = 0; i < _defaultTrainingCapacities.length; i++) {
+        final item = _defaultTrainingCapacities[i];
+        await txn.insert('training_capacity_catalog', {
+          ...item,'age_group':'براعم وناشئون','wrestling_style':'كلاهما',
+          'is_active':1,'sort_order':i,'created_at':now,'updated_at':now,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      }
+    });
+  }
+
+  Future<List<Map<String, Object?>>> getTrainingCapacities({String? domain, bool includeArchived = false}) async {
+    final where = <String>[];
+    final args = <Object?>[];
+    if (domain != null && domain != 'all') { where.add('domain = ?'); args.add(domain); }
+    if (!includeArchived) where.add('is_active = 1');
+    return (await database).query('training_capacity_catalog',
+      where:where.isEmpty ? null : where.join(' AND '),
+      whereArgs:args.isEmpty ? null : args,
+      orderBy:'domain ASC, sort_order ASC, name COLLATE NOCASE ASC');
+  }
+
+  Future<int> addTrainingCapacity({
+    required String name, required String domain, String? description,
+    String? measurementMethod, String ageGroup = 'براعم وناشئون',
+    String wrestlingStyle = 'كلاهما', required String changedBy, required String changeReason,
+  }) async {
+    const domains = {'physical','skill','tactical','motor'};
+    if (!domains.contains(domain)) throw ArgumentError('مجال العنصر غير صحيح');
+    if (name.trim().isEmpty || changedBy.trim().isEmpty || changeReason.trim().isEmpty) {
+      throw ArgumentError('اسم العنصر واسم المراجع وسبب الإضافة مطلوبة');
+    }
+    final db = await database;
+    final now = DateTime.now().toIso8601String();
+    return db.transaction((txn) async {
+      final id = await txn.insert('training_capacity_catalog', {
+        'code':'custom_' + DateTime.now().microsecondsSinceEpoch.toString(),
+        'name':name.trim(),'domain':domain,'description':description?.trim(),
+        'measurement_method':measurementMethod?.trim(),'age_group':ageGroup,
+        'wrestling_style':wrestlingStyle,'is_active':1,'sort_order':999,
+        'created_at':now,'updated_at':now,
+      });
+      final current = await txn.query('training_capacity_catalog', where:'id = ?', whereArgs:[id], limit:1);
+      await txn.insert('training_capacity_change_log', {
+        'capacity_id':id,'action':'added','changed_by':changedBy.trim(),
+        'change_reason':changeReason.trim(),'old_data_json':null,
+        'new_data_json':jsonEncode(current.first),'created_at':now,
+      });
+      return id;
+    });
+  }
+
+  Future<int> updateTrainingCapacity({
+    required int id, required String name, required String domain,
+    String? description, String? measurementMethod,
+    required String ageGroup, required String wrestlingStyle,
+    required String changedBy, required String changeReason,
+  }) async {
+    const domains = {'physical','skill','tactical','motor'};
+    if (!domains.contains(domain)) throw ArgumentError('مجال العنصر غير صحيح');
+    if (name.trim().isEmpty || changedBy.trim().isEmpty || changeReason.trim().isEmpty) {
+      throw ArgumentError('اسم العنصر واسم المراجع وسبب التعديل مطلوبة');
+    }
+    final db = await database;
+    final now = DateTime.now().toIso8601String();
+    return db.transaction((txn) async {
+      final oldRows = await txn.query('training_capacity_catalog', where:'id = ?', whereArgs:[id], limit:1);
+      if (oldRows.isEmpty) throw StateError('العنصر غير موجود');
+      final oldData = oldRows.first;
+      await txn.update('training_capacity_catalog', {
+        'name':name.trim(),'domain':domain,'description':description?.trim(),
+        'measurement_method':measurementMethod?.trim(),'age_group':ageGroup,
+        'wrestling_style':wrestlingStyle,'updated_at':now,
+      }, where:'id = ?', whereArgs:[id]);
+      final newRows = await txn.query('training_capacity_catalog', where:'id = ?', whereArgs:[id], limit:1);
+      await txn.insert('training_capacity_change_log', {
+        'capacity_id':id,'action':'updated','changed_by':changedBy.trim(),
+        'change_reason':changeReason.trim(),'old_data_json':jsonEncode(oldData),
+        'new_data_json':jsonEncode(newRows.first),'created_at':now,
+      });
+      return 1;
+    });
+  }
+
+  Future<int> setTrainingCapacityActive({
+    required int id, required bool active, required String changedBy, required String changeReason,
+  }) async {
+    if (changedBy.trim().isEmpty || changeReason.trim().isEmpty) throw ArgumentError('اسم المراجع وسبب التعديل مطلوبان');
+    final db = await database;
+    final now = DateTime.now().toIso8601String();
+    return db.transaction((txn) async {
+      final oldRows = await txn.query('training_capacity_catalog', where:'id = ?', whereArgs:[id], limit:1);
+      if (oldRows.isEmpty) throw StateError('العنصر غير موجود');
+      final oldData = oldRows.first;
+      await txn.update('training_capacity_catalog', {'is_active':active ? 1 : 0,'updated_at':now},
+        where:'id = ?', whereArgs:[id]);
+      final newRows = await txn.query('training_capacity_catalog', where:'id = ?', whereArgs:[id], limit:1);
+      await txn.insert('training_capacity_change_log', {
+        'capacity_id':id,'action':active ? 'restored' : 'archived',
+        'changed_by':changedBy.trim(),'change_reason':changeReason.trim(),
+        'old_data_json':jsonEncode(oldData),'new_data_json':jsonEncode(newRows.first),'created_at':now,
+      });
+      return 1;
+    });
+  }
+
+  Future<List<Map<String, Object?>>> getTrainingCapacityHistory(int capacityId) async =>
+      (await database).query('training_capacity_change_log',
+        where:'capacity_id = ?', whereArgs:[capacityId], orderBy:'created_at DESC, id DESC');
 
   static const String _demoSeedKey = 'wac_demo_roster_v1';
   static const String demoTeamName = 'WAC • نموذج تجريبي • 10 مصارعين';
@@ -805,6 +975,8 @@ class AppDatabase {
     final knowledgeRuleChangeLog = await db.query('knowledge_rule_change_log', orderBy: 'id');
     final exerciseKnowledgeLinks = await db.query('exercise_knowledge_links', orderBy: 'id');
     final demoSeedRegistry = await db.query('demo_seed_registry', orderBy: 'seed_key, entity_type, entity_id');
+    final trainingCapacities = await db.query('training_capacity_catalog', orderBy: 'id');
+    final trainingCapacityChangeLog = await db.query('training_capacity_change_log', orderBy: 'id');
     return jsonEncode({
       'format': 'WRESTLING_AI_COACH_BACKUP',
       'version': 1,
@@ -834,6 +1006,8 @@ class AppDatabase {
       'knowledge_rule_change_log': knowledgeRuleChangeLog,
       'exercise_knowledge_links': exerciseKnowledgeLinks,
       'demo_seed_registry': demoSeedRegistry,
+      'training_capacity_catalog': trainingCapacities,
+      'training_capacity_change_log': trainingCapacityChangeLog,
     });
   }
 
@@ -902,6 +1076,8 @@ class AppDatabase {
     final knowledgeRuleChangeLog = decoded['knowledge_rule_change_log'] == null ? <Map<String, Object?>>[] : rows('knowledge_rule_change_log');
     final exerciseKnowledgeLinks = decoded['exercise_knowledge_links'] == null ? <Map<String, Object?>>[] : rows('exercise_knowledge_links');
     final demoSeedRegistry = decoded['demo_seed_registry'] == null ? <Map<String, Object?>>[] : rows('demo_seed_registry');
+    final trainingCapacities = decoded['training_capacity_catalog'] == null ? <Map<String, Object?>>[] : rows('training_capacity_catalog');
+    final trainingCapacityChangeLog = decoded['training_capacity_change_log'] == null ? <Map<String, Object?>>[] : rows('training_capacity_change_log');
 
     final db = await database;
     await db.transaction((txn) async {
@@ -929,6 +1105,8 @@ class AppDatabase {
       await txn.delete('athletes');
       await txn.delete('teams');
       await txn.delete('demo_seed_registry');
+      await txn.delete('training_capacity_change_log');
+      await txn.delete('training_capacity_catalog');
 
       for (final row in teams) {
         await txn.insert('teams', row, conflictAlgorithm: ConflictAlgorithm.replace);
@@ -938,6 +1116,12 @@ class AppDatabase {
       }
       for (final row in demoSeedRegistry) {
         await txn.insert('demo_seed_registry', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final row in trainingCapacities) {
+        await txn.insert('training_capacity_catalog', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final row in trainingCapacityChangeLog) {
+        await txn.insert('training_capacity_change_log', row, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       for (final row in weights) {
         await txn.insert('weight_records', row, conflictAlgorithm: ConflictAlgorithm.replace);

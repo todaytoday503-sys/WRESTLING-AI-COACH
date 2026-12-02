@@ -5,6 +5,7 @@ import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../models/athlete.dart';
+import '../services/training_compatibility_engine.dart';
 
 class AppDatabase {
   AppDatabase._();
@@ -2845,6 +2846,21 @@ class AppDatabase {
       if (e['wrestling_situation']?.toString().trim().isNotEmpty != true) issues.add('حدد الموقف المصارعي لتدريب «$name»');
       if (e['technical_focus']?.toString().trim().isNotEmpty != true) issues.add('حدد التركيز الفني لتدريب «$name»');
     }
+    final assignments = await db.rawQuery('''
+      SELECT sea.athlete_id, sea.objective_name, a.name AS athlete_name
+      FROM session_exercise_athlete_assignments sea
+      JOIN athletes a ON a.id = sea.athlete_id
+      WHERE sea.session_id = ?
+      ORDER BY sea.session_exercise_id ASC, a.name COLLATE NOCASE
+    ''', [sessionId]);
+    final objectives = await db.query('program_athlete_objectives',
+      where: 'program_id = ?', whereArgs: [unit['program_id'] as int]);
+    final assignmentIssues = TrainingCompatibilityEngine.validateIndividualAssignments(
+      assignments: assignments,
+      individualObjectives: objectives,
+      context: 'الوحدة بتاريخ ${unit['session_date']}',
+    );
+    issues.addAll(assignmentIssues.where((issue) => issue.blocking).map((issue) => issue.detail));
     return issues;
   }
 

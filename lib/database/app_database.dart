@@ -18,7 +18,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach.db');
     _database = await openDatabase(
       dbPath,
-      version: 28,
+      version: 29,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -311,6 +311,59 @@ class AppDatabase {
         FOREIGN KEY(exercise_id) REFERENCES exercise_library(id) ON DELETE RESTRICT,
         UNIQUE(session_id, exercise_id)
       )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS session_exercise_athlete_assignments(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_exercise_id INTEGER NOT NULL,
+        session_id INTEGER NOT NULL,
+        program_id INTEGER NOT NULL,
+        athlete_id INTEGER NOT NULL,
+        objective_name TEXT NOT NULL,
+        assignment_source TEXT NOT NULL DEFAULT 'coach',
+        coach_notes TEXT,
+        created_at TEXT NOT NULL,
+        UNIQUE(session_exercise_id, athlete_id),
+        FOREIGN KEY(session_exercise_id) REFERENCES session_exercises(id) ON DELETE CASCADE,
+        FOREIGN KEY(session_id) REFERENCES training_sessions(id) ON DELETE CASCADE,
+        FOREIGN KEY(program_id, athlete_id)
+          REFERENCES training_program_athletes(program_id, athlete_id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_session_exercise_athlete_assignments
+      ON session_exercise_athlete_assignments(session_id, athlete_id)
+    ''');
+    await db.execute('''
+      CREATE TRIGGER IF NOT EXISTS trg_session_exercise_athlete_assignment_insert
+      BEFORE INSERT ON session_exercise_athlete_assignments
+      WHEN NOT EXISTS(
+        SELECT 1
+        FROM session_exercises se
+        JOIN training_sessions s ON s.id = se.session_id
+        WHERE se.id = NEW.session_exercise_id
+          AND se.session_id = NEW.session_id
+          AND s.program_id = NEW.program_id
+      )
+      BEGIN
+        SELECT RAISE(ABORT, 'تعارض الوحدة أو البرنامج المرتبط بالتدريب الفردي');
+      END
+    ''');
+    await db.execute('''
+      CREATE TRIGGER IF NOT EXISTS trg_session_exercise_athlete_assignment_update
+      BEFORE UPDATE ON session_exercise_athlete_assignments
+      WHEN NOT EXISTS(
+        SELECT 1
+        FROM session_exercises se
+        JOIN training_sessions s ON s.id = se.session_id
+        WHERE se.id = NEW.session_exercise_id
+          AND se.session_id = NEW.session_id
+          AND s.program_id = NEW.program_id
+      )
+      BEGIN
+        SELECT RAISE(ABORT, 'تعارض الوحدة أو البرنامج المرتبط بالتدريب الفردي');
+      END
     ''');
 
     await db.execute('''
@@ -2186,12 +2239,85 @@ class AppDatabase {
         SELECT se.*, e.exercise_name, e.category, e.wrestling_style,
                e.wrestling_situation, e.technical_focus, e.execution_steps,
                e.dosage_notes, e.safety_notes, e.source_title, e.source_author,
-               e.source_year, e.source_page
+               e.source_year, e.source_page,
+               (SELECT GROUP_CONCAT(a.name, '، ')
+                FROM session_exercise_athlete_assignments sea
+                JOIN athletes a ON a.id = sea.athlete_id
+                WHERE sea.session_exercise_id = se.id) AS individual_athlete_names
         FROM session_exercises se
         JOIN exercise_library e ON e.id = se.exercise_id
         WHERE se.session_id = ?
         ORDER BY se.order_index ASC, se.id ASC
       ''', [sessionId]);
+
+  /// Assigns an already approved unit exercise to specific athletes using
+  /// their coach-selected individual objectives in the same program.
+  /// Passing an empty map clears all individual assignments and makes the
+  /// exercise shared again.
+  Future<void> setSessionExerciseAthleteAssignments(
+    int sessionExerciseId,
+    Map<int, String> objectivesByAthlete,
+  ) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      final linked = await txn.rawQuery('''
+        SELECT se.id, se.session_id, s.program_id, e.review_status
+        FROM session_exercises se
+        JOIN training_sessions s ON s.id = se.session_id
+        JOIN exercise_library e ON e.id = se.exercise_id
+        WHERE se.id = ? LIMIT 1
+      ''', [sessionExerciseId]);
+      if (linked.isEmpty) throw StateError('التدريب المرتبط بالوحدة غير موجود');
+      final row = linked.first;
+      if (row['review_status'] != 'coach_approved') {
+        throw StateError('لا يمكن تخصيص تدريب غير معتمد من المدرب');
+      }
+      final sessionId = row['session_id'] as int;
+      final programId = row['program_id'] as int;
+
+      for (final entry in objectivesByAthlete.entries) {
+        final objective = entry.value.trim();
+        if (objective.isEmpty) throw ArgumentError('حدد هدفًا فرديًا لكل مصارع مختار');
+        final valid = await txn.rawQuery('''
+          SELECT 1
+          FROM training_program_athletes pa
+          JOIN program_athlete_objectives po
+            ON po.program_id = pa.program_id AND po.athlete_id = pa.athlete_id
+          WHERE pa.program_id = ? AND pa.athlete_id = ?
+            AND po.capacity_name = ? LIMIT 1
+        ''', [programId, entry.key, objective]);
+        if (valid.isEmpty) {
+          throw StateError('الهدف الفردي المحدد غير مسجل لهذا المصارع في البرنامج');
+        }
+      }
+
+      await txn.delete('session_exercise_athlete_assignments',
+        where: 'session_exercise_id = ?', whereArgs: [sessionExerciseId]);
+      final now = DateTime.now().toIso8601String();
+      for (final entry in objectivesByAthlete.entries) {
+        await txn.insert('session_exercise_athlete_assignments', {
+          'session_exercise_id': sessionExerciseId,
+          'session_id': sessionId,
+          'program_id': programId,
+          'athlete_id': entry.key,
+          'objective_name': entry.value.trim(),
+          'assignment_source': 'coach',
+          'created_at': now,
+        });
+      }
+      await _invalidateSessionReview(txn, sessionId);
+    });
+  }
+
+  Future<List<Map<String, Object?>>> getSessionExerciseAthleteAssignments(
+    int sessionExerciseId,
+  ) async => (await database).rawQuery('''
+    SELECT sea.*, a.name AS athlete_name
+    FROM session_exercise_athlete_assignments sea
+    JOIN athletes a ON a.id = sea.athlete_id
+    WHERE sea.session_exercise_id = ?
+    ORDER BY a.name COLLATE NOCASE
+  ''', [sessionExerciseId]);
 
   Future<int> updateSessionExercise(int id, {
     required String objectiveLink, int? sets, String? reps,

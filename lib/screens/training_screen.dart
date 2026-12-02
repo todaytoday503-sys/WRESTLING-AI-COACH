@@ -3,6 +3,7 @@ import '../database/app_database.dart';
 import 'training_plan_builder_screen.dart';
 import '../widgets/training_compatibility_panel.dart';
 import 'program_objective_coverage_screen.dart';
+import 'demo_training_models_screen.dart';
 
 class TrainingScreen extends StatefulWidget {
   const TrainingScreen({super.key});
@@ -756,6 +757,24 @@ class _TrainingScreenState extends State<TrainingScreen> {
     if (created == true && mounted) setState(_load);
   }
 
+  Future<void> _openDemoModels() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(builder: (_) => const DemoTrainingModelsScreen()),
+    );
+  }
+
+  Widget _demoModelsEntry() => Card(
+    child: ListTile(
+      leading: const CircleAvatar(child: Icon(Icons.science_outlined)),
+      title: const Text('النماذج التدريبية التجريبية',
+        style: TextStyle(fontWeight: FontWeight.bold)),
+      subtitle: const Text('استعرض لاعبين افتراضيين وأهدافًا وبرامج ووحدات وتدريبات مقترحة للتعرف على طريقة عمل التطبيق.'),
+      trailing: const Icon(Icons.chevron_left),
+      onTap: _openDemoModels,
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('البرامج والوحدات التدريبية')),
@@ -764,8 +783,9 @@ class _TrainingScreenState extends State<TrainingScreen> {
       if(snap.connectionState!=ConnectionState.done)return const Center(child:CircularProgressIndicator());
       if(snap.hasError)return Center(child:Text('تعذر تحميل البرامج: ' + snap.error.toString()));
       final rows=snap.data ?? [];
-      if(rows.isEmpty)return const Center(child:Text('لا توجد برامج تدريبية. أنشئ أول برنامج للبدء.'));
+      if(rows.isEmpty)return ListView(padding:const EdgeInsets.all(12),children:[_demoModelsEntry(),const Card(child:Padding(padding:EdgeInsets.all(14),child:Text('لا توجد برامج تدريبية حقيقية مسجلة بعد. يمكنك استعراض النماذج التجريبية للتعرف على آلية التطبيق.')))]);
       return ListView(padding:const EdgeInsets.fromLTRB(12,12,12,90),children:[
+        _demoModelsEntry(),
         const Card(child:Padding(padding:EdgeInsets.all(12),child:Text('أنشئ البرنامج أولاً، ثم أضف وحداته وحدد المرحلة والهدف والزمن والشدة والمحتوى.'))),
         ...rows.map((p)=>Card(child:ExpansionTile(
           key:PageStorageKey('program-' + p['id'].toString()),

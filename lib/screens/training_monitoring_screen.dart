@@ -86,8 +86,8 @@ class _TrainingMonitoringScreenState extends State<TrainingMonitoringScreen> {
           'planned_units': row['planned_units'] ?? 0,
           'planned_minutes': row['planned_minutes'] ?? 0,
           'completed_units': row['completed_units'] ?? 0,
-          'load_recorded_units': 0, 'actual_minutes': 0,
-          'total_load': 0, 'average_rpe': null,
+          'load_recorded_units': 0, 'actual_minutes': null,
+          'total_load': null, 'average_rpe': null,
           'avg_readiness': null, 'avg_sleep': null, 'avg_mood': null,
           'avg_post_fatigue': null, 'avg_soreness': null, 'avg_pain': null,
           'max_pain': null, 'response_count': 0,
@@ -98,8 +98,8 @@ class _TrainingMonitoringScreenState extends State<TrainingMonitoringScreen> {
         weeks.putIfAbsent(key, () => {'week_key':key});
         weeks[key]!.addAll({
           'load_recorded_units': row['load_recorded_units'] ?? 0,
-          'actual_minutes': row['actual_minutes'] ?? 0,
-          'total_load': row['total_load'] ?? 0,
+          'actual_minutes': row['actual_minutes'],
+          'total_load': row['total_load'],
           'average_rpe': row['average_rpe'],
         });
       }
@@ -205,8 +205,8 @@ class _TrainingMonitoringScreenState extends State<TrainingMonitoringScreen> {
                 final weekRows = _data!['weeks'] as List<Map<String,Object?>>;
                 final previousWeek = weekIndex + 1 < weekRows.length ? weekRows[weekIndex + 1] : null;
                 final planned = (w['planned_minutes'] as num?)?.toDouble() ?? 0;
-                final actual = (w['actual_minutes'] as num?)?.toDouble() ?? 0;
-                final ratio = planned > 0 ? (actual / planned).clamp(0.0, 1.0) : 0.0;
+                final actual = (w['actual_minutes'] as num?)?.toDouble();
+                final ratio = planned > 0 && actual != null ? (actual / planned).clamp(0.0, 1.0) : 0.0;
                 final week = w['week_key']?.toString() ?? '';
                 return Card(margin: const EdgeInsets.only(bottom: 10), child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('الأسبوع $week', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
@@ -225,9 +225,17 @@ class _TrainingMonitoringScreenState extends State<TrainingMonitoringScreen> {
                     _metric('زمن التنفيذ المسجل مع الحمل', '${_number(actual,digits:0)}', suffix:' د'),
                   ]),
                   const SizedBox(height: 8),
-                  LinearProgressIndicator(value: ratio, minHeight: 7),
-                  const SizedBox(height: 5),
-                  Text(planned <= 0 ? 'لا يوجد زمن مخطط للمقارنة' : 'الزمن المسجل مع الحمل مقارنة بالمخطط: ${_number(actual/planned*100,digits:0)}%'),
+                  if (actual != null && planned > 0) ...[
+                    LinearProgressIndicator(value: ratio, minHeight: 7),
+                    const SizedBox(height: 5),
+                    Text('الزمن المسجل مع الحمل مقارنة بالمخطط: ${_number(actual/planned*100,digits:0)}%'),
+                  ] else
+                    Text(
+                      planned <= 0
+                        ? 'لا يوجد زمن مخطط للمقارنة'
+                        : 'لا توجد بيانات زمن تنفيذ مسجلة مع الحمل لهذا الأسبوع',
+                      style: const TextStyle(color: Colors.blueGrey, fontSize: 12),
+                    ),
                   const Divider(height: 20),
                   Row(children: [
                     _metric('الحمل الداخلي', _number(w['total_load'],digits:0), suffix:' AU'),

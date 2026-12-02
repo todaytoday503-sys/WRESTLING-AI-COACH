@@ -81,12 +81,12 @@ void main() {
         approvedRules: const [],
         ruleSources: const {},
         assessmentRecords: [
-          {'test_name': 'الوثب العريض', 'result_value': 180, 'unit': 'سم', 'recorded_at': '2026-11-01'},
-          {'test_name': 'الوثب العريض', 'result_value': 185, 'unit': 'سم', 'recorded_at': '2026-12-01'},
+          {'test_name': 'الوثب العريض', 'result_value': 180, 'unit': 'سم', 'recorded_at': '2026-11-01', 'values_json': '{"protocol":"بروتوكول موحد","stage":"ناشئين","wrestling_style":"حرة"}'},
+          {'test_name': 'الوثب العريض', 'result_value': 185, 'unit': 'سم', 'recorded_at': '2026-12-01', 'values_json': '{"protocol":"بروتوكول موحد","stage":"ناشئين","wrestling_style":"حرة"}'},
         ],
         approvedMappings: [
           {'test_name': 'الوثب العريض', 'capacity_name': 'القدرة الانفجارية',
-           'interpretation_method': 'within_athlete', 'measurement_unit': 'سم'},
+           'interpretation_method': 'within_athlete', 'measurement_unit': 'سم', 'age_group':'ناشئين', 'wrestling_style':'حرة'},
         ],
       );
       final assessment = result.singleWhere((item) => item.category == 'assessment');
@@ -101,10 +101,10 @@ void main() {
         approvedRules: const [],
         ruleSources: const {},
         assessmentRecords: [
-          {'test_name': 'اختبار معياري', 'result_value': 40, 'recorded_at': '2026-11-01'},
-          {'test_name': 'اختبار معياري', 'result_value': 42, 'recorded_at': '2026-12-01'},
-          {'test_name': 'اختبار غير مربوط', 'result_value': 10, 'recorded_at': '2026-11-01'},
-          {'test_name': 'اختبار غير مربوط', 'result_value': 12, 'recorded_at': '2026-12-01'},
+          {'test_name': 'اختبار معياري', 'result_value': 40, 'unit':'درجة', 'recorded_at': '2026-11-01', 'values_json':'{"protocol":"P"}'},
+          {'test_name': 'اختبار معياري', 'result_value': 42, 'unit':'درجة', 'recorded_at': '2026-12-01', 'values_json':'{"protocol":"P"}'},
+          {'test_name': 'اختبار غير مربوط', 'result_value': 10, 'unit':'عدد', 'recorded_at': '2026-11-01'},
+          {'test_name': 'اختبار غير مربوط', 'result_value': 12, 'unit':'عدد', 'recorded_at': '2026-12-01'},
         ],
         approvedMappings: [
           {'test_name': 'اختبار معياري', 'capacity_name': 'القوة',

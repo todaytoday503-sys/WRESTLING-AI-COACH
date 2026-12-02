@@ -1283,6 +1283,8 @@ class AppDatabase {
       await txn.delete('knowledge_rule_reviews');
       await txn.delete('knowledge_rule_sources');
       await txn.delete('knowledge_rules');
+      // Remove dependent test-capacity links before their referenced records.
+      await txn.delete('test_capacity_mappings');
       await txn.delete('scientific_reference_pages');
       await txn.delete('scientific_references');
       await txn.delete('exercise_review_history');
@@ -1300,7 +1302,6 @@ class AppDatabase {
       await txn.delete('demo_seed_registry');
       await txn.delete('training_capacity_change_log');
       await txn.delete('training_capacity_catalog');
-      await txn.delete('test_capacity_mappings');
       await txn.delete('custom_test_catalog');
 
       for (final row in teams) {

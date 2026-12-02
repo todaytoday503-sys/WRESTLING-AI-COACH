@@ -26,16 +26,31 @@ class _AthleteResponseScreenState extends State<AthleteResponseScreen> {
   Future<void> _load() async {
     try {
       final a=await AppDatabase.instance.getAthletes();
-      final p=await AppDatabase.instance.getTrainingPrograms();
+      final selected=a.any((x)=>x.id==_athleteId)?_athleteId:(a.isEmpty?null:a.first.id);
       if(!mounted)return;
-      setState((){
-        _athletes=a; _programs=p;
-        _athleteId=a.any((x)=>x.id==_athleteId)?_athleteId:(a.isEmpty?null:a.first.id);
-        _programId=p.any((x)=>x['id']==_programId)?_programId:(p.isEmpty?null:p.first['id'] as int);
-        _loading=false;
-      });
+      setState((){_athletes=a;_athleteId=selected;_loading=false;});
+      await _loadProgramsForAthlete(selected);
     } catch(e) {
       if(mounted)setState((){_error=e.toString();_loading=false;});
+    }
+  }
+
+  Future<void> _loadProgramsForAthlete(int? athleteId) async {
+    if(athleteId==null){
+      if(mounted)setState(()=>_programs=[]);
+      return;
+    }
+    try{
+      final programs=await AppDatabase.instance.getTrainingProgramsForAthlete(athleteId);
+      if(!mounted||_athleteId!=athleteId)return;
+      setState((){
+        _programs=programs;
+        _programId=programs.any((p)=>p['id']==_programId)
+            ?_programId:(programs.isEmpty?null:programs.first['id'] as int);
+        _sessionId=null;
+      });
+    }catch(e){
+      if(mounted)setState(()=>_error=e.toString());
     }
   }
   void _reset(){
@@ -83,14 +98,20 @@ class _AthleteResponseScreenState extends State<AthleteResponseScreen> {
       appBar:AppBar(title:const Text('استجابة المصارع والاستشفاء'),actions:[IconButton(onPressed:_load,icon:const Icon(Icons.refresh))]),
       body:RefreshIndicator(onRefresh:_load,child:ListView(padding:const EdgeInsets.all(14),children:[
         const Card(child:Padding(padding:EdgeInsets.all(12),child:Text('يسجل المصارع شعوره بنفسه، ويراجع المدرب البيانات. هذه المؤشرات للمراقبة وليست تشخيصًا طبيًا أو قرارًا آليًا لتغيير الحمل.'))),
-        if(_athletes.isEmpty||_programs.isEmpty)
-          const Card(child:Padding(padding:EdgeInsets.all(12),child:Text('أضف مصارعًا وبرنامجًا ووحدة تدريبية أولاً.')))
+        if(_athletes.isEmpty)
+          const Card(child:Padding(padding:EdgeInsets.all(12),child:Text('أضف مصارعًا أولاً.')))
         else ...[
           DropdownButtonFormField<int>(value:_athleteId,isExpanded:true,decoration:const InputDecoration(labelText:'المصارع'),
             items:_athletes.map((a)=>DropdownMenuItem<int>(value:a.id,child:Text(a.name))).toList(),
-            onChanged:(v)=>setState(()=>_athleteId=v)),
+            onChanged:(v){
+              setState((){_athleteId=v;_programId=null;_sessionId=null;_programs=[];});
+              _loadProgramsForAthlete(v);
+            }),
           const SizedBox(height:10),
-          DropdownButtonFormField<int>(value:_programId,isExpanded:true,decoration:const InputDecoration(labelText:'البرنامج'),
+          if(_programs.isEmpty)
+            const Card(child:Padding(padding:EdgeInsets.all(12),child:Text('هذا المصارع غير مرتبط بأي برنامج تدريبي. أضف المصارع إلى قائمة البرنامج أولاً.')))
+          else ...[
+          DropdownButtonFormField<int>(value:_programId,isExpanded:true,decoration:const InputDecoration(labelText:'برنامج المصارع'),
             items:_programs.map((p)=>DropdownMenuItem<int>(value:p['id'] as int,child:Text(p['name'] as String))).toList(),
             onChanged:(v){setState((){_programId=v;_sessionId=null;});}),
           if(_programId!=null)FutureBuilder<List<Map<String,Object?>>>(
@@ -131,6 +152,7 @@ class _AthleteResponseScreenState extends State<AthleteResponseScreen> {
           TextField(controller:_notes,maxLines:2,decoration:const InputDecoration(labelText:'ملاحظات المدرب (اختياري)')),
           const SizedBox(height:12),
           FilledButton.icon(onPressed:_saving||_sessionId==null?null:_save,icon:const Icon(Icons.save),label:Text(_saving?'جارٍ الحفظ...':'حفظ استجابة المصارع')),
+          ],
           const SizedBox(height:20),
           const Text('آخر سجلات الاستجابة',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),
           if(_athleteId!=null)FutureBuilder<List<Map<String,Object?>>>(

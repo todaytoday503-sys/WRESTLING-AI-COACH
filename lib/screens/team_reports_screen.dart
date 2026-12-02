@@ -34,6 +34,8 @@ class _TeamReportsScreenState extends State<TeamReportsScreen> {
       final rows = <List<String>>[];
       var totalTests = 0;
       var totalSkills = 0;
+      var athletesWithTests = 0;
+      var athletesWithoutTests = 0;
       for (final athlete in athletes) {
         final tests = await AppDatabase.instance.getTests(athlete.id!);
         final weights = await AppDatabase.instance.getWeights(athlete.id!);
@@ -44,14 +46,16 @@ class _TeamReportsScreenState extends State<TeamReportsScreen> {
             if (decoded is Map && decoded['record_type'] == 'skill_assessment') skills++;
           } catch (_) {}
         }
-        totalTests += tests.length - skills;
+        final physicalCount = tests.length - skills;
+        totalTests += physicalCount;
         totalSkills += skills;
+        if (physicalCount > 0) { athletesWithTests++; } else { athletesWithoutTests++; }
         final latestWeight = weights.isEmpty ? '-' : '${weights.first['weight_kg']}';
         final latestDate = weights.isEmpty ? '-' : (weights.first['measured_at']?.toString().split('T').first ?? '-');
         rows.add([
           athlete.name,
           athlete.wrestlingStyle,
-          tests.length.toString(),
+          physicalCount.toString(),
           skills.toString(),
           latestWeight,
           latestDate,
@@ -82,6 +86,8 @@ class _TeamReportsScreenState extends State<TeamReportsScreen> {
             _metric('عدد المصارعين', athletes.length.toString(), font),
             _metric('الاختبارات البدنية المسجلة', totalTests.toString(), font),
             _metric('تقييمات المهارات', totalSkills.toString(), font),
+            _metric('مصارعون لديهم اختبارات مسجلة', athletesWithTests.toString(), font),
+            _metric('مصارعون دون اختبارات مسجلة', athletesWithoutTests.toString(), font),
           ]),
           pw.SizedBox(height: 16),
           ArabicPdfText.text('ملخص المصارعين', font, size: 14),
@@ -90,14 +96,14 @@ class _TeamReportsScreenState extends State<TeamReportsScreen> {
             ArabicPdfText.text('لا يوجد مصارع مرتبط بهذا الفريق.', font)
           else
             ArabicPdfText.table(
-              ['المصارع', 'الأسلوب', 'إجمالي السجلات', 'المهارات', 'آخر وزن (كجم)', 'تاريخ القياس'],
+              ['المصارع', 'الأسلوب', 'الاختبارات البدنية', 'تقييمات المهارات', 'آخر وزن (كجم)', 'تاريخ القياس'],
               rows,
               font,
               fontSize: 7,
             ),
           pw.SizedBox(height: 12),
           ArabicPdfText.text(
-            'ملاحظة: يعرض التقرير السجلات المدخلة في التطبيق فقط، ولا يصدر أحكاماً معيارية على مستوى الفريق أو المصارعين.',
+            'ملاحظة: يعرض التقرير أعداد السجلات وتغطيتها فقط. لا تمثل كثرة الاختبارات أو التقييمات تحسنًا في الأداء، ولا يصدر التقرير أحكامًا معيارية أو مقارنات تطورية جماعية.',
             font, size: 8, color: PdfColors.grey700,
           ),
         ],

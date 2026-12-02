@@ -1762,19 +1762,32 @@ class AppDatabase {
       final program = await txn.query('training_programs', columns: ['id'],
         where: 'id = ?', whereArgs: [programId], limit: 1);
       if (program.isEmpty) throw StateError('البرنامج غير موجود');
-      await txn.delete('training_program_athletes',
-        where: 'program_id = ?', whereArgs: [programId]);
-      final uniqueIds = athleteIds.toSet().toList();
+
+      final uniqueIds = athleteIds.toSet().toList()..sort();
       for (final athleteId in uniqueIds) {
         final athlete = await txn.query('athletes', columns: ['id'],
           where: 'id = ?', whereArgs: [athleteId], limit: 1);
         if (athlete.isEmpty) throw StateError('أحد المصارعين المحددين غير موجود');
+      }
+      final existingRows = await txn.query('training_program_athletes',
+        columns: ['athlete_id'], where: 'program_id = ?', whereArgs: [programId]);
+      final existingIds = existingRows.map((row) => row['athlete_id'] as int).toList()..sort();
+      if (existingIds.length == uniqueIds.length &&
+          existingIds.asMap().entries.every((entry) => entry.value == uniqueIds[entry.key])) {
+        return;
+      }
+
+      await txn.delete('training_program_athletes',
+        where: 'program_id = ?', whereArgs: [programId]);
+      for (final athleteId in uniqueIds) {
         await txn.insert('training_program_athletes', {
           'program_id': programId,
           'athlete_id': athleteId,
           'created_at': DateTime.now().toIso8601String(),
         });
       }
+      await _invalidateProgramReview(txn, programId,
+        reason: 'تغيير قائمة المصارعين المرتبطين بالبرنامج التدريبي؛ يلزم إعادة مراجعة واعتماد البرنامج');
     });
   }
 
@@ -1867,6 +1880,10 @@ class AppDatabase {
       ..remove('approved_at')
       ..remove('review_status')
       ..remove('review_notes');
+    final rosterRows = await txn.query('training_program_athletes',
+      columns: ['athlete_id'], where: 'program_id = ?', whereArgs: [programId],
+      orderBy: 'athlete_id ASC');
+    final rosterIds = rosterRows.map((row) => row['athlete_id'] as int).toList();
     final sessions = await txn.query('training_sessions',
       where: 'program_id = ?', whereArgs: [programId],
       orderBy: 'session_date ASC, id ASC');
@@ -1880,7 +1897,7 @@ class AppDatabase {
         'current_snapshot': await _sessionApprovalSnapshot(txn, unitId),
       });
     }
-    return jsonEncode({'program': program, 'units': units});
+    return jsonEncode({'program': program, 'athlete_ids': rosterIds, 'units': units});
   }
 
   Future<bool> _approvalSnapshotsMatch(

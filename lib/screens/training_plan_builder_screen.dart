@@ -232,17 +232,17 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       }
       return null;
     }
-    final selected = <String>{
-      for (final item in candidates)
-        if (suggestedSkills.contains(item['name']?.toString().trim()))
-          item['name'].toString().trim(),
-    };
+    // Recommendations are deliberately not preselected. A candidate becomes
+    // an AI recommendation only after an applicable validated norm/rubric exists.
+    final selected = <String>{};
+    final recommendations = candidates.where((item) =>
+      suggestedSkills.contains(item['name']?.toString().trim())).toList();
     return showDialog<Set<String>>(
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, refresh) => AlertDialog(
-          title: const Text('اختر عناصر التطوير المستهدفة'),
+          title: const Text('مراجعة أهداف التطوير'),
           content: SizedBox(
             width: 520,
             child: SingleChildScrollView(
@@ -250,16 +250,38 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  const Text('أولاً: ترشيحات الذكاء الاصطناعي',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 5),
+                  if (recommendations.isEmpty)
+                    const Text(
+                      'لا توجد حاليًا ترشيحات آلية مستوفية لشروط التفسير العلمي. لا تتوافر بعد جداول معيارية معتمدة مناسبة للاختبارات البدنية أو سلالم تقييم مهاري موثقة تسمح بتحديد ضعف أو أولوية تلقائيًا.',
+                      style: TextStyle(fontSize: 12, color: Colors.blueGrey),
+                    )
+                  else
+                    for (final item in recommendations)
+                      ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(item['name'].toString()),
+                        subtitle: const Text('ترشيح يحتاج مراجعة المدرب'),
+                      ),
+                  const Divider(height: 22),
+                  const Text('ثانيًا: مؤشرات القياس للمراجعة',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 5),
+                  Text(assessmentSummary,
+                    style: const TextStyle(fontSize: 11, color: Colors.blueGrey)),
+                  const Divider(height: 22),
+                  const Text('ثالثًا: اختيار المدرب',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 5),
                   const Text(
-                    'راجع العناصر المتاحة واختر ما تريد تطويره. تظهر علامة الترشيح فقط عندما يتطابق اسم العنصر صراحةً مع تقييم مهاري منخفض؛ بقية العناصر متاحة لاختيار المدرب، ولا يعني ظهورها أن الاختبارات قد أثبتت وجود ضعف فيها.',
+                    'يمكنك اختيار أي عنصر تطوير تراه مناسبًا. اختيار العنصر هنا قرار للمدرب، وليس حكمًا آليًا بأن المصارع ضعيف فيه.',
                     style: TextStyle(fontSize: 12, color: Colors.blueGrey),
                   ),
-                  const SizedBox(height: 10),
-                  const Text('ملخص بيانات المصارعين التي تمت قراءتها:', style: TextStyle(fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 4),
-                  Text(assessmentSummary, style: const TextStyle(fontSize: 11, color: Colors.blueGrey)),
-                  const SizedBox(height: 10),
-                  for (final item in candidates) ...[
+                  const SizedBox(height: 8),
+                  for (final item in candidates)
                     CheckboxListTile(
                       contentPadding: EdgeInsets.zero,
                       value: selected.contains(item['name'].toString()),
@@ -273,12 +295,19 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                       }),
                       title: Text(item['name'].toString()),
                       subtitle: Text(
-                        '${item['domain'] ?? 'غير مصنف'} • '
-                        '${suggestedSkills.contains(item['name']?.toString().trim()) ? 'متطابق مع تقييم مهاري يحتاج متابعة' : 'اختيار المدرب'}'
-                        '${(item['description']?.toString().trim().isNotEmpty ?? false) ? '\\n${item['description']}' : ''}',
+                        '${item['domain'] ?? 'غير مصنف'} • اختيار المدرب'
+                        '${(item['description']?.toString().trim().isNotEmpty ?? false) ? '\n${item['description']}' : ''}',
                       ),
                     ),
-                  ],
+                  const Divider(height: 22),
+                  const Text('الأهداف المشتركة للبرنامج',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+                  Text(
+                    selected.isEmpty
+                      ? 'لم تختر أهدافًا بعد. العناصر التي تختارها ستصبح أهداف البرنامج المشترك للمصارعين المحددين.'
+                      : selected.join(' • '),
+                    style: const TextStyle(fontSize: 12, color: Colors.blueGrey),
+                  ),
                 ],
               ),
             ),
@@ -377,79 +406,127 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       }
       final assessmentLines = <String>[];
       final athletePrioritySkills = <Set<String>>[];
+      // Only reviewer-approved mappings backed by an approved source and page
+      // may be shown as evidence links. They do not by themselves establish weakness.
+      final approvedTestMappings = await db.getTestCapacityMappings(approvedOnly: true);
       for (final athlete in selectedAthletes) {
         final records = await db.getTests(athlete.id!);
-        final latestByTest = <String, Map<String, Object?>>{};
         final latestSkillByName = <String, Map<String, dynamic>>{};
         var skillAssessments = 0;
         var physicalTests = 0;
         for (final record in records) {
-          final metadataText = record['values_json']?.toString() ?? '';
           Map<String, dynamic> metadata = <String, dynamic>{};
           try {
-            final decoded = jsonDecode(metadataText);
+            final decoded = jsonDecode(record['values_json']?.toString() ?? '');
             if (decoded is Map) metadata = Map<String, dynamic>.from(decoded);
           } catch (_) {}
           if (metadata['record_type'] == 'skill_assessment') {
             skillAssessments++;
-            final skillName = metadata['skill']?.toString() ?? record['test_name']?.toString() ?? 'مهارة غير مسماة';
+            final skillName = metadata['skill']?.toString() ??
+                record['test_name']?.toString() ?? 'مهارة غير مسماة';
             latestSkillByName.putIfAbsent(skillName, () => metadata);
           } else {
             physicalTests++;
           }
-          final testName = record['test_name']?.toString() ?? 'اختبار غير مسمى';
-          latestByTest.putIfAbsent(testName, () => record);
         }
-        final recentSummary = latestByTest.entries.map((entry) {
-          final value = entry.value['result_value'];
-          final unit = entry.value['unit']?.toString() ?? '';
-          return '${entry.key}: ${value ?? 'غير مسجل'} $unit';
-        }).join('؛ ');
-        final weakSkills = <String>[];
-        final weakSkillNames = <String>[];
-        final dimensionTotals = <String, List<double>>{};
-        for (final entry in latestSkillByName.entries) {
-          final ratings = entry.value['ratings'];
-          if (ratings is Map) {
-            final values = ratings.values.map((v) => double.tryParse(v.toString()))
-                .whereType<double>().toList();
-            if (values.isNotEmpty) {
-              final average = values.reduce((a, b) => a + b) / values.length;
-              if (average < 3.0) {
-                weakSkills.add('${entry.key} (${average.toStringAsFixed(1)}/5)');
-                weakSkillNames.add(entry.key);
+
+        final physicalEvidence = <String>[];
+        final seenTests = <String>{};
+        for (var index = 0; index < records.length; index++) {
+          final record = records[index];
+          Map<String, dynamic> metadata = <String, dynamic>{};
+          try {
+            final decoded = jsonDecode(record['values_json']?.toString() ?? '');
+            if (decoded is Map) metadata = Map<String, dynamic>.from(decoded);
+          } catch (_) {}
+          if (metadata['record_type'] == 'skill_assessment') continue;
+          final testName = record['test_name']?.toString() ?? 'اختبار غير مسمى';
+          final unit = record['unit']?.toString() ?? '';
+          final key = '$testName|$unit';
+          if (!seenTests.add(key)) continue;
+          final age = (metadata['test_age_group'] ?? metadata['stage'])?.toString() ?? '';
+          final style = (metadata['test_wrestling_style'] ??
+              metadata['wrestling_style'] ?? athlete.wrestlingStyle).toString();
+          final matchingMappings = approvedTestMappings.where((item) =>
+            item['test_name'] == testName &&
+            item['measurement_unit'] == unit &&
+            (item['age_group'] == 'براعم وناشئون' || item['age_group'] == age) &&
+            (item['wrestling_style'] == 'كلاهما' || item['wrestling_style'] == style)
+          ).toList();
+          if (matchingMappings.isEmpty) continue;
+          final mapping = matchingMappings.first;
+
+          final current = record['result_value'];
+          final currentProtocol = (metadata['protocol'] ??
+              metadata['assessment_context'])?.toString().trim() ?? '';
+          Map<String, Object?>? previous;
+          Map<String, dynamic> previousMetadata = <String, dynamic>{};
+          for (final candidate in records.skip(index + 1)) {
+            if (candidate['test_name'] == testName &&
+                candidate['unit']?.toString() == unit &&
+                candidate['result_value'] is num) {
+              Map<String, dynamic> candidateMetadata = <String, dynamic>{};
+              try {
+                final decoded = jsonDecode(candidate['values_json']?.toString() ?? '');
+                if (decoded is Map) candidateMetadata = Map<String, dynamic>.from(decoded);
+              } catch (_) {}
+              if (candidateMetadata['record_type'] != 'skill_assessment') {
+                previous = candidate;
+                previousMetadata = candidateMetadata;
+                break;
               }
             }
-            ratings.forEach((key, value) {
-              final score = double.tryParse(value.toString());
-              if (score != null) dimensionTotals.putIfAbsent(key.toString(), () => <double>[]).add(score);
-            });
           }
+          final previousProtocol = (previousMetadata['protocol'] ??
+              previousMetadata['assessment_context'])?.toString().trim() ?? '';
+          var changeNote = 'لا توجد مقارنة سابقة متوافقة بالبروتوكول.';
+          if (current is num && previous?['result_value'] is num &&
+              currentProtocol.isNotEmpty && previousProtocol.isNotEmpty &&
+              currentProtocol == previousProtocol) {
+            final delta = current.toDouble() -
+                (previous!['result_value'] as num).toDouble();
+            final sign = delta > 0 ? '+' : '';
+            changeNote = 'التغير الحسابي عن القياس السابق: $sign${delta.toStringAsFixed(2)} $unit؛ ليس حكمًا على التحسن.';
+          }
+          final method = mapping['interpretation_method']?.toString() ?? 'descriptive';
+          final interpretation = method == 'normative'
+              ? 'ربط معياري؛ لا يصدر تصنيف دون جدول معياري مناسب ومراجعته.'
+              : method == 'within_athlete'
+                  ? 'متابعة داخل المصارع؛ تعرض القيم للمراجعة ولا تثبت وحدها تحسنًا حقيقيًا.'
+                  : 'ربط وصفي فقط؛ لا ينتج توصية آلية.';
+          physicalEvidence.add(
+            '${mapping['capacity_name'] ?? 'عنصر تطوير غير مسمى'} — الاختبار: $testName = ${current ?? 'غير مسجل'} $unit. $changeNote $interpretation المرجع: ${mapping['source_title'] ?? 'غير محدد'}، الصفحة/القسم: ${mapping['source_page'] ?? 'غير محدد'}.'
+          );
+          if (physicalEvidence.length >= 8) break;
         }
-        final weakDimensions = dimensionTotals.entries
-            .map((e) => MapEntry(e.key, e.value.reduce((a, b) => a + b) / e.value.length))
-            .where((e) => e.value < 3.0)
-            .toList()
-          ..sort((a, b) => a.value.compareTo(b.value));
-        final prioritySummary = [
-          if (weakSkills.isNotEmpty) 'مهارات تحتاج متابعة وفق آخر تقييم وصفي: ${weakSkills.take(3).join('، ')}',
-          if (weakDimensions.isNotEmpty) 'جوانب تقييم أقل من 3/5: ${weakDimensions.take(3).map((e) => '${e.key} (${e.value.toStringAsFixed(1)}/5)').join('، ')}',
-        ].join(' • ');
-        athletePrioritySkills.add(weakSkillNames.toSet());
+
+        final skillEvidence = latestSkillByName.entries.map((entry) {
+          final ratings = entry.value['ratings'];
+          final scoreText = ratings is Map
+              ? ratings.entries.map((e) => '${e.key}: ${e.value}').join('، ')
+              : 'لا توجد درجات تفصيلية';
+          return '${entry.key}: $scoreText (تقييم وصفي يحتاج مراجعة المدرب؛ لا يوجد سلم/حد فاصل معتمد في النظام حاليًا).';
+        }).take(8).toList();
+
         final coverage = 'سجلات القياس: ${records.length} • اختبارات بدنية: $physicalTests • تقييمات مهارية: $skillAssessments';
-        assessmentLines.add('${athlete.name} (${athlete.wrestlingStyle}) — $coverage. ${recentSummary.isEmpty ? 'لا توجد نتائج اختبارات مسجلة بعد؛ يلزم تقييم المصارع قبل تخصيص المحتوى.' : recentSummary}. ${prioritySummary.isEmpty ? 'لا توجد أولويات مهارية منخفضة محددة من البيانات المتاحة.' : prioritySummary}.');
+        final physicalSummary = physicalEvidence.isEmpty
+            ? 'لا توجد روابط اختبار-عنصر تطوير معتمدة ومطابقة لهذه القياسات والفئة والأسلوب.'
+            : physicalEvidence.join('\n');
+        final skillSummary = skillEvidence.isEmpty
+            ? 'لا توجد تقييمات مهارية مسجلة.'
+            : skillEvidence.join('\n');
+        assessmentLines.add(
+          '${athlete.name} (${athlete.wrestlingStyle}) — $coverage.\n'
+          'مؤشرات الاختبارات البدنية المرتبطة علميًا:\n$physicalSummary\n'
+          'التقييمات المهارية الوصفية:\n$skillSummary'
+        );
+        // No score cut-off or unvalidated rubric is used to infer an AI target.
+        athletePrioritySkills.add(<String>{});
       }
 
-      // A shared group plan is matched only to priorities common to every selected athlete.
-      // For a single-athlete plan, that athlete's latest low descriptive skill ratings are used.
+      // Until validated age/style-specific norms or a reviewed skill rubric are
+      // available, the AI recommendation list remains empty by design.
       final commonPrioritySkills = <String>{};
-      if (athletePrioritySkills.isNotEmpty) {
-        commonPrioritySkills.addAll(athletePrioritySkills.first);
-        for (final priorities in athletePrioritySkills.skip(1)) {
-          commonPrioritySkills.removeWhere((skill) => !priorities.contains(skill));
-        }
-      }
-
       final assessmentContext = assessmentLines.isEmpty
           ? 'لا توجد ملخصات اختبارات متاحة.'
           : assessmentLines.join('\n');

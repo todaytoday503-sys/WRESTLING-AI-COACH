@@ -802,6 +802,16 @@ class AppDatabase {
         where:'capacity_id = ?', whereArgs:[capacityId], orderBy:'created_at DESC, id DESC');
 
 
+  Future<void> _ensureUniqueCustomTestName(String name, {int? exceptId}) async {
+    final rows = await (await database).rawQuery(
+      'SELECT id FROM custom_test_catalog WHERE lower(trim(name)) = lower(?)',
+      [name.trim()],
+    );
+    if (rows.any((row) => row['id'] != exceptId)) {
+      throw StateError('يوجد اختبار مسجل بهذا الاسم بالفعل؛ استخدم اسمًا مميزًا لتجنب اختلاط النتائج.');
+    }
+  }
+
   Future<List<Map<String, Object?>>> getCustomTests({bool includeArchived = false}) async {
     return (await database).query('custom_test_catalog',
       where: includeArchived ? null : 'is_active = 1',
@@ -817,6 +827,7 @@ class AppDatabase {
       throw ArgumentError('اسم الاختبار ومجاله ووحدته وبروتوكوله مطلوبة');
     }
     if (attempts < 1 || attempts > 3) throw ArgumentError('عدد المحاولات يجب أن يكون من 1 إلى 3');
+    await _ensureUniqueCustomTestName(name);
     final now = DateTime.now().toIso8601String();
     return (await database).insert('custom_test_catalog', {
       'name':name.trim(),'category':category.trim(),'unit':unit.trim(),
@@ -836,6 +847,7 @@ class AppDatabase {
       throw ArgumentError('اسم الاختبار ومجاله ووحدته وبروتوكوله مطلوبة');
     }
     if (attempts < 1 || attempts > 3) throw ArgumentError('عدد المحاولات يجب أن يكون من 1 إلى 3');
+    await _ensureUniqueCustomTestName(name, exceptId: id);
     return (await database).update('custom_test_catalog', {
       'name':name.trim(),'category':category.trim(),'unit':unit.trim(),
       'lower_is_better':lowerIsBetter ? 1 : 0,'attempts':attempts,

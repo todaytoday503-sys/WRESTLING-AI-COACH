@@ -207,6 +207,97 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
     return _objectiveFor(phase, sessionNumber);
   }
 
+  bool _exerciseMatchesTargets(Map<String, Object?> exercise, Set<String> targets) {
+    final raw = exercise['target_capacities']?.toString() ?? '';
+    final declared = raw
+        .split(RegExp(r'[,،;\\n•|]'))
+        .map((value) => value.trim())
+        .where((value) => value.isNotEmpty)
+        .toSet();
+    return targets.any(declared.contains);
+  }
+
+  Future<Set<String>?> _chooseDevelopmentTargets(
+    List<Map<String, Object?>> capacities,
+    Set<String> suggestedSkills,
+    String assessmentSummary,
+  ) async {
+    final candidates = capacities.where((item) =>
+      item['name']?.toString().trim().isNotEmpty == true).toList();
+    if (candidates.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('لا توجد عناصر تطوير نشطة. أضف عناصر من شاشة إدارة عناصر التطوير أولاً.')),
+        );
+      }
+      return null;
+    }
+    final selected = <String>{
+      for (final item in candidates)
+        if (suggestedSkills.contains(item['name']?.toString().trim()))
+          item['name'].toString().trim(),
+    };
+    return showDialog<Set<String>>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, refresh) => AlertDialog(
+          title: const Text('اختر عناصر التطوير المستهدفة'),
+          content: SizedBox(
+            width: 520,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'راجع العناصر المتاحة واختر ما تريد تطويره. تظهر علامة الترشيح فقط عندما يتطابق اسم العنصر صراحةً مع تقييم مهاري منخفض؛ بقية العناصر متاحة لاختيار المدرب، ولا يعني ظهورها أن الاختبارات قد أثبتت وجود ضعف فيها.',
+                    style: TextStyle(fontSize: 12, color: Colors.blueGrey),
+                  ),
+                  const SizedBox(height: 10),
+                  const Text('ملخص بيانات المصارعين التي تمت قراءتها:', style: TextStyle(fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 4),
+                  Text(assessmentSummary, style: const TextStyle(fontSize: 11, color: Colors.blueGrey)),
+                  const SizedBox(height: 10),
+                  for (final item in candidates) ...[
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: selected.contains(item['name'].toString()),
+                      onChanged: (value) => refresh(() {
+                        final name = item['name'].toString();
+                        if (value == true) {
+                          selected.add(name);
+                        } else {
+                          selected.remove(name);
+                        }
+                      }),
+                      title: Text(item['name'].toString()),
+                      subtitle: Text(
+                        '${item['domain'] ?? 'غير مصنف'} • '
+                        '${suggestedSkills.contains(item['name']?.toString().trim()) ? 'متطابق مع تقييم مهاري يحتاج متابعة' : 'اختيار المدرب'}'
+                        '${(item['description']?.toString().trim().isNotEmpty ?? false) ? '\\n${item['description']}' : ''}',
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, null),
+              child: const Text('إلغاء التوليد'),
+            ),
+            FilledButton(
+              onPressed: selected.isEmpty ? null : () => Navigator.pop(dialogContext, Set<String>.from(selected)),
+              child: Text('اعتماد الاختيارات (${selected.length})'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _generate() async {
     final months = int.tryParse(_months.text.trim()) ?? 0;
     final sessionsPerWeek = int.tryParse(_sessions.text.trim()) ?? 0;
@@ -246,24 +337,6 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
         return (age == 'براعم وناشئون' || age == _ageGroup) &&
             (style == 'كلاهما' || style == _style);
       }).toList();
-      final capacityGroups = <String, List<String>>{
-        'physical': <String>[], 'skill': <String>[],
-        'tactical': <String>[], 'motor': <String>[],
-      };
-      for (final capacity in applicableCapacities) {
-        final domain = capacity['domain']?.toString() ?? '';
-        final name = capacity['name']?.toString().trim() ?? '';
-        if (capacityGroups.containsKey(domain) && name.isNotEmpty) {
-          capacityGroups[domain]!.add(name);
-        }
-      }
-      final capacityContext = [
-        if (capacityGroups['physical']!.isNotEmpty) 'عناصر اللياقة البدنية: ${capacityGroups['physical']!.join('، ')}',
-        if (capacityGroups['skill']!.isNotEmpty) 'العناصر المهارية: ${capacityGroups['skill']!.join('، ')}',
-        if (capacityGroups['tactical']!.isNotEmpty) 'العناصر الخططية: ${capacityGroups['tactical']!.join('، ')}',
-        if (capacityGroups['motor']!.isNotEmpty) 'القدرات الحركية: ${capacityGroups['motor']!.join('، ')}',
-      ].join('\\n');
-
       final programTemplates = await db.getMethodologyTemplates(templateType: 'program');
       final weeklyTemplate = programTemplates.firstWhere(
         (t) => t['status'] == 'approved' && _approvedWeeklyFocus([t]).isNotEmpty,
@@ -377,12 +450,22 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
         }
       }
 
-      final endDate = DateTime(_start.year, _start.month + months, _start.day);
-      final totalDays = endDate.difference(_start).inDays;
-      final totalWeeks = (totalDays / 7).ceil();
       final assessmentContext = assessmentLines.isEmpty
           ? 'لا توجد ملخصات اختبارات متاحة.'
           : assessmentLines.join('\n');
+      final selectedDevelopmentTargets = await _chooseDevelopmentTargets(
+        applicableCapacities,
+        commonPrioritySkills,
+        assessmentContext,
+      );
+      if (selectedDevelopmentTargets == null || selectedDevelopmentTargets.isEmpty) {
+        if (mounted) setState(() { _busy = false; _status = ''; });
+        return;
+      }
+
+      final endDate = DateTime(_start.year, _start.month + months, _start.day);
+      final totalDays = endDate.difference(_start).inDays;
+      final totalWeeks = (totalDays / 7).ceil();
       final methodologyNote = phaseSchedule.isEmpty
           ? 'لم يُعثر على نموذج برنامج معتمد قابل للقراءة؛ تقسيم المراحل المستخدم هيكل تنظيمي مؤقت تقريبي 34/33/33، وليس توزيعًا علميًا معتمدًا.'
           : 'تم استخدام نموذج المراحل المعتمد: ${phaseTemplate['title']}.';
@@ -395,7 +478,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       final unitMethodologyNote = unitTemplateRecord.isEmpty
           ? 'لا يوجد نموذج وحدة معتمد صالح؛ تُستخدم بنية مسودة تحتاج مراجعة المدرب.'
           : 'تم استخدام نموذج الوحدة المعتمد: ${unitTemplateRecord['title']}.';
-      final programObjective = '${_objective.text.trim()}\nالفئة: $_ageGroup • الأسلوب: $_style\n$methodologyNote\n$timingNote\n$unitMethodologyNote\n\nعناصر التطوير النشطة في المكتبة وقت التوليد (للمراجعة، وليس اعتمادًا تلقائيًا لكل العناصر):\n${capacityContext.isEmpty ? 'لا توجد عناصر نشطة مطابقة للفئة والأسلوب.' : capacityContext}\n\nتحليل بيانات المصارعين المختارين (عدد السجلات وأحدث نتائج الاختبارات والتقييمات المهارية؛ للاطلاع والمراجعة دون تصنيف معياري):\n$assessmentContext\n\nملاحظة تحليلية: هذه البيانات تصف القياسات المسجلة فقط؛ لا تستنتج مستوى معياريًا أو نضجًا بيولوجيًا، ولا تُستخدم وحدها لتحديد الشدة أو الجرعات. لم يكتمل بعد ربط كل عنصر باختباراته ومراجعه ومحرك اختيار الأهداف. مسودة تخطيط أولية قابلة للتعديل وليست وصفة تدريبية معتمدة.';
+      final programObjective = '${_objective.text.trim()}\nالفئة: $_ageGroup • الأسلوب: $_style\n$methodologyNote\n$timingNote\n$unitMethodologyNote\n\nعناصر التطوير التي اختارها المدرب لهذا البرنامج:\n${selectedDevelopmentTargets.join('، ')}\n\nتحليل بيانات المصارعين المختارين (عدد السجلات وأحدث نتائج الاختبارات والتقييمات المهارية؛ للاطلاع والمراجعة دون تصنيف معياري):\n$assessmentContext\n\nملاحظة تحليلية: هذه البيانات تصف القياسات المسجلة فقط؛ لا تستنتج مستوى معياريًا أو نضجًا بيولوجيًا، ولا تُستخدم وحدها لتحديد الشدة أو الجرعات. لم يكتمل بعد ربط كل عنصر باختباراته ومراجعه ومحرك اختيار الأهداف. مسودة تخطيط أولية قابلة للتعديل وليست وصفة تدريبية معتمدة.';
       final programId = await db.addTrainingProgram(
         name: _name.text.trim(),
         startDate: _start.toIso8601String(),
@@ -432,10 +515,9 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             // Skill matching remains explicit; a block purpose is shown to the coach,
             // not treated as proof that an exercise is suitable.
             final priorityCandidates = candidates.where((exercise) {
-              final targets = exercise['target_capacities']?.toString() ?? '';
-              return commonPrioritySkills.any((skill) => skill.isNotEmpty && targets.contains(skill));
+              return _exerciseMatchesTargets(exercise, selectedDevelopmentTargets);
             }).toList();
-            final candidatePool = priorityCandidates.isNotEmpty ? priorityCandidates : candidates;
+            final candidatePool = priorityCandidates;
             if (candidatePool.isNotEmpty) {
               final index = (sessionNumber + blockIndex) % candidatePool.length;
               final candidate = Map<String, Object?>.from(candidatePool[index])
@@ -444,8 +526,8 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               if (!chosen.any((x) => x['id'] == candidate['id'])) chosen.add(candidate);
             }
           }
-          final chosenPrioritySkills = commonPrioritySkills.where((skill) => chosen.any((exercise) =>
-            (exercise['target_capacities']?.toString() ?? '').contains(skill))).toList();
+          final chosenPrioritySkills = selectedDevelopmentTargets.where((target) => chosen.any((exercise) =>
+            _exerciseMatchesTargets(exercise, {target}))).toList();
           final missingBlocks = unitBlocks.where((block) => !chosen.any((exercise) =>
             exercise['_unit_block_category'] == block['category'] &&
             (exercise['_unit_block_purpose']?.toString() ?? '') == (block['purpose'] ?? ''))).toList();

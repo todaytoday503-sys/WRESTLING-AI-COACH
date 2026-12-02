@@ -447,13 +447,14 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           final age = (metadata['test_age_group'] ?? metadata['stage'])?.toString() ?? '';
           final style = (metadata['test_wrestling_style'] ??
               metadata['wrestling_style'] ?? athlete.wrestlingStyle).toString();
-          final mapping = approvedTestMappings.where((item) =>
+          final matchingMappings = approvedTestMappings.where((item) =>
             item['test_name'] == testName &&
             item['measurement_unit'] == unit &&
             (item['age_group'] == 'براعم وناشئون' || item['age_group'] == age) &&
             (item['wrestling_style'] == 'كلاهما' || item['wrestling_style'] == style)
-          ).firstOrNull;
-          if (mapping == null) continue;
+          ).toList();
+          if (matchingMappings.isEmpty) continue;
+          final mapping = matchingMappings.first;
 
           final current = record['result_value'];
           final currentProtocol = (metadata['protocol'] ??

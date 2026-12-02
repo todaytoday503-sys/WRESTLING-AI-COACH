@@ -331,6 +331,142 @@ class _TrainingScreenState extends State<TrainingScreen> {
     objective.dispose(); sets.dispose(); reps.dispose(); work.dispose(); rest.dispose(); notes.dispose();
   }
 
+  Future<void> _assignExerciseToAthletes(
+    Map<String, Object?> unit,
+    Map<String, Object?> exercise,
+  ) async {
+    final programId = unit['program_id'] as int;
+    final exerciseRowId = exercise['id'] as int;
+    final roster = await AppDatabase.instance.getTrainingProgramAthletes(programId);
+    final objectives = await AppDatabase.instance.getProgramAthleteObjectives(programId);
+    final current = await AppDatabase.instance.getSessionExerciseAthleteAssignments(exerciseRowId);
+    if (roster.isEmpty) {
+      _message('لا توجد قائمة مصارعين مرتبطة بهذا البرنامج.');
+      return;
+    }
+
+    final optionsByAthlete = <int, List<String>>{};
+    for (final athlete in roster) {
+      final athleteId = athlete['id'] as int;
+      optionsByAthlete[athleteId] = objectives
+          .where((row) => row['athlete_id'] == athleteId)
+          .map((row) => row['capacity_name']?.toString() ?? '')
+          .where((name) => name.trim().isNotEmpty)
+          .toSet()
+          .toList();
+    }
+    if (optionsByAthlete.values.every((items) => items.isEmpty)) {
+      _message('لا توجد أهداف فردية مسجلة للمصارعين. أضف الأهداف الفردية في بيانات البرنامج أولاً.');
+      return;
+    }
+
+    final selected = <int, String>{};
+    for (final row in current) {
+      final athleteId = row['athlete_id'] as int;
+      final objective = row['objective_name']?.toString() ?? '';
+      if ((optionsByAthlete[athleteId] ?? []).contains(objective)) {
+        selected[athleteId] = objective;
+      }
+    }
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialog) => AlertDialog(
+          title: Text('تخصيص التدريب: ${exercise['exercise_name']}'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text('اختر المصارعين الذين سيؤدون هذا التدريب بصورة فردية، ثم اربط كل مصارع بهدفه الفردي المسجل في البرنامج.'),
+                  const SizedBox(height: 8),
+                  ...roster.map((athlete) {
+                    final athleteId = athlete['id'] as int;
+                    final options = optionsByAthlete[athleteId] ?? <String>[];
+                    if (options.isEmpty) {
+                      return ListTile(
+                        dense: true,
+                        title: Text(athlete['name']?.toString() ?? 'مصارع'),
+                        subtitle: const Text('لا توجد أهداف فردية مسجلة لهذا المصارع'),
+                        leading: const Icon(Icons.person_outline, color: Colors.grey),
+                      );
+                    }
+                    final checked = selected.containsKey(athleteId);
+                    final value = selected[athleteId];
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        CheckboxListTile(
+                          contentPadding: EdgeInsets.zero,
+                          value: checked,
+                          title: Text(athlete['name']?.toString() ?? 'مصارع'),
+                          subtitle: Text('الأهداف الفردية المتاحة: ${options.join('، ')}'),
+                          onChanged: (enabled) => setDialog(() {
+                            if (enabled == true) {
+                              selected[athleteId] = options.first;
+                            } else {
+                              selected.remove(athleteId);
+                            }
+                          }),
+                        ),
+                        if (checked)
+                          Padding(
+                            padding: const EdgeInsetsDirectional.only(start: 42, bottom: 8),
+                            child: DropdownButtonFormField<String>(
+                              value: options.contains(value) ? value : options.first,
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                labelText: 'الهدف الفردي المرتبط بهذا التدريب',
+                                border: OutlineInputBorder(),
+                              ),
+                              items: options.map((item) => DropdownMenuItem(
+                                value: item, child: Text(item, overflow: TextOverflow.ellipsis),
+                              )).toList(),
+                              onChanged: (next) {
+                                if (next != null) setDialog(() => selected[athleteId] = next);
+                              },
+                            ),
+                          ),
+                        const Divider(height: 1),
+                      ],
+                    );
+                  }),
+                  const SizedBox(height: 8),
+                  const Text('المصارعون غير المحددين سيظلون خارج هذا التخصيص. إلغاء جميع الاختيارات يعيد التدريب إلى نطاق الوحدة المشترك.',
+                    style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, selected.isNotEmpty || current.isNotEmpty),
+              child: const Text('حفظ التخصيص'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (ok == true) {
+      try {
+        await AppDatabase.instance.setSessionExerciseAthleteAssignments(
+          exerciseRowId, selected,
+        );
+        if (mounted) setState(_load);
+        _message(selected.isEmpty
+            ? 'تم إلغاء التخصيص الفردي وإعادة التدريب إلى نطاق الوحدة المشترك.'
+            : 'تم حفظ التخصيص الفردي وربطه بأهداف المصارعين المختارين.');
+      } catch (e) {
+        _message('تعذر حفظ التخصيص الفردي: $e');
+      }
+    }
+  }
+
   Future<void> _moveSessionExercise(Map<String,Object?> unit, int from, int to) async {
     try {
       await AppDatabase.instance.moveSessionExercise(unit['id'] as int, from, to);
@@ -677,6 +813,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                             'التركيز الفني: ${e['technical_focus']?.toString().trim().isNotEmpty == true ? e['technical_focus'] : 'غير محدد'}',
                             'الجرعة: ${e['sets'] ?? '—'} مجموعات • ${e['reps'] ?? '—'} تكرارات • عمل ${e['work_seconds'] ?? '—'} ث • راحة ${e['rest_seconds'] ?? '—'} ث • شدة ${e['intensity'] ?? '—'}',
                             if (e['objective_link']?.toString().trim().isNotEmpty == true) 'الهدف: ${e['objective_link']}',
+                            if (e['individual_athlete_names']?.toString().trim().isNotEmpty == true) 'تدريب فردي للمصارعين: ${e['individual_athlete_names']}' else 'النطاق: تدريب مشترك',
                             if (e['execution_steps']?.toString().trim().isNotEmpty == true) 'طريقة الأداء: ${e['execution_steps']}',
                             if (e['dosage_notes']?.toString().trim().isNotEmpty == true) 'ملاحظات الجرعة بالمكتبة: ${e['dosage_notes']}',
                             if (e['safety_notes']?.toString().trim().isNotEmpty == true) 'السلامة: ${e['safety_notes']}',
@@ -687,6 +824,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                         ),
                         trailing:PopupMenuButton<String>(onSelected:(action) async {
                           if (action == 'edit') await _editSessionExercise(e);
+                          if (action == 'individual') await _assignExerciseToAthletes(u, e);
                           if (action == 'up' && index > 0) await _moveSessionExercise(u,index,index-1);
                           if (action == 'down' && index < attached.length-1) await _moveSessionExercise(u,index,index+1);
                           if (action == 'remove') {
@@ -698,6 +836,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                           }
                         },itemBuilder:(ctx)=>[
                           const PopupMenuItem(value:'edit',child:Text('تعديل الجرعة والهدف')),
+                          const PopupMenuItem(value:'individual',child:Text('تخصيص التدريب لمصارعين محددين')),
                           PopupMenuItem(value:'up',enabled:index>0,child:const Text('تحريك لأعلى')),
                           PopupMenuItem(value:'down',enabled:index<attached.length-1,child:const Text('تحريك لأسفل')),
                           const PopupMenuItem(value:'remove',child:Text('إزالة من الوحدة')),

@@ -236,7 +236,7 @@ void main() {
       expect(result.any((item) => item.category == 'assessment' &&
         item.detail.contains('20.00 إلى 19.00')), isFalse);
       expect(result.any((item) => item.category == 'assessment' &&
-        item.detail.contains('تحتاج استكمال التحقق')), isTrue);
+        item.title.contains('تحتاج استكمال التحقق')), isTrue);
     });
 
   });

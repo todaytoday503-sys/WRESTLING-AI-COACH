@@ -220,6 +220,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
   Future<Set<String>?> _chooseDevelopmentTargets(
     List<Map<String, Object?>> capacities,
     Set<String> suggestedSkills,
+    String assessmentSummary,
   ) async {
     final candidates = capacities.where((item) =>
       item['name']?.toString().trim().isNotEmpty == true).toList();
@@ -253,6 +254,10 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                     'راجع العناصر المتاحة واختر ما تريد تطويره. تظهر علامة الترشيح فقط عندما يتطابق اسم العنصر صراحةً مع تقييم مهاري منخفض؛ بقية العناصر متاحة لاختيار المدرب، ولا يعني ظهورها أن الاختبارات قد أثبتت وجود ضعف فيها.',
                     style: TextStyle(fontSize: 12, color: Colors.blueGrey),
                   ),
+                  const SizedBox(height: 10),
+                  const Text('ملخص بيانات المصارعين التي تمت قراءتها:', style: TextStyle(fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 4),
+                  Text(assessmentSummary, style: const TextStyle(fontSize: 11, color: Colors.blueGrey)),
                   const SizedBox(height: 10),
                   for (final item in candidates) ...[
                     CheckboxListTile(
@@ -466,6 +471,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       final selectedDevelopmentTargets = await _chooseDevelopmentTargets(
         applicableCapacities,
         commonPrioritySkills,
+        assessmentContext,
       );
       if (selectedDevelopmentTargets == null || selectedDevelopmentTargets.isEmpty) {
         if (mounted) setState(() { _busy = false; _status = ''; });

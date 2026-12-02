@@ -566,16 +566,27 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           }
           final previousProtocol = (previousMetadata['protocol'] ??
               previousMetadata['assessment_context'])?.toString().trim() ?? '';
-          var changeNote = 'لا توجد مقارنة سابقة متوافقة بالبروتوكول.';
-          if (current is num && previous?['result_value'] is num &&
+          final method = mapping['interpretation_method']?.toString() ?? 'descriptive';
+          final currentConditions = metadata['measurement_conditions']?.toString().trim() ?? '';
+          final previousConditions = previousMetadata['measurement_conditions']?.toString().trim() ?? '';
+          final currentAge = (metadata['test_age_group'] ?? metadata['stage'])?.toString() ?? '';
+          final previousAge = (previousMetadata['test_age_group'] ?? previousMetadata['stage'])?.toString() ?? '';
+          final currentStyle = (metadata['test_wrestling_style'] ?? metadata['wrestling_style'])?.toString() ?? '';
+          final previousStyle = (previousMetadata['test_wrestling_style'] ?? previousMetadata['wrestling_style'])?.toString() ?? '';
+          var changeNote = 'لا توجد مقارنة تطورية؛ يلزم تطابق البروتوكول وظروف القياس والفئة والأسلوب.';
+          if (method == 'within_athlete' &&
+              current is num && previous?['result_value'] is num &&
               currentProtocol.isNotEmpty && previousProtocol.isNotEmpty &&
-              currentProtocol == previousProtocol) {
+              currentProtocol == previousProtocol &&
+              currentConditions.isNotEmpty && previousConditions.isNotEmpty &&
+              currentConditions == previousConditions &&
+              currentAge.isNotEmpty && currentAge == previousAge &&
+              currentStyle.isNotEmpty && currentStyle == previousStyle) {
             final delta = current.toDouble() -
                 (previous!['result_value'] as num).toDouble();
             final sign = delta > 0 ? '+' : '';
-            changeNote = 'التغير الحسابي عن القياس السابق: $sign${delta.toStringAsFixed(2)} $unit؛ ليس حكمًا على التحسن.';
+            changeNote = 'التغير الحسابي داخل المصارع: $sign${delta.toStringAsFixed(2)} $unit؛ ليس حكمًا على التحسن.';
           }
-          final method = mapping['interpretation_method']?.toString() ?? 'descriptive';
           final interpretation = method == 'normative'
               ? 'ربط معياري؛ لا يصدر تصنيف دون جدول معياري مناسب ومراجعته.'
               : method == 'within_athlete'

@@ -129,8 +129,8 @@ class TrainingDecisionSupportEngine {
         final recordedAge = (metadata['test_age_group'] ?? metadata['stage'] ?? metadata['age_group'])?.toString();
         final mappedStyle = mapping['wrestling_style']?.toString() ?? 'كلاهما';
         final recordedStyle = (metadata['test_wrestling_style'] ?? metadata['wrestling_style'])?.toString();
-        final ageOk = mappedAge == 'براعم وناشئون' || recordedAge == null || recordedAge.isEmpty || mappedAge == recordedAge;
-        final styleOk = mappedStyle == 'كلاهما' || recordedStyle == null || recordedStyle.isEmpty || mappedStyle == recordedStyle;
+        final ageOk = mappedAge == 'براعم وناشئون' || (recordedAge != null && recordedAge.isNotEmpty && mappedAge == recordedAge);
+        final styleOk = mappedStyle == 'كلاهما' || (recordedStyle != null && recordedStyle.isNotEmpty && mappedStyle == recordedStyle);
         return ageOk && styleOk;
       }
 
@@ -187,8 +187,8 @@ class TrainingDecisionSupportEngine {
         final previousProtocol = (previousMeta['protocol'] ?? previousMeta['assessment_context'])?.toString().trim() ?? '';
         final latestConditions = latestMeta['measurement_conditions']?.toString().trim() ?? '';
         final previousConditions = previousMeta['measurement_conditions']?.toString().trim() ?? '';
-        final conditionsMatch = (latestConditions.isEmpty && previousConditions.isEmpty) ||
-          (latestConditions.isNotEmpty && latestConditions == previousConditions);
+        final conditionsMatch = latestConditions.isNotEmpty && previousConditions.isNotEmpty &&
+          latestConditions == previousConditions;
         final previousUnit = previous['unit']?.toString().trim() ?? '';
         final sameScope = scopeMatches(mapping, previousMeta) &&
           (latestMeta['stage']?.toString() ?? latestMeta['test_age_group']?.toString() ?? '') ==

@@ -67,7 +67,10 @@ class _TrainingMonitoringScreenState extends State<TrainingMonitoringScreen> {
         SELECT strftime('%Y-%W', substr(recorded_at,1,10)) AS week_key,
                AVG(CASE WHEN response_stage='pre' THEN readiness_level END) AS avg_readiness,
                AVG(CASE WHEN response_stage='pre' THEN sleep_quality END) AS avg_sleep,
+               AVG(CASE WHEN response_stage='pre' THEN mood_level END) AS avg_mood,
                AVG(CASE WHEN response_stage='post' THEN fatigue_level END) AS avg_post_fatigue,
+               AVG(soreness_level) AS avg_soreness,
+               AVG(pain_score) AS avg_pain,
                MAX(pain_score) AS max_pain,
                COUNT(id) AS response_count
         FROM athlete_response_records
@@ -85,8 +88,9 @@ class _TrainingMonitoringScreenState extends State<TrainingMonitoringScreen> {
           'completed_units': row['completed_units'] ?? 0,
           'load_recorded_units': 0, 'actual_minutes': 0,
           'total_load': 0, 'average_rpe': null,
-          'avg_readiness': null, 'avg_sleep': null,
-          'avg_post_fatigue': null, 'max_pain': null, 'response_count': 0,
+          'avg_readiness': null, 'avg_sleep': null, 'avg_mood': null,
+          'avg_post_fatigue': null, 'avg_soreness': null, 'avg_pain': null,
+          'max_pain': null, 'response_count': 0,
         };
       }
       for (final row in actual) {
@@ -105,7 +109,10 @@ class _TrainingMonitoringScreenState extends State<TrainingMonitoringScreen> {
         weeks[key]!.addAll({
           'avg_readiness': row['avg_readiness'],
           'avg_sleep': row['avg_sleep'],
+          'avg_mood': row['avg_mood'],
           'avg_post_fatigue': row['avg_post_fatigue'],
+          'avg_soreness': row['avg_soreness'],
+          'avg_pain': row['avg_pain'],
           'max_pain': row['max_pain'],
           'response_count': row['response_count'] ?? 0,
         });
@@ -222,9 +229,21 @@ class _TrainingMonitoringScreenState extends State<TrainingMonitoringScreen> {
                     ]),
                     const SizedBox(height: 8),
                     Row(children: [
-                      _metric('تعب ما بعد الوحدة', _number(w['avg_post_fatigue'])),
+                      _metric('الحالة المزاجية قبل الوحدة', _number(w['avg_mood'])),
                       const SizedBox(width: 8),
+                      _metric('تعب ما بعد الوحدة', _number(w['avg_post_fatigue'])),
+                    ]),
+                    const SizedBox(height: 8),
+                    Row(children: [
+                      _metric('متوسط الألم العضلي', _number(w['avg_soreness'])),
+                      const SizedBox(width: 8),
+                      _metric('متوسط الألم الموضعي', _number(w['avg_pain']), suffix:'/10'),
+                    ]),
+                    const SizedBox(height: 8),
+                    Row(children: [
                       _metric('أعلى ألم مسجل', _number(w['max_pain'],digits:0), suffix:'/10'),
+                      const SizedBox(width: 8),
+                      _metric('عدد الاستجابات', '${w['response_count'] ?? 0}'),
                     ]),
                   ],
                   const SizedBox(height: 4),

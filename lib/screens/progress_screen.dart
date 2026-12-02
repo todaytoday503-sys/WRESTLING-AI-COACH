@@ -179,6 +179,10 @@ class _ProgressScreenState extends State<ProgressScreen> {
   @override
   Widget build(BuildContext context) {
     final items = _progressItems;
+    final visibleWeights = _weights.where((row) {
+      if (_includeDemoData) return true;
+      return !(row['notes']?.toString().contains('بيانات تجريبية افتراضية') ?? false);
+    }).toList();
     return Scaffold(
       appBar: AppBar(title: const Text('متابعة تطور المصارع')),
       body: _loading
@@ -207,7 +211,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
                       },
                     ),
                     const SizedBox(height: 12),
-                    if (_weights.isNotEmpty)
+                    if (visibleWeights.isNotEmpty)
                       Card(
                         child: Padding(
                           padding: const EdgeInsets.all(14),
@@ -218,16 +222,16 @@ class _ProgressScreenState extends State<ProgressScreen> {
                                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                               const SizedBox(height: 6),
                               Text(
-                                'أحدث وزن: ${_weights.first['weight_kg']} كجم — ${_date(_weights.first['measured_at'])}',
+                                'أحدث وزن: ${visibleWeights.first['weight_kg']} كجم — ${_date(visibleWeights.first['measured_at'])}',
                               ),
-                              if (_weights.length >= 2) ...[
+                              if (visibleWeights.length >= 2) ...[
                                 const SizedBox(height: 8),
                                 SizedBox(
                                   height: 132,
                                   width: double.infinity,
                                   child: CustomPaint(
                                     painter: _TrendPainter(
-                                      _weights.reversed
+                                      visibleWeights.reversed
                                           .map((row) => (row['weight_kg'] as num).toDouble())
                                           .toList(),
                                     ),
@@ -258,7 +262,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
                                 style: TextStyle(fontWeight: FontWeight.bold)),
                             const SizedBox(height: 6),
                             const Text(
-                              'يقارن التطبيق أحدث نتيجة بالقياس السابق للاختبار أو المهارة نفسها. التحسن في اختبارات الزمن يعني انخفاض الزمن، وفي بقية الاختبارات يعني ارتفاع النتيجة.',
+                              'يعرض التطبيق أحدث نتيجة والتغير الحسابي عن القياس السابق عند تطابق بروتوكول الاختبار وسياق التقييم. لا يصف التغير بأنه تحسن أو تراجع إلا عند وجود ربط علمي معتمد يحدد اتجاه التفسير؛ ولا يُعد التغير الحسابي وحده دليلًا على تحسن حقيقي.',
                             ),
                             const SizedBox(height: 6),
                             Text(

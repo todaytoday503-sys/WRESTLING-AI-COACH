@@ -127,8 +127,26 @@ class _TrainingMonitoringScreenState extends State<TrainingMonitoringScreen> {
         WHERE athlete_id = ?
         ORDER BY recorded_at DESC LIMIT 8
       ''', [id]);
+      final selectedAthlete = _athletes.firstWhere((a) => a.id == id);
+      final approvedRules = await AppDatabase.instance.getKnowledgeRules(
+        reviewStatus: 'approved',
+        wrestlingStyle: selectedAthlete.wrestlingStyle,
+      );
+      final ruleSources = <int, List<Map<String, Object?>>>{};
+      for (final rule in approvedRules) {
+        final ruleId = rule['id'] as int;
+        ruleSources[ruleId] = await AppDatabase.instance.getKnowledgeRuleSources(ruleId);
+      }
       if (!mounted) return;
-      setState(() { _data = {'weeks':sorted, 'latest_responses':latestResponses}; _loading = false; });
+      setState(() {
+        _data = {
+          'weeks': sorted,
+          'latest_responses': latestResponses,
+          'approved_rules': approvedRules,
+          'rule_sources': ruleSources,
+        };
+        _loading = false;
+      });
     } catch (e) {
       if (mounted) setState(() { _error = e.toString(); _loading = false; });
     }
@@ -303,6 +321,59 @@ class _TrainingMonitoringScreenState extends State<TrainingMonitoringScreen> {
                   ],
                 ])));
               }),
+              const SizedBox(height: 10),
+              const Text('القواعد العلمية المعتمدة للمراجعة', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 6),
+              const Card(child: Padding(
+                padding: EdgeInsets.all(12),
+                child: Text(
+                  'تعرض هذه القائمة قواعد علمية سبق اعتمادها ومرتبطة بأسلوب المصارعة المحدد للمصارع. هي مصادر مساندة لمراجعة المدرب وليست توصيات آلية مستنتجة من بيانات هذا المصارع، ولا تحدد جرعات أو تعديلات للحمل.',
+                  style: TextStyle(color: Colors.blueGrey, fontSize: 12),
+                ),
+              )),
+              if ((_data!['approved_rules'] as List<Map<String, Object?>>).isEmpty)
+                const Card(child: Padding(
+                  padding: EdgeInsets.all(12),
+                  child: Text('لا توجد حاليًا قواعد علمية معتمدة لهذا الأسلوب. راجع مكتبة المعرفة واعتماد القواعد بعد التحقق من المراجع والصفحات.'),
+                ))
+              else
+                ...(_data!['approved_rules'] as List<Map<String, Object?>>).map((rule) {
+                  final ruleId = rule['id'] as int;
+                  final sources = (_data!['rule_sources'] as Map<int, List<Map<String, Object?>>>)[ruleId] ?? [];
+                  return Card(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    child: ExpansionTile(
+                      title: Text(rule['title']?.toString() ?? 'قاعدة علمية'),
+                      subtitle: Text('المجال: ${rule['domain'] ?? 'غير محدد'} • قوة الدليل: ${rule['evidence_level'] ?? 'غير محددة'}'),
+                      childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+                      children: [
+                        Align(alignment: Alignment.centerRight, child: Text(rule['rule_text']?.toString() ?? '')),
+                        const SizedBox(height: 8),
+                        const Align(alignment: Alignment.centerRight, child: Text('شروط التطبيق', style: TextStyle(fontWeight: FontWeight.bold))),
+                        Align(alignment: Alignment.centerRight, child: Text(rule['application_conditions']?.toString() ?? 'غير مسجلة')),
+                        const SizedBox(height: 8),
+                        const Align(alignment: Alignment.centerRight, child: Text('التحذيرات', style: TextStyle(fontWeight: FontWeight.bold))),
+                        Align(alignment: Alignment.centerRight, child: Text((rule['cautions']?.toString().isNotEmpty ?? false) ? rule['cautions'].toString() : 'لا توجد تحذيرات مسجلة')),
+                        const Divider(),
+                        const Align(alignment: Alignment.centerRight, child: Text('المصادر والصفحات', style: TextStyle(fontWeight: FontWeight.bold))),
+                        if (sources.isEmpty)
+                          const Align(alignment: Alignment.centerRight, child: Text('لا توجد إحالات مصدرية متاحة؛ لا تستخدم هذه القاعدة كتوصية.')),
+                        ...sources.map((source) => Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('${source['reference_title'] ?? 'مرجع'} — ${source['authors'] ?? 'المؤلف غير محدد'} (${source['publication_year'] ?? 'د.ت'})'),
+                              Text('الصفحة / القسم: ${source['source_page'] ?? 'غير محدد'}', style: const TextStyle(fontSize: 12)),
+                              if ((source['evidence_note']?.toString().isNotEmpty ?? false))
+                                Text('دلالة المصدر: ${source['evidence_note']}', style: const TextStyle(fontSize: 12)),
+                            ],
+                          ),
+                        )),
+                      ],
+                    ),
+                  );
+                }),
               const SizedBox(height: 10),
               const Text('أحدث استجابات المصارع', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
               ...(_data!['latest_responses'] as List<Map<String,Object?>>).map((r) {

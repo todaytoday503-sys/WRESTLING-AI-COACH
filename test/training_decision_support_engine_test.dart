@@ -82,7 +82,7 @@ void main() {
         ruleSources: const {},
         assessmentRecords: [
           {'test_name': 'الوثب العريض', 'result_value': 180, 'unit': 'سم', 'recorded_at': '2026-11-01', 'values_json': '{"protocol":"بروتوكول موحد","measurement_conditions":"نفس المكان والوقت والأداة","stage":"ناشئين","wrestling_style":"حرة"}'},
-          {'test_name': 'الوثب العريض', 'result_value': 185, 'unit': 'سم', 'recorded_at': '2026-12-01', 'values_json': '{"protocol":"بروتوكول موحد","stage":"ناشئين","wrestling_style":"حرة"}'},
+          {'test_name': 'الوثب العريض', 'result_value': 185, 'unit': 'سم', 'recorded_at': '2026-12-01', 'values_json': '{"protocol":"بروتوكول موحد","measurement_conditions":"نفس المكان والوقت والأداة","stage":"ناشئين","wrestling_style":"حرة"}'},
         ],
         approvedMappings: [
           {'test_name': 'الوثب العريض', 'capacity_name': 'القدرة الانفجارية',

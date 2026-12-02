@@ -432,7 +432,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
       builder: (ctx, setDialog) => AlertDialog(
         title: Text(title),
         content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: coach, decoration: const InputDecoration(labelText: 'اسم المدرب المسؤول *')),
+          TextField(controller: coach, onChanged: (_) => setDialog(() {}), decoration: const InputDecoration(labelText: 'اسم المدرب المسؤول *')),
           if (action == 'approve') ...[
             const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text(
               'إقرار المدرب: أؤكد أنني قرأت الوحدة التدريبية وراجعت أهدافها وتدريباتها وجرعاتها وتوزيعها الزمني وملاحظات السلامة، وأتحمل مسؤولية قراري باعتمادها وتطبيقها.',
@@ -512,7 +512,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
       builder: (ctx, setDialog) => AlertDialog(
         title: Text(title),
         content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: coach, decoration: const InputDecoration(labelText: 'اسم المدرب المسؤول *')),
+          TextField(controller: coach, onChanged: (_) => setDialog(() {}), decoration: const InputDecoration(labelText: 'اسم المدرب المسؤول *')),
           if (action == 'approve') ...[
             const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text(
               'إقرار المدرب: أؤكد أنني قرأت البرنامج التدريبي وراجعت أهدافه ومراحله وخطته ووحداته التابعة، وأتحمل مسؤولية قراري باعتماده وتطبيقه.',

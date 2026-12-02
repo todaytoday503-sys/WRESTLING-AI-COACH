@@ -114,58 +114,103 @@ class TrainingDecisionSupportEngine {
     }
 
     if (assessmentRecords.isNotEmpty) {
-      final mappingsByTest = <String, Map<String, Object?>>{
-        for (final mapping in approvedMappings)
-          if ((mapping['test_name']?.toString().trim().isNotEmpty ?? false))
-            mapping['test_name'].toString(): mapping,
-      };
+      Map<String, Object?> metadataOf(Map<String, Object?> row) {
+        try {
+          final decoded = jsonDecode(row['values_json']?.toString() ?? '');
+          if (decoded is Map) return Map<String, Object?>.from(decoded);
+        } catch (_) {}
+        return <String, Object?>{};
+      }
+
+      bool scopeMatches(Map<String, Object?> mapping, Map<String, Object?> metadata) {
+        final mappedAge = mapping['age_group']?.toString() ?? 'براعم وناشئون';
+        final recordedAge = (metadata['test_age_group'] ?? metadata['stage'] ?? metadata['age_group'])?.toString();
+        final mappedStyle = mapping['wrestling_style']?.toString() ?? 'كلاهما';
+        final recordedStyle = (metadata['test_wrestling_style'] ?? metadata['wrestling_style'])?.toString();
+        final ageOk = mappedAge == 'براعم وناشئون' || recordedAge == null || recordedAge.isEmpty || mappedAge == recordedAge;
+        final styleOk = mappedStyle == 'كلاهما' || recordedStyle == null || recordedStyle.isEmpty || mappedStyle == recordedStyle;
+        return ageOk && styleOk;
+      }
+
       final grouped = <String, List<Map<String, Object?>>>{};
       for (final row in assessmentRecords) {
         final name = row['test_name']?.toString().trim() ?? '';
+        final unit = row['unit']?.toString().trim() ?? '';
         if (name.isNotEmpty && _number(row['result_value']) != null) {
-          grouped.putIfAbsent(name, () => []).add(row);
+          grouped.putIfAbsent('$name|$unit', () => []).add(row);
         }
       }
       final interpreted = <String>[];
       var withoutMapping = 0;
       var normativeOnly = 0;
+      var protocolMismatch = 0;
+      var ambiguousMapping = 0;
       for (final entry in grouped.entries) {
         final history = entry.value
           ..sort((a, b) => (a['recorded_at']?.toString() ?? '')
               .compareTo(b['recorded_at']?.toString() ?? ''));
-        final mapping = mappingsByTest[entry.key];
-        if (mapping == null) {
+        final latest = history.last;
+        final latestMeta = metadataOf(latest);
+        final testName = latest['test_name']?.toString() ?? '';
+        final unit = latest['unit']?.toString() ?? '';
+        final candidates = approvedMappings.where((mapping) =>
+          mapping['test_name']?.toString() == testName &&
+          mapping['measurement_unit']?.toString() == unit &&
+          scopeMatches(mapping, latestMeta)
+        ).toList();
+        if (candidates.isEmpty) {
           withoutMapping++;
           continue;
         }
-        if (history.length < 2) continue;
+        if (candidates.length != 1) {
+          ambiguousMapping++;
+          continue;
+        }
+        final mapping = candidates.single;
         final method = mapping['interpretation_method']?.toString() ?? 'descriptive';
         if (method == 'normative') {
           normativeOnly++;
           continue;
         }
-        final current = _number(history.last['result_value'])!;
-        final previousValue = _number(history[history.length - 2]['result_value'])!;
+        if (method != 'within_athlete' || history.length < 2) continue;
+
+        final previous = history[history.length - 2];
+        final previousMeta = metadataOf(previous);
+        final latestProtocol = (latestMeta['protocol'] ?? latestMeta['assessment_context'])?.toString().trim() ?? '';
+        final previousProtocol = (previousMeta['protocol'] ?? previousMeta['assessment_context'])?.toString().trim() ?? '';
+        final previousUnit = previous['unit']?.toString().trim() ?? '';
+        final sameScope = scopeMatches(mapping, previousMeta) &&
+          (latestMeta['stage']?.toString() ?? latestMeta['test_age_group']?.toString() ?? '') ==
+            (previousMeta['stage']?.toString() ?? previousMeta['test_age_group']?.toString() ?? '') &&
+          (latestMeta['wrestling_style']?.toString() ?? latestMeta['test_wrestling_style']?.toString() ?? '') ==
+            (previousMeta['wrestling_style']?.toString() ?? previousMeta['test_wrestling_style']?.toString() ?? '');
+        if (latestProtocol.isEmpty || previousProtocol.isEmpty ||
+            latestProtocol != previousProtocol || previousUnit != unit || !sameScope) {
+          protocolMismatch++;
+          continue;
+        }
+
+        final current = _number(latest['result_value'])!;
+        final previousValue = _number(previous['result_value'])!;
         final delta = current - previousValue;
         final sign = delta > 0 ? '+' : '';
         final capacity = mapping['capacity_name']?.toString() ?? 'عنصر غير محدد';
-        final unit = history.last['unit']?.toString() ?? mapping['measurement_unit']?.toString() ?? '';
-        interpreted.add('${entry.key} ← ${capacity}: ${previousValue.toStringAsFixed(2)} إلى ${current.toStringAsFixed(2)} ($sign${delta.toStringAsFixed(2)} $unit)');
+        interpreted.add('$testName ← $capacity: ${previousValue.toStringAsFixed(2)} إلى ${current.toStringAsFixed(2)} ($sign${delta.toStringAsFixed(2)} $unit)');
       }
       if (interpreted.isNotEmpty) {
         insights.add(TrainingDecisionInsight(
           category: 'assessment',
-          title: 'تغيرات القياسات المرتبطة بربط علمي معتمد',
+          title: 'تغيرات وصفية بقياسات متوافقة البروتوكول',
           detail: interpreted.join(' • '),
-          coachPrompt: 'راجع بروتوكول الاختبار وظروف القياس واتجاه تفسيره قبل الاستنتاج؛ لا تُستخدم هذه الفروق لتصنيف المستوى أو إثبات قصور.',
+          coachPrompt: 'عُرض التغير الحسابي داخل المصارع فقط بعد تطابق البروتوكول والوحدة والفئة والأسلوب ووجود ربط واحد معتمد. راجع ظروف القياس وخطأ القياس؛ لا يُعد الفرق وحده دليلًا على تحسن حقيقي أو ضعف.',
         ));
       }
-      if (withoutMapping > 0 || normativeOnly > 0) {
+      if (withoutMapping > 0 || normativeOnly > 0 || protocolMismatch > 0 || ambiguousMapping > 0) {
         insights.add(TrainingDecisionInsight(
           category: 'assessment',
-          title: 'قياسات لا تسمح بتفسير آلي للقدرة',
-          detail: '${withoutMapping} اختبار/اختبارات بلا ربط علمي معتمد، و${normativeOnly} اختبار/اختبارات ذات ربط معياري لا تتوافر هنا معاييره المرجعية.',
-          coachPrompt: 'استكمل مراجعة الربط والمراجع والمعايير المناسبة قبل تفسير نتائج هذه الاختبارات.',
+          title: 'قياسات تحتاج استكمال التحقق قبل المقارنة',
+          detail: '$withoutMapping اختبار/اختبارات بلا ربط معتمد مطابق، و$normativeOnly ربط معياري بلا معايير مرجعية متاحة، و$protocolMismatch مقارنة/مقارنات ببروتوكول أو وحدة أو نطاق غير متطابق، و$ambiguousMapping اختبار/اختبارات لها أكثر من ربط معتمد محتمل.',
+          coachPrompt: 'راجع تعريف الاختبار وبروتوكوله ونطاق الربط واعتماد المرجع قبل استخدام القياسات في اختيار أهداف التطوير.',
         ));
       }
     }

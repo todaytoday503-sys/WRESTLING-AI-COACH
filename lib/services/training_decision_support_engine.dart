@@ -124,13 +124,18 @@ class TrainingDecisionSupportEngine {
         return <String, Object?>{};
       }
 
+      String recordedAgeOf(Map<String, Object?> metadata) =>
+          (metadata['stage'] ?? metadata['test_age_group'] ?? metadata['age_group'])?.toString() ?? '';
+      String recordedStyleOf(Map<String, Object?> metadata) =>
+          (metadata['wrestling_style'] ?? metadata['test_wrestling_style'])?.toString() ?? '';
+
       bool scopeMatches(Map<String, Object?> mapping, Map<String, Object?> metadata) {
         final mappedAge = mapping['age_group']?.toString() ?? 'براعم وناشئون';
-        final recordedAge = (metadata['stage'] ?? metadata['test_age_group'] ?? metadata['age_group'])?.toString();
+        final recordedAge = recordedAgeOf(metadata);
         final mappedStyle = mapping['wrestling_style']?.toString() ?? 'كلاهما';
-        final recordedStyle = (metadata['wrestling_style'] ?? metadata['test_wrestling_style'])?.toString();
-        final ageOk = mappedAge == 'براعم وناشئون' || (recordedAge != null && recordedAge.isNotEmpty && mappedAge == recordedAge);
-        final styleOk = mappedStyle == 'كلاهما' || (recordedStyle != null && recordedStyle.isNotEmpty && mappedStyle == recordedStyle);
+        final recordedStyle = recordedStyleOf(metadata);
+        final ageOk = mappedAge == 'براعم وناشئون' || (recordedAge.isNotEmpty && mappedAge == recordedAge);
+        final styleOk = mappedStyle == 'كلاهما' || (recordedStyle.isNotEmpty && mappedStyle == recordedStyle);
         return ageOk && styleOk;
       }
 
@@ -191,10 +196,8 @@ class TrainingDecisionSupportEngine {
           latestConditions == previousConditions;
         final previousUnit = previous['unit']?.toString().trim() ?? '';
         final sameScope = scopeMatches(mapping, previousMeta) &&
-          (latestMeta['stage']?.toString() ?? latestMeta['test_age_group']?.toString() ?? '') ==
-            (previousMeta['stage']?.toString() ?? previousMeta['test_age_group']?.toString() ?? '') &&
-          (latestMeta['wrestling_style']?.toString() ?? latestMeta['test_wrestling_style']?.toString() ?? '') ==
-            (previousMeta['wrestling_style']?.toString() ?? previousMeta['test_wrestling_style']?.toString() ?? '');
+          recordedAgeOf(latestMeta) == recordedAgeOf(previousMeta) &&
+          recordedStyleOf(latestMeta) == recordedStyleOf(previousMeta);
         if (latestProtocol.isEmpty || previousProtocol.isEmpty ||
             latestProtocol != previousProtocol || previousUnit != unit || !sameScope || !conditionsMatch) {
           protocolMismatch++;

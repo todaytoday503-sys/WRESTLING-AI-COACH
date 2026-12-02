@@ -925,13 +925,32 @@ class AppDatabase {
   Future<List<Map<String, Object?>>> getTestCapacityMappings({
     String? testName, bool approvedOnly = false,
   }) async {
+    if (approvedOnly) {
+      final clauses = <String>[
+        "m.review_status = 'approved'",
+        "m.source_reference_id IS NOT NULL",
+        "TRIM(COALESCE(m.source_page, '')) <> ''",
+        "r.review_status = 'approved'",
+      ];
+      final args = <Object?>[];
+      if (testName != null) {
+        clauses.add('m.test_name = ?');
+        args.add(testName);
+      }
+      return (await database).rawQuery('''
+        SELECT m.*, c.name AS capacity_name, r.title AS source_title
+        FROM test_capacity_mappings m
+        INNER JOIN scientific_references r ON r.id = m.source_reference_id
+        LEFT JOIN training_capacity_catalog c ON c.id = m.capacity_id
+        WHERE ${clauses.join(' AND ')}
+        ORDER BY m.test_name COLLATE NOCASE, m.id DESC
+      ''', args);
+    }
     final where = <String>[];
     final args = <Object?>[];
-    if (testName != null) { where.add('test_name = ?'); args.add(testName); }
-    if (approvedOnly) {
-      where.add("review_status = 'approved'");
-      where.add("source_reference_id IS NOT NULL");
-      where.add("TRIM(COALESCE(source_page, '')) <> ''");
+    if (testName != null) {
+      where.add('test_name = ?');
+      args.add(testName);
     }
     return (await database).query('test_capacity_mappings',
       where: where.isEmpty ? null : where.join(' AND '),

@@ -79,6 +79,25 @@ void main() {
       expect(result.single.note, contains('تقديرات وصفية'));
     });
 
+
+    test('requires explicit matching age and wrestling style metadata', () {
+      final result = AthleteReportAnalysis.build(
+        records: [
+          row(180, '2026-10-01', '{"protocol":"P1","measurement_conditions":"بساط موحد"}'),
+          row(185, '2026-11-01', '{"protocol":"P1","measurement_conditions":"بساط موحد"}'),
+        ],
+        approvedMappings: [{
+          'test_name':'الوثب العريض',
+          'measurement_unit':'سم',
+          'age_group':'براعم وناشئون',
+          'wrestling_style':'كلاهما',
+          'interpretation_method':'within_athlete',
+        }],
+      );
+      expect(result.single.comparisonAllowed, isFalse);
+      expect(result.single.note, contains('مفقود'));
+    });
+
     test('does not infer comparisons for unmapped tests', () {
       final result = AthleteReportAnalysis.build(
         records: [row(180, '2026-10-01', compatible), row(185, '2026-11-01', compatible)],

@@ -1199,6 +1199,20 @@ class AppDatabase {
     return {'exists':true,'athlete_count':ids.length,'test_count':tc,'weight_count':wc,'team_name':name};
   }
 
+  /// Returns only the athletes explicitly registered in the isolated demo dataset.
+  /// Real coach rosters are never included in this result.
+  Future<List<Map<String, Object?>>> getDemoAthletes() async {
+    final db = await database;
+    return db.rawQuery('''
+      SELECT a.*, t.name AS team_name
+      FROM demo_seed_registry r
+      JOIN athletes a ON a.id = r.entity_id
+      LEFT JOIN teams t ON t.id = a.team_id
+      WHERE r.seed_key = ? AND r.entity_type = ?
+      ORDER BY a.name COLLATE NOCASE
+    ''', [_demoSeedKey, 'athlete']);
+  }
+
   Future<void> deleteDemoDataset() async {
     final db=await database;
     await db.transaction((txn) async {

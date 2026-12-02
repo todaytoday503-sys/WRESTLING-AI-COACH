@@ -18,7 +18,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach.db');
     _database = await openDatabase(
       dbPath,
-      version: 23,
+      version: 24,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -251,6 +251,26 @@ class AppDatabase {
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS exercise_review_history(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        exercise_id INTEGER NOT NULL,
+        reviewer_name TEXT NOT NULL,
+        previous_status TEXT NOT NULL,
+        new_status TEXT NOT NULL,
+        reviewed_at TEXT NOT NULL,
+        source_title TEXT,
+        source_author TEXT,
+        source_year INTEGER,
+        source_page TEXT,
+        coach_notes TEXT
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_exercise_review_history
+      ON exercise_review_history(exercise_id, reviewed_at DESC, id DESC)
     ''');
 
     await db.execute('''
@@ -1600,13 +1620,15 @@ class AppDatabase {
   }
 
   Future<int> updateExerciseReviewStatus(int id, {
-    required String reviewStatus, String? coachNotes,
+    required String reviewStatus, required String reviewerName,
+    String? coachNotes,
   }) async {
     const allowed = {'needs_review','source_verified','coach_approved'};
     if (!allowed.contains(reviewStatus)) throw ArgumentError('حالة المراجعة غير صحيحة');
+    if (reviewerName.trim().isEmpty) throw ArgumentError('اسم المراجع / المدرب مطلوب');
     final db = await database;
-    if (reviewStatus == 'source_verified' || reviewStatus == 'coach_approved') {
-      final rows = await db.query('exercise_library',
+    return db.transaction((txn) async {
+      final rows = await txn.query('exercise_library',
         columns: [
           'source_title','source_author','source_year','source_page',
           'execution_steps','target_capacities','wrestling_situation',
@@ -1615,14 +1637,14 @@ class AppDatabase {
         where: 'id = ?', whereArgs: [id], limit: 1);
       if (rows.isEmpty) throw StateError('التدريب غير موجود');
       final source = rows.first;
-      final requiredSource = <String>[
-        'source_title','source_author','source_page',
-      ];
-      final missingSource = requiredSource.where((key) =>
-        source[key]?.toString().trim().isNotEmpty != true).toList();
-      if (source['source_year'] == null) missingSource.add('source_year');
-      if (missingSource.isNotEmpty) {
-        throw StateError('لا يمكن التحقق من مصدر التدريب قبل استكمال العنوان والمؤلف وسنة النشر ورقم الصفحة أو القسم بدقة');
+      if (reviewStatus == 'source_verified' || reviewStatus == 'coach_approved') {
+        const requiredSource = <String>['source_title','source_author','source_page'];
+        final missingSource = requiredSource.where((key) =>
+          source[key]?.toString().trim().isNotEmpty != true).toList();
+        if (source['source_year'] == null) missingSource.add('source_year');
+        if (missingSource.isNotEmpty) {
+          throw StateError('لا يمكن التحقق من مصدر التدريب قبل استكمال العنوان والمؤلف وسنة النشر ورقم الصفحة أو القسم بدقة');
+        }
       }
       if (reviewStatus == 'coach_approved') {
         if (source['review_status'] != 'source_verified') {
@@ -1638,11 +1660,37 @@ class AppDatabase {
           throw StateError('لا يمكن اعتماد التدريب قبل استكمال خطوات الأداء، والقدرات المستهدفة، والموقف المصارعي، والتركيز الفني، وملاحظات السلامة');
         }
       }
-    }
-    return db.update('exercise_library', {
-      'review_status': reviewStatus, 'coach_notes': coachNotes,
-      'updated_at': DateTime.now().toIso8601String(),
-    }, where: 'id = ?', whereArgs: [id]);
+      final now = DateTime.now().toIso8601String();
+      final previousStatus = source['review_status']?.toString() ?? 'needs_review';
+      final changed = await txn.update('exercise_library', {
+        'review_status': reviewStatus, 'coach_notes': coachNotes,
+        'updated_at': now,
+      }, where: 'id = ?', whereArgs: [id]);
+      if (changed > 0) {
+        await txn.insert('exercise_review_history', {
+          'exercise_id': id,
+          'reviewer_name': reviewerName.trim(),
+          'previous_status': previousStatus,
+          'new_status': reviewStatus,
+          'reviewed_at': now,
+          'source_title': source['source_title'],
+          'source_author': source['source_author'],
+          'source_year': source['source_year'],
+          'source_page': source['source_page'],
+          'coach_notes': coachNotes,
+        });
+      }
+      return changed;
+    });
+  }
+
+  Future<List<Map<String, Object?>>> getExerciseReviewHistory(int exerciseId) async {
+    return (await database).query(
+      'exercise_review_history',
+      where: 'exercise_id = ?',
+      whereArgs: [exerciseId],
+      orderBy: 'reviewed_at DESC, id DESC',
+    );
   }
 
   Future<int> updateExerciseLibraryEntry(int id, {

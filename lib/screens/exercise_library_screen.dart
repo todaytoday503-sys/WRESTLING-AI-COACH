@@ -296,32 +296,73 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
 
   Future<void> review(Map<String, Object?> item) async {
     String selected = item['review_status'] as String? ?? 'needs_review';
+    final reviewer = TextEditingController();
     final notes = TextEditingController(text: item['coach_notes']?.toString() ?? '');
     final result = await showDialog<String>(context: context, builder: (ctx) =>
       StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
         title: Text(item['exercise_name'] as String),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Text('لا تختر «تم التحقق من المصدر» إلا بعد مراجعة المرجع وبياناته.'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Text('لا تختر «تم التحقق من المصدر» إلا بعد مراجعة المرجع وبياناته. ويُسجل اسم المراجع وتاريخ كل انتقال في حالة الاعتماد.'),
+          TextField(controller: reviewer, decoration: const InputDecoration(labelText: 'اسم المراجع / المدرب *')),
           DropdownButtonFormField<String>(value: selected, decoration: const InputDecoration(labelText: 'حالة المراجعة'), items: const [
             DropdownMenuItem(value: 'needs_review', child: Text('يحتاج إلى مراجعة')),
             DropdownMenuItem(value: 'source_verified', child: Text('تم التحقق من المصدر')),
             DropdownMenuItem(value: 'coach_approved', child: Text('اعتماد المدرب')),
           ], onChanged: (v) => setDialog(() => selected = v ?? selected)),
-          TextField(controller: notes, maxLines: 3, decoration: const InputDecoration(labelText: 'ملاحظات المدرب')),
-        ]),
+          TextField(controller: notes, maxLines: 3, decoration: const InputDecoration(labelText: 'ملاحظات المراجع')),
+        ])),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, selected), child: const Text('حفظ')),
+          FilledButton(
+            onPressed: reviewer.text.trim().isEmpty ? null : () => Navigator.pop(ctx, selected),
+            child: const Text('حفظ المراجعة'),
+          ),
         ],
       )),
     );
     if (result != null) {
       try {
-      await AppDatabase.instance.updateExerciseReviewStatus(item['id'] as int, reviewStatus: result, coachNotes: notes.text);
-      if (mounted) setState(load);
+        await AppDatabase.instance.updateExerciseReviewStatus(
+          item['id'] as int, reviewStatus: result,
+          reviewerName: reviewer.text, coachNotes: notes.text,
+        );
+        if (mounted) setState(load);
       } catch (e) { message('تعذر تحديث حالة المراجعة: $e'); }
     }
+    reviewer.dispose();
     notes.dispose();
+  }
+
+  Widget reviewHistory(Map<String, Object?> item) {
+    final id = item['id'] as int;
+    return FutureBuilder<List<Map<String, Object?>>>(
+      future: AppDatabase.instance.getExerciseReviewHistory(id),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator());
+        }
+        if (snapshot.hasError) return Text('تعذر تحميل سجل المراجعة: ${snapshot.error}');
+        final rows = snapshot.data ?? [];
+        return ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          title: const Text('سجل مراجعة واعتماد التدريب'),
+          subtitle: Text('عدد عمليات المراجعة: ${rows.length}'),
+          children: rows.isEmpty ? [
+            const ListTile(dense: true, title: Text('لا توجد عمليات مراجعة مسجلة بعد.')),
+          ] : rows.map((row) {
+            final date = DateTime.tryParse(row['reviewed_at']?.toString() ?? '');
+            final dateText = date == null ? (row['reviewed_at']?.toString() ?? '') : date.toLocal().toString();
+            return ListTile(
+              dense: true,
+              leading: const Icon(Icons.history),
+              title: Text('${statusText(row['previous_status']?.toString())} ← ${statusText(row['new_status']?.toString())}'),
+              subtitle: Text('المراجع: ${row['reviewer_name']}\nالتاريخ: $dateText\nالمصدر وقت المراجعة: ${row['source_title'] ?? 'غير مسجل'} — ${row['source_author'] ?? ''} (${row['source_year'] ?? 'د.ت'})\nالصفحة / القسم: ${row['source_page'] ?? 'غير محدد'}\nالملاحظات: ${row['coach_notes'] ?? ''}'),
+              isThreeLine: true,
+            );
+          }).toList(),
+        );
+      },
+    );
   }
 
   @override
@@ -369,6 +410,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
               if ((e['equipment'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('الأدوات: ' + (e['equipment'] as String))),
               if ((e['safety_notes'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('السلامة: ' + (e['safety_notes'] as String))),
               if ((e['source_title'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('المصدر: ' + (e['source_title'] as String) + ' ' + (e['source_author'] ?? '').toString() + ' ' + (e['source_year'] ?? '').toString())),
+              reviewHistory(e),
               knowledgeLinks(e),
               Row(children: [
                 TextButton.icon(onPressed: () => editEntry(e), icon: const Icon(Icons.edit_outlined), label: const Text('تعديل')),

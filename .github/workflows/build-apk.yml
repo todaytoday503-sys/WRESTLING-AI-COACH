@@ -1,7 +1,9 @@
 name: Build Android APK
 
 concurrency:
-  group: android-apk-build
+  # Keep main builds independent from pull-request builds; a PR must not
+  # cancel the release build for the main branch.
+  group: android-apk-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 on:

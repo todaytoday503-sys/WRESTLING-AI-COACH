@@ -55,6 +55,8 @@ jobs:
           test -s assets/fonts/NotoSansArabic.ttf
       - name: Get packages
         run: flutter pub get
+      - name: Run Flutter tests
+        run: flutter test
       - name: Build release APK
         run: |
           for attempt in 1 2 3 4 5; do

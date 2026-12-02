@@ -232,17 +232,17 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       }
       return null;
     }
-    final selected = <String>{
-      for (final item in candidates)
-        if (suggestedSkills.contains(item['name']?.toString().trim()))
-          item['name'].toString().trim(),
-    };
+    // Recommendations are deliberately not preselected. A candidate becomes
+    // an AI recommendation only after an applicable validated norm/rubric exists.
+    final selected = <String>{};
+    final recommendations = candidates.where((item) =>
+      suggestedSkills.contains(item['name']?.toString().trim())).toList();
     return showDialog<Set<String>>(
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, refresh) => AlertDialog(
-          title: const Text('اختر عناصر التطوير المستهدفة'),
+          title: const Text('مراجعة أهداف التطوير'),
           content: SizedBox(
             width: 520,
             child: SingleChildScrollView(
@@ -250,16 +250,38 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  const Text('أولاً: ترشيحات الذكاء الاصطناعي',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 5),
+                  if (recommendations.isEmpty)
+                    const Text(
+                      'لا توجد حاليًا ترشيحات آلية مستوفية لشروط التفسير العلمي. لا تتوافر بعد جداول معيارية معتمدة مناسبة للاختبارات البدنية أو سلالم تقييم مهاري موثقة تسمح بتحديد ضعف أو أولوية تلقائيًا.',
+                      style: TextStyle(fontSize: 12, color: Colors.blueGrey),
+                    )
+                  else
+                    for (final item in recommendations)
+                      ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(item['name'].toString()),
+                        subtitle: const Text('ترشيح يحتاج مراجعة المدرب'),
+                      ),
+                  const Divider(height: 22),
+                  const Text('ثانيًا: مؤشرات القياس للمراجعة',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 5),
+                  Text(assessmentSummary,
+                    style: const TextStyle(fontSize: 11, color: Colors.blueGrey)),
+                  const Divider(height: 22),
+                  const Text('ثالثًا: اختيار المدرب',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 5),
                   const Text(
-                    'راجع العناصر المتاحة واختر ما تريد تطويره. تظهر علامة الترشيح فقط عندما يتطابق اسم العنصر صراحةً مع تقييم مهاري منخفض؛ بقية العناصر متاحة لاختيار المدرب، ولا يعني ظهورها أن الاختبارات قد أثبتت وجود ضعف فيها.',
+                    'يمكنك اختيار أي عنصر تطوير تراه مناسبًا. اختيار العنصر هنا قرار للمدرب، وليس حكمًا آليًا بأن المصارع ضعيف فيه.',
                     style: TextStyle(fontSize: 12, color: Colors.blueGrey),
                   ),
-                  const SizedBox(height: 10),
-                  const Text('ملخص بيانات المصارعين التي تمت قراءتها:', style: TextStyle(fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 4),
-                  Text(assessmentSummary, style: const TextStyle(fontSize: 11, color: Colors.blueGrey)),
-                  const SizedBox(height: 10),
-                  for (final item in candidates) ...[
+                  const SizedBox(height: 8),
+                  for (final item in candidates)
                     CheckboxListTile(
                       contentPadding: EdgeInsets.zero,
                       value: selected.contains(item['name'].toString()),
@@ -273,12 +295,19 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                       }),
                       title: Text(item['name'].toString()),
                       subtitle: Text(
-                        '${item['domain'] ?? 'غير مصنف'} • '
-                        '${suggestedSkills.contains(item['name']?.toString().trim()) ? 'متطابق مع تقييم مهاري يحتاج متابعة' : 'اختيار المدرب'}'
-                        '${(item['description']?.toString().trim().isNotEmpty ?? false) ? '\\n${item['description']}' : ''}',
+                        '${item['domain'] ?? 'غير مصنف'} • اختيار المدرب'
+                        '${(item['description']?.toString().trim().isNotEmpty ?? false) ? '\n${item['description']}' : ''}',
                       ),
                     ),
-                  ],
+                  const Divider(height: 22),
+                  const Text('الأهداف المشتركة للبرنامج',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+                  Text(
+                    selected.isEmpty
+                      ? 'لم تختر أهدافًا بعد. العناصر التي تختارها ستصبح أهداف البرنامج المشترك للمصارعين المحددين.'
+                      : selected.join(' • '),
+                    style: const TextStyle(fontSize: 12, color: Colors.blueGrey),
+                  ),
                 ],
               ),
             ),

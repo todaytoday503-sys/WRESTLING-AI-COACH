@@ -1213,6 +1213,36 @@ class AppDatabase {
     ''', [_demoSeedKey, 'athlete']);
   }
 
+  /// Loads a complete demo-only athlete profile after verifying its seed registry entry.
+  /// This prevents real athlete IDs from entering the interactive demo workflow.
+  Future<Map<String, Object?>> getDemoAthleteScenarioData(int athleteId) async {
+    final db = await database;
+    final athleteRows = await db.rawQuery('''
+      SELECT a.*, t.name AS team_name
+      FROM demo_seed_registry r
+      INNER JOIN athletes a ON a.id = r.entity_id
+      LEFT JOIN teams t ON t.id = a.team_id
+      WHERE r.seed_key = ? AND r.entity_type = ? AND r.entity_id = ?
+      LIMIT 1
+    ''', [_demoSeedKey, 'athlete', athleteId]);
+    if (athleteRows.isEmpty) {
+      throw StateError('هذا المصارع ليس ضمن مجموعة البيانات التجريبية المعزولة.');
+    }
+    final tests = await db.query('test_records',
+      where: 'athlete_id = ?', whereArgs: [athleteId],
+      orderBy: 'recorded_at ASC, id ASC');
+    final weights = await db.query('weight_records',
+      where: 'athlete_id = ?', whereArgs: [athleteId],
+      orderBy: 'measured_at ASC, id ASC');
+    return {
+      'athlete': athleteRows.first,
+      'tests': tests,
+      'weights': weights,
+      'is_demo': true,
+      'persisted_simulation': false,
+    };
+  }
+
   Future<void> deleteDemoDataset() async {
     final db=await database;
     await db.transaction((txn) async {

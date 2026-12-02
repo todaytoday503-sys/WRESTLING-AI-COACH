@@ -207,6 +207,16 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
     return _objectiveFor(phase, sessionNumber);
   }
 
+  bool _exerciseMatchesTargets(Map<String, Object?> exercise, Set<String> targets) {
+    final raw = exercise['target_capacities']?.toString() ?? '';
+    final declared = raw
+        .split(RegExp(r'[,،;\\n•|]'))
+        .map((value) => value.trim())
+        .where((value) => value.isNotEmpty)
+        .toSet();
+    return targets.any(declared.contains);
+  }
+
   Future<Set<String>?> _chooseDevelopmentTargets(
     List<Map<String, Object?>> capacities,
     Set<String> suggestedSkills,
@@ -517,8 +527,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             // Skill matching remains explicit; a block purpose is shown to the coach,
             // not treated as proof that an exercise is suitable.
             final priorityCandidates = candidates.where((exercise) {
-              final targets = exercise['target_capacities']?.toString() ?? '';
-              return selectedDevelopmentTargets.any((target) => target.isNotEmpty && targets.contains(target));
+              return _exerciseMatchesTargets(exercise, selectedDevelopmentTargets);
             }).toList();
             final candidatePool = priorityCandidates;
             if (candidatePool.isNotEmpty) {
@@ -530,7 +539,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             }
           }
           final chosenPrioritySkills = selectedDevelopmentTargets.where((target) => chosen.any((exercise) =>
-            (exercise['target_capacities']?.toString() ?? '').contains(target))).toList();
+            _exerciseMatchesTargets(exercise, {target}))).toList();
           final missingBlocks = unitBlocks.where((block) => !chosen.any((exercise) =>
             exercise['_unit_block_category'] == block['category'] &&
             (exercise['_unit_block_purpose']?.toString() ?? '') == (block['purpose'] ?? ''))).toList();

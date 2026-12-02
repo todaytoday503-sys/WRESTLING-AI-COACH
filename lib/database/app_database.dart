@@ -1778,6 +1778,15 @@ class AppDatabase {
     });
   }
 
+  Future<List<Map<String, Object?>>> getTrainingProgramsForAthlete(int athleteId) async =>
+      (await database).rawQuery('''
+        SELECT p.*
+        FROM training_programs p
+        INNER JOIN training_program_athletes pa ON pa.program_id = p.id
+        WHERE pa.athlete_id = ?
+        ORDER BY p.start_date DESC, p.id DESC
+      ''', [athleteId]);
+
   Future<List<Map<String, Object?>>> getTrainingProgramAthletes(int programId) async =>
       (await database).rawQuery('''
         SELECT a.*, t.name AS team_name
@@ -2246,13 +2255,20 @@ class AppDatabase {
         SELECT s.review_status AS session_status,
                s.completed AS completed,
                s.program_id AS program_id,
-               p.review_status AS program_status
+               p.review_status AS program_status,
+               EXISTS(
+                 SELECT 1 FROM training_program_athletes pa
+                 WHERE pa.program_id = s.program_id AND pa.athlete_id = ?
+               ) AS athlete_is_rostered
         FROM training_sessions s
         JOIN training_programs p ON p.id = s.program_id
         WHERE s.id = ? LIMIT 1
-      ''', [sessionId]);
+      ''', [athleteId, sessionId]);
       if (sessions.isEmpty) throw StateError('الوحدة التدريبية غير موجودة');
       final session = sessions.first;
+      if ((session['athlete_is_rostered'] as int? ?? 0) != 1) {
+        throw StateError('هذا المصارع غير مسجل ضمن قائمة مصارعي البرنامج المرتبط بهذه الوحدة');
+      }
       if (session['program_status'] != 'approved' || session['session_status'] != 'approved') {
         throw StateError('لا يمكن تسجيل الحمل قبل اعتماد البرنامج والوحدة من المدرب');
       }
@@ -2315,10 +2331,24 @@ class AppDatabase {
       throw ArgumentError('استكمل الاستعداد والنوم والحالة المزاجية قبل الوحدة');
     }
     final db = await database;
-    final session = await db.query('training_sessions', columns:['id'], where:'id = ?', whereArgs:[sessionId], limit:1);
-    if (session.isEmpty) throw StateError('الوحدة التدريبية غير موجودة');
+    final rows = await db.rawQuery('''
+      SELECT s.program_id, s.completed,
+             EXISTS(
+               SELECT 1 FROM training_program_athletes pa
+               WHERE pa.program_id = s.program_id AND pa.athlete_id = ?
+             ) AS athlete_is_rostered
+      FROM training_sessions s
+      WHERE s.id = ? LIMIT 1
+    ''', [athleteId, sessionId]);
+    if (rows.isEmpty) throw StateError('الوحدة التدريبية غير موجودة');
+    if ((rows.first['athlete_is_rostered'] as int? ?? 0) != 1) {
+      throw StateError('هذا المصارع غير مسجل ضمن قائمة مصارعي البرنامج المرتبط بهذه الوحدة');
+    }
     final athlete = await db.query('athletes', columns:['id'], where:'id = ?', whereArgs:[athleteId], limit:1);
     if (athlete.isEmpty) throw StateError('المصارع غير موجود');
+    if (responseStage == 'post' && (rows.first['completed'] as int? ?? 0) != 1) {
+      throw StateError('لا يمكن تسجيل استجابة ما بعد الوحدة قبل تسجيل الوحدة كمكتملة');
+    }
     return db.insert('athlete_response_records', {
       'athlete_id':athleteId, 'session_id':sessionId, 'response_stage':responseStage,
       'fatigue_level':fatigueLevel,

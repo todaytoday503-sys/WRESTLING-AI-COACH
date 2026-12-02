@@ -945,8 +945,10 @@ class AppDatabase {
         args.add(testName);
       }
       return (await database).rawQuery('''
-        SELECT m.* FROM test_capacity_mappings m
+        SELECT m.*, c.name AS capacity_name, r.title AS source_title
+        FROM test_capacity_mappings m
         INNER JOIN scientific_references r ON r.id = m.source_reference_id
+        LEFT JOIN training_capacity_catalog c ON c.id = m.capacity_id
         WHERE ${clauses.join(' AND ')}
         ORDER BY m.test_name COLLATE NOCASE, m.id DESC
       ''', args);

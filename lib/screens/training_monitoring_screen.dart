@@ -141,6 +141,16 @@ class _TrainingMonitoringScreenState extends State<TrainingMonitoringScreen> {
     return n.toStringAsFixed(digits);
   }
 
+  String _changeText(Object? current, Object? previous, {int digits = 1}) {
+    if (current == null || previous == null) return '—';
+    final a = current is num ? current.toDouble() : double.tryParse(current.toString());
+    final b = previous is num ? previous.toDouble() : double.tryParse(previous.toString());
+    if (a == null || b == null) return '—';
+    final difference = a - b;
+    final sign = difference > 0 ? '+' : '';
+    return '$sign${difference.toStringAsFixed(digits)}';
+  }
+
   Widget _metric(String label, String value, {String? suffix}) => Expanded(
     child: Container(
       padding: const EdgeInsets.all(10),
@@ -189,7 +199,11 @@ class _TrainingMonitoringScreenState extends State<TrainingMonitoringScreen> {
               const SizedBox(height: 8),
               if ((_data!['weeks'] as List).isEmpty)
                 const Card(child: Padding(padding: EdgeInsets.all(12), child: Text('لا توجد برامج مرتبطة بهذا المصارع أو لا توجد سجلات حمل بعد.')))
-              else ...(_data!['weeks'] as List<Map<String,Object?>>).map((w) {
+              else ...(_data!['weeks'] as List<Map<String,Object?>>).asMap().entries.map((entry) {
+                final weekIndex = entry.key;
+                final w = entry.value;
+                final weekRows = _data!['weeks'] as List<Map<String,Object?>>;
+                final previousWeek = weekIndex + 1 < weekRows.length ? weekRows[weekIndex + 1] : null;
                 final planned = (w['planned_minutes'] as num?)?.toDouble() ?? 0;
                 final actual = (w['actual_minutes'] as num?)?.toDouble() ?? 0;
                 final ratio = planned > 0 ? (actual / planned).clamp(0.0, 1.0) : 0.0;
@@ -246,8 +260,39 @@ class _TrainingMonitoringScreenState extends State<TrainingMonitoringScreen> {
                       _metric('عدد الاستجابات', '${w['response_count'] ?? 0}'),
                     ]),
                   ],
-                  const SizedBox(height: 4),
-                  Text('عدد استجابات المصارع: ${w['response_count'] ?? 0}', style: const TextStyle(color: Colors.blueGrey, fontSize: 12)),
+                  if (previousWeek != null) ...[
+                    const Divider(height: 20),
+                    Text(
+                      'التغير عن الأسبوع السابق المتاح (${previousWeek['week_key'] ?? ''})',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 2,
+                      children: [
+                        Chip(label: Text('الحمل: ${_changeText(w['total_load'], previousWeek['total_load'], digits: 0)}')),
+                        Chip(label: Text('RPE: ${_changeText(w['average_rpe'], previousWeek['average_rpe'])}')),
+                        Chip(label: Text('الاستعداد: ${_changeText(w['avg_readiness'], previousWeek['avg_readiness'])}')),
+                        Chip(label: Text('النوم: ${_changeText(w['avg_sleep'], previousWeek['avg_sleep'])}')),
+                        Chip(label: Text('المزاج: ${_changeText(w['avg_mood'], previousWeek['avg_mood'])}')),
+                        Chip(label: Text('تعب ما بعد الوحدة: ${_changeText(w['avg_post_fatigue'], previousWeek['avg_post_fatigue'])}')),
+                        Chip(label: Text('الألم العضلي: ${_changeText(w['avg_soreness'], previousWeek['avg_soreness'])}')),
+                        Chip(label: Text('الألم الموضعي: ${_changeText(w['avg_pain'], previousWeek['avg_pain'])}')),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'القيم تمثل فروقًا وصفية عن آخر أسبوع تتوافر له بيانات، ولا تعني الزيادة أو النقصان تحسنًا أو تراجعًا تلقائيًا، ولا تُصدر قرارًا آليًا بتعديل الحمل.',
+                      style: TextStyle(color: Colors.blueGrey, fontSize: 12),
+                    ),
+                  ] else ...[
+                    const SizedBox(height: 6),
+                    const Text(
+                      'لا توجد بيانات أسبوع أسبق متاحة للمقارنة.',
+                      style: TextStyle(color: Colors.blueGrey, fontSize: 12),
+                    ),
+                  ],
                 ])));
               }),
               const SizedBox(height: 10),

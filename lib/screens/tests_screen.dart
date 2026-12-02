@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../database/app_database.dart';
 import '../models/athlete.dart';
+import 'test_catalog_screen.dart';
 
 class _TestDefinition {
   final String name;
@@ -14,6 +15,9 @@ class _TestDefinition {
   final String protocol;
   final String suitability;
   final bool juniorsOnly;
+  final bool custom;
+  final String ageGroup;
+  final String wrestlingStyle;
 
   const _TestDefinition({
     required this.name,
@@ -24,6 +28,9 @@ class _TestDefinition {
     required this.protocol,
     this.suitability = 'البراعم والناشئون وفق ملاءمة الاختبار',
     this.juniorsOnly = false,
+    this.custom = false,
+    this.ageGroup = 'براعم وناشئون',
+    this.wrestlingStyle = 'كلاهما',
   });
 }
 
@@ -64,6 +71,7 @@ class TestsScreen extends StatefulWidget {
 class _TestsScreenState extends State<TestsScreen> {
   Athlete? _selected;
   List<Athlete> _athletes = [];
+  List<Map<String, Object?>> _customTests = [];
   final List<TextEditingController> _attempts =
       List.generate(3, (_) => TextEditingController());
   final TextEditingController _notes = TextEditingController();
@@ -75,9 +83,30 @@ class _TestsScreenState extends State<TestsScreen> {
   bool _loading = true;
   bool _saving = false;
 
-  List<_TestDefinition> get _stageTests => _testCatalog
-      .where((test) => _stage != 'براعم' || !test.juniorsOnly)
-      .toList();
+  List<_TestDefinition> get _stageTests {
+    final style = _selected?.wrestlingStyle;
+    final custom = _customTests.where((row) {
+      final age = row['age_group']?.toString() ?? 'براعم وناشئون';
+      final testStyle = row['wrestling_style']?.toString() ?? 'كلاهما';
+      return (age == 'براعم وناشئون' || age == _stage) &&
+          (style == null || testStyle == 'كلاهما' || testStyle == style);
+    }).map((row) => _TestDefinition(
+      name: row['name'].toString(),
+      category: row['category'].toString(),
+      unit: row['unit'].toString(),
+      lowerIsBetter: (row['lower_is_better'] as num?)?.toInt() == 1,
+      attempts: (row['attempts'] as num?)?.toInt() ?? 1,
+      protocol: row['protocol'].toString(),
+      suitability: row['suitability']?.toString() ?? '',
+      custom: true,
+      ageGroup: row['age_group']?.toString() ?? 'براعم وناشئون',
+      wrestlingStyle: row['wrestling_style']?.toString() ?? 'كلاهما',
+    )).toList();
+    return [
+      ..._testCatalog.where((test) => _stage != 'براعم' || !test.juniorsOnly),
+      ...custom,
+    ];
+  }
 
   List<String> get _categories =>
       _stageTests.map((e) => e.category).toSet().toList();
@@ -94,9 +123,11 @@ class _TestsScreenState extends State<TestsScreen> {
 
   Future<void> _loadAthletes() async {
     final items = await AppDatabase.instance.getAthletes();
+    final custom = await AppDatabase.instance.getCustomTests();
     if (!mounted) return;
     setState(() {
       _athletes = items;
+      _customTests = custom;
       _loading = false;
     });
   }
@@ -156,6 +187,9 @@ class _TestsScreenState extends State<TestsScreen> {
         testName: _test!.name,
         valuesJson: jsonEncode({
           'category': _test!.category,
+          'custom_test': _test!.custom,
+          'test_age_group': _test!.ageGroup,
+          'test_wrestling_style': _test!.wrestlingStyle,
           'stage': _stage,
           'wrestling_style': _selected!.wrestlingStyle,
           'attempts': values,
@@ -202,7 +236,19 @@ class _TestsScreenState extends State<TestsScreen> {
   Widget build(BuildContext context) {
     final test = _test;
     return Scaffold(
-      appBar: AppBar(title: const Text('البطارية البدنية')),
+      appBar: AppBar(title: const Text('البطارية البدنية'), actions: [
+        IconButton(
+          tooltip: 'إدارة الاختبارات المخصصة',
+          icon: const Icon(Icons.tune),
+          onPressed: () async {
+            await Navigator.push(context, MaterialPageRoute(builder: (_) => const TestCatalogScreen()));
+            await _loadAthletes();
+            if (mounted) setState(() {
+              if (_visibleTests.isNotEmpty && !_visibleTests.contains(_test)) _test = _visibleTests.first;
+            });
+          },
+        ),
+      ]),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _athletes.isEmpty
@@ -233,7 +279,11 @@ class _TestsScreenState extends State<TestsScreen> {
                                 child: Text(athlete.name),
                               ))
                           .toList(),
-                      onChanged: (value) => setState(() => _selected = value),
+                      onChanged: (value) => setState(() {
+                        _selected = value;
+                        if (_visibleTests.isNotEmpty && !_visibleTests.contains(_test)) _test = _visibleTests.first;
+                        _clearInputs();
+                      }),
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
@@ -311,6 +361,7 @@ class _TestsScreenState extends State<TestsScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
+                              if (test.custom) const Chip(label: Text('اختبار مخصص')),
                               Text('وحدة القياس: ${test.unit}',
                                   style: const TextStyle(fontWeight: FontWeight.bold)),
                               const SizedBox(height: 6),

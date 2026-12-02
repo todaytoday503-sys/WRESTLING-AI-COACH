@@ -19,6 +19,7 @@ import 'athlete_assessment_screen.dart';
 import 'demo_data_screen.dart';
 import 'methodology_templates_screen.dart';
 import 'training_capacity_catalog_screen.dart';
+import 'test_catalog_screen.dart';
 class HomeScreen extends StatelessWidget{
  const HomeScreen({super.key});
  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('WAC'),actions:[IconButton(tooltip:'تعليمات البرنامج',icon:const Icon(Icons.help_outline),onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const OnboardingScreen(replay:true,showInstructions:true))))]),
@@ -30,6 +31,7 @@ class HomeScreen extends StatelessWidget{
  _Menu(icon:Icons.science_outlined,title:'النموذج التجريبي (10 مصارعين)',sub:'بيانات افتراضية لتجربة الاختبارات والتقييمات والتقارير',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const DemoDataScreen()))),
  _Menu(icon:Icons.fact_check,title:'ملف التقييم الشامل',sub:'ملخص القياسات البدنية والمهارية لكل مصارع',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const AthleteAssessmentScreen()))),
  _Menu(icon:Icons.fitness_center,title:'الاختبارات البدنية',sub:'تسجيل نتائج الاختبارات',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const TestsScreen()))),
+ _Menu(icon:Icons.playlist_add_check_circle,title:'إدارة الاختبارات المخصصة',sub:'إضافة وتعديل وأرشفة اختبارات جديدة',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const TestCatalogScreen()))),
  _Menu(icon:Icons.sports_martial_arts,title:'تقييم المهارات الفنية',sub:'تقييم مهارات الوقوف والأرضي والهجوم والدفاع حسب أسلوب المصارعة',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const SkillsScreen()))),
  _Menu(icon:Icons.calendar_month,title:'البرامج والوحدات التدريبية',sub:'إنشاء البرامج وتخطيط الوحدات ومتابعة التنفيذ',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const TrainingScreen()))),
  _Menu(icon:Icons.library_books,title:'مكتبة التدريبات',sub:'تنظيم التدريبات ومراجعتها قبل اعتمادها',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const ExerciseLibraryScreen()))),

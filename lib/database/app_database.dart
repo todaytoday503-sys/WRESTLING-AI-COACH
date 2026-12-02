@@ -18,7 +18,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach.db');
     _database = await openDatabase(
       dbPath,
-      version: 27,
+      version: 28,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -127,6 +127,25 @@ class AppDatabase {
         FOREIGN KEY(program_id) REFERENCES training_programs(id) ON DELETE CASCADE,
         FOREIGN KEY(athlete_id) REFERENCES athletes(id) ON DELETE CASCADE
       )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS program_athlete_objectives(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        program_id INTEGER NOT NULL,
+        athlete_id INTEGER NOT NULL,
+        capacity_name TEXT NOT NULL,
+        selection_source TEXT NOT NULL DEFAULT 'coach',
+        selection_reason TEXT,
+        created_at TEXT NOT NULL,
+        UNIQUE(program_id, athlete_id, capacity_name),
+        FOREIGN KEY(program_id, athlete_id)
+          REFERENCES training_program_athletes(program_id, athlete_id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_program_athlete_objectives
+      ON program_athlete_objectives(program_id, athlete_id)
     ''');
 
     await db.execute('''
@@ -2281,6 +2300,60 @@ class AppDatabase {
         reason: 'تغيير قائمة المصارعين المرتبطين بالبرنامج التدريبي؛ يلزم إعادة مراجعة واعتماد البرنامج');
     });
   }
+
+
+  /// Saves coach-selected individual development objectives for athletes
+  /// already linked to this shared program. Empty selections remove prior
+  /// individual objectives for the program.
+  Future<void> setProgramAthleteObjectives(
+    int programId,
+    Map<int, List<String>> objectivesByAthlete,
+  ) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      final program = await txn.query('training_programs',
+        columns: ['id'], where: 'id = ?', whereArgs: [programId], limit: 1);
+      if (program.isEmpty) throw StateError('البرنامج غير موجود');
+
+      final linkedRows = await txn.query('training_program_athletes',
+        columns: ['athlete_id'], where: 'program_id = ?', whereArgs: [programId]);
+      final linkedIds = linkedRows.map((row) => row['athlete_id'] as int).toSet();
+      for (final athleteId in objectivesByAthlete.keys) {
+        if (!linkedIds.contains(athleteId)) {
+          throw StateError('لا يمكن ربط هدف فردي بمصارع غير مرتبط بالبرنامج');
+        }
+      }
+
+      await txn.delete('program_athlete_objectives',
+        where: 'program_id = ?', whereArgs: [programId]);
+      final now = DateTime.now().toIso8601String();
+      for (final entry in objectivesByAthlete.entries) {
+        final uniqueNames = entry.value.map((name) => name.trim())
+          .where((name) => name.isNotEmpty).toSet();
+        for (final name in uniqueNames) {
+          await txn.insert('program_athlete_objectives', {
+            'program_id': programId,
+            'athlete_id': entry.key,
+            'capacity_name': name,
+            'selection_source': 'coach',
+            'selection_reason': 'هدف فردي اختاره المدرب بعد مراجعة بيانات المصارع',
+            'created_at': now,
+          });
+        }
+      }
+      await _invalidateProgramReview(txn, programId,
+        reason: 'تحديث الأهداف الفردية للمصارعين؛ يلزم إعادة مراجعة واعتماد البرنامج');
+    });
+  }
+
+  Future<List<Map<String, Object?>>> getProgramAthleteObjectives(int programId) async =>
+      (await database).rawQuery('''
+        SELECT pao.*, a.name AS athlete_name
+        FROM program_athlete_objectives pao
+        JOIN athletes a ON a.id = pao.athlete_id
+        WHERE pao.program_id = ?
+        ORDER BY a.name COLLATE NOCASE, pao.capacity_name COLLATE NOCASE
+      ''', [programId]);
 
   Future<List<Map<String, Object?>>> getTrainingProgramsForAthlete(int athleteId) async =>
       (await database).rawQuery('''

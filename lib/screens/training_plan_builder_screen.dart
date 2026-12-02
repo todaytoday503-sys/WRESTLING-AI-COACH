@@ -210,7 +210,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
   bool _exerciseMatchesTargets(Map<String, Object?> exercise, Set<String> targets) {
     final raw = exercise['target_capacities']?.toString() ?? '';
     final declared = raw
-        .split(RegExp(r'[,،;\\n•|]'))
+        .split(RegExp(r'[,،;\n•|]'))
         .map((value) => value.trim())
         .where((value) => value.isNotEmpty)
         .toSet();
@@ -651,8 +651,8 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       final individualObjectiveSummary = individualDevelopmentTargets.entries.map((entry) {
         final athlete = selectedAthletes.firstWhere((item) => item.id == entry.key);
         return '${athlete.name}: ${entry.value.join('، ')}';
-      }).join('\\n');
-      final programObjective = '${_objective.text.trim()}\\nالفئة: $_ageGroup • الأسلوب: $_style\\n$methodologyNote\\n$timingNote\\n$unitMethodologyNote\\n\\nعناصر التطوير التي اختارها المدرب للبرنامج المشترك:\\n${selectedDevelopmentTargets.join('، ')}\\n\\nالأهداف الفردية التي اختارها المدرب:\\n${individualObjectiveSummary.isEmpty ? 'لم تُحدد أهداف فردية إضافية.' : individualObjectiveSummary}\\n\\nتحليل بيانات المصارعين المختارين (عدد السجلات وأحدث نتائج الاختبارات والتقييمات المهارية؛ للاطلاع والمراجعة دون تصنيف معياري):\\n$assessmentContext\\n\\nملاحظة تحليلية: هذه البيانات تصف القياسات المسجلة فقط؛ لا تستنتج مستوى معياريًا أو نضجًا بيولوجيًا، ولا تُستخدم وحدها لتحديد الشدة أو الجرعات. لم يكتمل بعد ربط كل عنصر باختباراته ومراجعه ومحرك اختيار الأهداف. مسودة تخطيط أولية قابلة للتعديل وليست وصفة تدريبية معتمدة.';
+      }).join('\n');
+      final programObjective = '${_objective.text.trim()}\nالفئة: $_ageGroup • الأسلوب: $_style\n$methodologyNote\n$timingNote\n$unitMethodologyNote\n\nعناصر التطوير التي اختارها المدرب للبرنامج المشترك:\n${selectedDevelopmentTargets.join('، ')}\n\nالأهداف الفردية التي اختارها المدرب:\n${individualObjectiveSummary.isEmpty ? 'لم تُحدد أهداف فردية إضافية.' : individualObjectiveSummary}\n\nتحليل بيانات المصارعين المختارين (عدد السجلات وأحدث نتائج الاختبارات والتقييمات المهارية؛ للاطلاع والمراجعة دون تصنيف معياري):\n$assessmentContext\n\nملاحظة تحليلية: هذه البيانات تصف القياسات المسجلة فقط؛ لا تستنتج مستوى معياريًا أو نضجًا بيولوجيًا، ولا تُستخدم وحدها لتحديد الشدة أو الجرعات. لم يكتمل بعد ربط كل عنصر باختباراته ومراجعه ومحرك اختيار الأهداف. مسودة تخطيط أولية قابلة للتعديل وليست وصفة تدريبية معتمدة.';
       final programId = await db.addTrainingProgram(
         name: _name.text.trim(),
         startDate: _start.toIso8601String(),
@@ -717,7 +717,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                 ' — الموقف: ${exercise['wrestling_situation']}'
                 ' — التركيز الفني: ${exercise['technical_focus']}'
                 ' — المستهدف: ${exercise['target_capacities'] ?? 'غير محدد'}';
-          }).join('\\n');
+          }).join('\n');
           final templateMain = (unitTemplate?['main_content'] ?? unitTemplate?['main'] ?? '').toString().trim();
           final templateWarmup = (unitTemplate?['warmup_content'] ?? unitTemplate?['warmup'] ?? '').toString().trim();
           final templateCooldown = (unitTemplate?['cooldown_content'] ?? unitTemplate?['cooldown'] ?? '').toString().trim();
@@ -781,7 +781,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
         final number = index + 1;
         final focus = weeklyFocus.isEmpty ? 'تركيز الأسبوع يحدده المدرب' : weeklyFocus[index % weeklyFocus.length];
         return 'الأسبوع $number — $focus: وحدات ${weeklyUnitCounts[number] ?? 0}، وحدات بلا تدريبات ${weeklyEmptyUnitCounts[number] ?? 0}، أجزاء بلا تدريب مطابق ${weeklyMissingBlocks[number] ?? 0}';
-      }).join('\\n');
+      }).join('\n');
       final totalEmptyUnits = weeklyEmptyUnitCounts.values.fold<int>(0, (sum, value) => sum + value);
       final totalMissingBlocks = weeklyMissingBlocks.values.fold<int>(0, (sum, value) => sum + value);
       if (!mounted) return;

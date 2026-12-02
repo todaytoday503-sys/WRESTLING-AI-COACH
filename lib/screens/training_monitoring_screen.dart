@@ -129,6 +129,14 @@ class _TrainingMonitoringScreenState extends State<TrainingMonitoringScreen> {
         ORDER BY recorded_at DESC LIMIT 8
       ''', [id]);
       final selectedAthlete = _athletes.firstWhere((a) => a.id == id);
+      final assessmentRecords = await AppDatabase.instance.getTests(id);
+      final approvedMappings = <Map<String, Object?>>[];
+      for (final testName in assessmentRecords
+          .map((row) => row['test_name']?.toString() ?? '').where((name) => name.isNotEmpty).toSet()) {
+        approvedMappings.addAll(await AppDatabase.instance.getTestCapacityMappings(
+          testName: testName, approvedOnly: true,
+        ));
+      }
       final approvedRules = await AppDatabase.instance.getKnowledgeRules(
         reviewStatus: 'approved',
         wrestlingStyle: selectedAthlete.wrestlingStyle,
@@ -147,6 +155,8 @@ class _TrainingMonitoringScreenState extends State<TrainingMonitoringScreen> {
         latestResponses: latestResponses,
         approvedRules: approvedRules,
         ruleSources: ruleSources,
+        assessmentRecords: assessmentRecords,
+        approvedMappings: approvedMappings,
       );
       if (!mounted) return;
       setState(() {

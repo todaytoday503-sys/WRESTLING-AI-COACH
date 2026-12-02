@@ -1189,6 +1189,7 @@ class AppDatabase {
         await txn.insert('exercise_knowledge_links', row, conflictAlgorithm: ConflictAlgorithm.replace);
       }
     });
+    await ensureTrainingCapacityDefaults();
   }
 
 

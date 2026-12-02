@@ -217,6 +217,90 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
     return targets.any(declared.contains);
   }
 
+
+  Future<Map<int, List<String>>?> _chooseIndividualTargets(
+    List<Athlete> athletes,
+    List<Map<String, Object?>> capacities,
+    Set<String> sharedTargets,
+  ) async {
+    if (athletes.length < 2) return <int, List<String>>{};
+    final options = capacities.where((item) {
+      final name = item['name']?.toString().trim() ?? '';
+      return name.isNotEmpty && !sharedTargets.contains(name);
+    }).toList();
+    if (options.isEmpty) return <int, List<String>>{};
+
+    final selected = <int, Set<String>>{
+      for (final athlete in athletes) athlete.id!: <String>{},
+    };
+    return showDialog<Map<int, List<String>>>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, refresh) => AlertDialog(
+          title: const Text('الأهداف الفردية للمصارعين'),
+          content: SizedBox(
+            width: 540,
+            height: 440,
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'بعد تحديد الأهداف المشتركة، يمكنك إضافة أهداف مختلفة لكل مصارع وفق نتائجه واحتياجاته. الاختيار هنا قرار للمدرب، ولا يعني أن النظام أثبت وجود ضعف أو أصدر توصية آلية.',
+                    style: TextStyle(fontSize: 12, color: Colors.blueGrey),
+                  ),
+                  const SizedBox(height: 10),
+                  for (final athlete in athletes)
+                    ExpansionTile(
+                      title: Text(athlete.name),
+                      subtitle: Text(
+                        '${selected[athlete.id]!.length} هدف فردي محدد',
+                      ),
+                      children: [
+                        for (final item in options)
+                          CheckboxListTile(
+                            dense: true,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                            value: selected[athlete.id]!.contains(item['name'].toString()),
+                            title: Text(item['name'].toString()),
+                            subtitle: Text(item['domain']?.toString() ?? 'غير مصنف'),
+                            onChanged: (checked) => refresh(() {
+                              final name = item['name'].toString();
+                              if (checked == true) {
+                                selected[athlete.id]!.add(name);
+                              } else {
+                                selected[athlete.id]!.remove(name);
+                              }
+                            }),
+                          ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, <int, List<String>>{}),
+              child: const Text('تخطي الأهداف الفردية'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(
+                dialogContext,
+                <int, List<String>>{
+                  for (final entry in selected.entries)
+                    if (entry.value.isNotEmpty) entry.key: entry.value.toList(),
+                },
+              ),
+              child: const Text('حفظ الاختيارات الفردية'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<Set<String>?> _chooseDevelopmentTargets(
     List<Map<String, Object?>> capacities,
     Set<String> suggestedSkills,
@@ -539,6 +623,15 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
         if (mounted) setState(() { _busy = false; _status = ''; });
         return;
       }
+      final individualDevelopmentTargets = await _chooseIndividualTargets(
+        selectedAthletes,
+        applicableCapacities,
+        selectedDevelopmentTargets,
+      );
+      if (individualDevelopmentTargets == null) {
+        if (mounted) setState(() { _busy = false; _status = ''; });
+        return;
+      }
 
       final endDate = DateTime(_start.year, _start.month + months, _start.day);
       final totalDays = endDate.difference(_start).inDays;
@@ -555,7 +648,11 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       final unitMethodologyNote = unitTemplateRecord.isEmpty
           ? 'لا يوجد نموذج وحدة معتمد صالح؛ تُستخدم بنية مسودة تحتاج مراجعة المدرب.'
           : 'تم استخدام نموذج الوحدة المعتمد: ${unitTemplateRecord['title']}.';
-      final programObjective = '${_objective.text.trim()}\nالفئة: $_ageGroup • الأسلوب: $_style\n$methodologyNote\n$timingNote\n$unitMethodologyNote\n\nعناصر التطوير التي اختارها المدرب لهذا البرنامج:\n${selectedDevelopmentTargets.join('، ')}\n\nتحليل بيانات المصارعين المختارين (عدد السجلات وأحدث نتائج الاختبارات والتقييمات المهارية؛ للاطلاع والمراجعة دون تصنيف معياري):\n$assessmentContext\n\nملاحظة تحليلية: هذه البيانات تصف القياسات المسجلة فقط؛ لا تستنتج مستوى معياريًا أو نضجًا بيولوجيًا، ولا تُستخدم وحدها لتحديد الشدة أو الجرعات. لم يكتمل بعد ربط كل عنصر باختباراته ومراجعه ومحرك اختيار الأهداف. مسودة تخطيط أولية قابلة للتعديل وليست وصفة تدريبية معتمدة.';
+      final individualObjectiveSummary = individualDevelopmentTargets.entries.map((entry) {
+        final athlete = selectedAthletes.firstWhere((item) => item.id == entry.key);
+        return '${athlete.name}: ${entry.value.join('، ')}';
+      }).join('\n');
+      final programObjective = '${_objective.text.trim()}\nالفئة: $_ageGroup • الأسلوب: $_style\n$methodologyNote\n$timingNote\n$unitMethodologyNote\n\nعناصر التطوير التي اختارها المدرب للبرنامج المشترك:\n${selectedDevelopmentTargets.join('، ')}\n\nالأهداف الفردية التي اختارها المدرب:\n${individualObjectiveSummary.isEmpty ? 'لم تُحدد أهداف فردية إضافية.' : individualObjectiveSummary}\n\nتحليل بيانات المصارعين المختارين (عدد السجلات وأحدث نتائج الاختبارات والتقييمات المهارية؛ للاطلاع والمراجعة دون تصنيف معياري):\n$assessmentContext\n\nملاحظة تحليلية: هذه البيانات تصف القياسات المسجلة فقط؛ لا تستنتج مستوى معياريًا أو نضجًا بيولوجيًا، ولا تُستخدم وحدها لتحديد الشدة أو الجرعات. لم يكتمل بعد ربط كل عنصر باختباراته ومراجعه ومحرك اختيار الأهداف. مسودة تخطيط أولية قابلة للتعديل وليست وصفة تدريبية معتمدة.';
       final programId = await db.addTrainingProgram(
         name: _name.text.trim(),
         startDate: _start.toIso8601String(),
@@ -564,6 +661,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
         objective: programObjective,
       );
       await db.setTrainingProgramAthletes(programId, selectedAthletes.map((a) => a.id!).toList());
+      await db.setProgramAthleteObjectives(programId, individualDevelopmentTargets);
 
       var createdUnits = 0;
       var attachedExercises = 0;
@@ -683,7 +781,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
         final number = index + 1;
         final focus = weeklyFocus.isEmpty ? 'تركيز الأسبوع يحدده المدرب' : weeklyFocus[index % weeklyFocus.length];
         return 'الأسبوع $number — $focus: وحدات ${weeklyUnitCounts[number] ?? 0}، وحدات بلا تدريبات ${weeklyEmptyUnitCounts[number] ?? 0}، أجزاء بلا تدريب مطابق ${weeklyMissingBlocks[number] ?? 0}';
-      }).join('\\n');
+          }).join('\\n');
       final totalEmptyUnits = weeklyEmptyUnitCounts.values.fold<int>(0, (sum, value) => sum + value);
       final totalMissingBlocks = weeklyMissingBlocks.values.fold<int>(0, (sum, value) => sum + value);
       if (!mounted) return;

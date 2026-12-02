@@ -1334,6 +1334,19 @@ class AppDatabase {
     if (reviewStatus != null && reviewStatus != 'الكل') {
       where.add('k.review_status = ?'); args.add(reviewStatus);
     }
+    // An approved rule is visible to coaches only while at least one linked
+    // source remains approved and cites a specific page or section.
+    if (reviewStatus == 'approved') {
+      where.add('''EXISTS (
+        SELECT 1
+        FROM knowledge_rule_sources valid_source
+        JOIN scientific_references valid_reference
+          ON valid_reference.id = valid_source.reference_id
+        WHERE valid_source.rule_id = k.id
+          AND valid_reference.review_status = 'approved'
+          AND TRIM(valid_source.source_page) <> ''
+      )''');
+    }
     if (domain != null && domain != 'الكل') {
       where.add('k.domain = ?'); args.add(domain);
     }

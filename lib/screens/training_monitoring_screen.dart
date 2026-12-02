@@ -135,7 +135,11 @@ class _TrainingMonitoringScreenState extends State<TrainingMonitoringScreen> {
       final ruleSources = <int, List<Map<String, Object?>>>{};
       for (final rule in approvedRules) {
         final ruleId = rule['id'] as int;
-        ruleSources[ruleId] = await AppDatabase.instance.getKnowledgeRuleSources(ruleId);
+        final sources = await AppDatabase.instance.getKnowledgeRuleSources(ruleId);
+        ruleSources[ruleId] = sources.where((source) =>
+          source['reference_status'] == 'approved' &&
+          (source['source_page']?.toString().trim().isNotEmpty ?? false)
+        ).toList();
       }
       if (!mounted) return;
       setState(() {

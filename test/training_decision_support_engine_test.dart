@@ -81,12 +81,12 @@ void main() {
         approvedRules: const [],
         ruleSources: const {},
         assessmentRecords: [
-          {'test_name': 'الوثب العريض', 'result_value': 180, 'unit': 'سم', 'recorded_at': '2026-11-01'},
-          {'test_name': 'الوثب العريض', 'result_value': 185, 'unit': 'سم', 'recorded_at': '2026-12-01'},
+          {'test_name': 'الوثب العريض', 'result_value': 180, 'unit': 'سم', 'recorded_at': '2026-11-01', 'values_json': '{"protocol":"بروتوكول موحد","measurement_conditions":"نفس المكان والوقت والأداة","stage":"ناشئين","wrestling_style":"حرة"}'},
+          {'test_name': 'الوثب العريض', 'result_value': 185, 'unit': 'سم', 'recorded_at': '2026-12-01', 'values_json': '{"protocol":"بروتوكول موحد","measurement_conditions":"نفس المكان والوقت والأداة","stage":"ناشئين","wrestling_style":"حرة"}'},
         ],
         approvedMappings: [
           {'test_name': 'الوثب العريض', 'capacity_name': 'القدرة الانفجارية',
-           'interpretation_method': 'within_athlete', 'measurement_unit': 'سم'},
+           'interpretation_method': 'within_athlete', 'measurement_unit': 'سم', 'age_group':'ناشئين', 'wrestling_style':'حرة'},
         ],
       );
       final assessment = result.singleWhere((item) => item.category == 'assessment');
@@ -101,10 +101,10 @@ void main() {
         approvedRules: const [],
         ruleSources: const {},
         assessmentRecords: [
-          {'test_name': 'اختبار معياري', 'result_value': 40, 'recorded_at': '2026-11-01'},
-          {'test_name': 'اختبار معياري', 'result_value': 42, 'recorded_at': '2026-12-01'},
-          {'test_name': 'اختبار غير مربوط', 'result_value': 10, 'recorded_at': '2026-11-01'},
-          {'test_name': 'اختبار غير مربوط', 'result_value': 12, 'recorded_at': '2026-12-01'},
+          {'test_name': 'اختبار معياري', 'result_value': 40, 'unit':'درجة', 'recorded_at': '2026-11-01', 'values_json':'{"protocol":"P"}'},
+          {'test_name': 'اختبار معياري', 'result_value': 42, 'unit':'درجة', 'recorded_at': '2026-12-01', 'values_json':'{"protocol":"P"}'},
+          {'test_name': 'اختبار غير مربوط', 'result_value': 10, 'unit':'عدد', 'recorded_at': '2026-11-01'},
+          {'test_name': 'اختبار غير مربوط', 'result_value': 12, 'unit':'عدد', 'recorded_at': '2026-12-01'},
         ],
         approvedMappings: [
           {'test_name': 'اختبار معياري', 'capacity_name': 'القوة',
@@ -115,6 +115,128 @@ void main() {
       expect(assessment.detail, contains('1 اختبار/اختبارات بلا ربط'));
       expect(assessment.detail, contains('1 اختبار/اختبارات ذات ربط معياري'));
       expect(assessment.detail, isNot(contains('القوة:')));
+    });
+
+
+    test('does not compare assessment records when protocol differs or is missing', () {
+      final result = TrainingDecisionSupportEngine.analyze(
+        weeks: const [], latestResponses: const [], approvedRules: const [],
+        ruleSources: const {},
+        assessmentRecords: [
+          {'test_name':'الوثب','result_value':180,'unit':'سم','recorded_at':'2026-10-01',
+           'values_json':'{"protocol":"بروتوكول أ","stage":"ناشئين","wrestling_style":"حرة"}'},
+          {'test_name':'الوثب','result_value':185,'unit':'سم','recorded_at':'2026-11-01',
+           'values_json':'{"protocol":"بروتوكول ب","stage":"ناشئين","wrestling_style":"حرة"}'},
+        ],
+        approvedMappings: [
+          {'test_name':'الوثب','capacity_name':'القدرة','measurement_unit':'سم',
+           'age_group':'ناشئين','wrestling_style':'حرة','interpretation_method':'within_athlete'},
+        ],
+      );
+      final assessment = result.where((item) => item.category == 'assessment').toList();
+      expect(assessment.any((item) => item.title.contains('تحتاج استكمال')), isTrue);
+      expect(assessment.any((item) => item.detail.contains('180.00 إلى 185.00')), isFalse);
+    });
+
+    test('requires one unique approved mapping with matching unit and scope', () {
+      final result = TrainingDecisionSupportEngine.analyze(
+        weeks: const [], latestResponses: const [], approvedRules: const [],
+        ruleSources: const {},
+        assessmentRecords: [
+          {'test_name':'اختبار','result_value':20,'unit':'ثانية','recorded_at':'2026-10-01',
+           'values_json':'{"protocol":"P","stage":"ناشئين","wrestling_style":"حرة"}'},
+          {'test_name':'اختبار','result_value':19,'unit':'ثانية','recorded_at':'2026-11-01',
+           'values_json':'{"protocol":"P","stage":"ناشئين","wrestling_style":"حرة"}'},
+        ],
+        approvedMappings: [
+          {'test_name':'اختبار','capacity_name':'السرعة','measurement_unit':'ثانية',
+           'age_group':'ناشئين','wrestling_style':'حرة','interpretation_method':'within_athlete'},
+          {'test_name':'اختبار','capacity_name':'الرشاقة','measurement_unit':'ثانية',
+           'age_group':'ناشئين','wrestling_style':'حرة','interpretation_method':'within_athlete'},
+        ],
+      );
+      final assessment = result.singleWhere((item) => item.category == 'assessment');
+      expect(assessment.detail, contains('أكثر من ربط معتمد'));
+      expect(assessment.detail, isNot(contains('20.00 إلى 19.00')));
+    });
+
+    test('requires explicit matching measurement conditions and mapped scope', () {
+      final result = TrainingDecisionSupportEngine.analyze(
+        weeks: const [], latestResponses: const [], approvedRules: const [],
+        ruleSources: const {},
+        assessmentRecords: [
+          {'test_name':'اختبار','result_value':20,'unit':'ثانية','recorded_at':'2026-10-01',
+           'values_json':'{"protocol":"P","stage":"ناشئين","wrestling_style":"حرة"}'},
+          {'test_name':'اختبار','result_value':19,'unit':'ثانية','recorded_at':'2026-11-01',
+           'values_json':'{"protocol":"P","stage":"ناشئين","wrestling_style":"حرة"}'},
+        ],
+        approvedMappings: [
+          {'test_name':'اختبار','capacity_name':'السرعة','measurement_unit':'ثانية',
+           'age_group':'ناشئين','wrestling_style':'حرة','interpretation_method':'within_athlete'},
+        ],
+      );
+      expect(result.any((item) => item.category == 'assessment' &&
+        item.detail.contains('20.00 إلى 19.00')), isFalse);
+    });
+
+    test('does not compare a descriptive mapping as a validated within-athlete trend', () {
+      final result = TrainingDecisionSupportEngine.analyze(
+        weeks: const [], latestResponses: const [], approvedRules: const [],
+        ruleSources: const {},
+        assessmentRecords: [
+          {'test_name':'اختبار','result_value':20,'unit':'درجة','recorded_at':'2026-10-01',
+           'values_json':'{"protocol":"P"}'},
+          {'test_name':'اختبار','result_value':22,'unit':'درجة','recorded_at':'2026-11-01',
+           'values_json':'{"protocol":"P"}'},
+        ],
+        approvedMappings: [
+          {'test_name':'اختبار','capacity_name':'قدرة','measurement_unit':'درجة',
+           'interpretation_method':'descriptive'},
+        ],
+      );
+      expect(result.any((item) => item.category == 'assessment' &&
+        item.detail.contains('20.00 إلى 22.00')), isFalse);
+    });
+
+    test('uses the athlete stage and wrestling style over broad test-catalog applicability', () {
+      final result = TrainingDecisionSupportEngine.analyze(
+        weeks: const [], latestResponses: const [], approvedRules: const [],
+        ruleSources: const {},
+        assessmentRecords: [
+          {'test_name':'اختبار خاص','result_value':20,'unit':'ثانية','recorded_at':'2026-10-01',
+           'values_json':'{"test_age_group":"براعم وناشئون","test_wrestling_style":"كلاهما","stage":"ناشئين","wrestling_style":"حرة","protocol":"P","measurement_conditions":"بساط موحد"}'},
+          {'test_name':'اختبار خاص','result_value':19,'unit':'ثانية','recorded_at':'2026-11-01',
+           'values_json':'{"test_age_group":"براعم وناشئون","test_wrestling_style":"كلاهما","stage":"ناشئين","wrestling_style":"حرة","protocol":"P","measurement_conditions":"بساط موحد"}'},
+        ],
+        approvedMappings: [
+          {'test_name':'اختبار خاص','capacity_name':'السرعة','measurement_unit':'ثانية',
+           'age_group':'ناشئين','wrestling_style':'حرة','interpretation_method':'within_athlete'},
+        ],
+      );
+      final assessment = result.singleWhere((item) => item.category == 'assessment');
+      expect(assessment.detail, contains('20.00 إلى 19.00'));
+      expect(assessment.detail, isNot(contains('بلا ربط معتمد مطابق')));
+    });
+
+    test('does not compare records across different age groups when legacy age_group metadata is used', () {
+      final result = TrainingDecisionSupportEngine.analyze(
+        weeks: const [], latestResponses: const [], approvedRules: const [],
+        ruleSources: const {},
+        assessmentRecords: [
+          {'test_name':'اختبار','result_value':20,'unit':'ثانية','recorded_at':'2026-10-01',
+           'values_json':'{"protocol":"P","measurement_conditions":"بساط موحد","age_group":"براعم"}'},
+          {'test_name':'اختبار','result_value':19,'unit':'ثانية','recorded_at':'2026-11-01',
+           'values_json':'{"protocol":"P","measurement_conditions":"بساط موحد","age_group":"ناشئين"}'},
+        ],
+        approvedMappings: [
+          {'test_name':'اختبار','capacity_name':'السرعة','measurement_unit':'ثانية',
+           'age_group':'براعم وناشئون','wrestling_style':'كلاهما','interpretation_method':'within_athlete'},
+        ],
+      );
+      expect(result.any((item) => item.category == 'assessment' &&
+        item.detail.contains('20.00 إلى 19.00')), isFalse);
+      expect(result.any((item) => item.category == 'assessment' &&
+        item.title.contains('تحتاج استكمال التحقق')), isTrue);
     });
 
   });

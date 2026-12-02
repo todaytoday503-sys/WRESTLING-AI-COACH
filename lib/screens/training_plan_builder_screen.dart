@@ -528,17 +528,32 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           final unit = record['unit']?.toString() ?? '';
           final key = '$testName|$unit';
           if (!seenTests.add(key)) continue;
-          final age = (metadata['test_age_group'] ?? metadata['stage'])?.toString() ?? '';
-          final style = (metadata['test_wrestling_style'] ??
-              metadata['wrestling_style'] ?? athlete.wrestlingStyle).toString();
+          final age = (metadata['stage'] ?? metadata['test_age_group'] ?? metadata['age_group'])?.toString() ?? '';
+          final style = (metadata['wrestling_style'] ??
+              metadata['test_wrestling_style'] ?? athlete.wrestlingStyle).toString();
           final matchingMappings = approvedTestMappings.where((item) =>
             item['test_name'] == testName &&
             item['measurement_unit'] == unit &&
             (item['age_group'] == 'براعم وناشئون' || item['age_group'] == age) &&
             (item['wrestling_style'] == 'كلاهما' || item['wrestling_style'] == style)
           ).toList();
-          if (matchingMappings.isEmpty) continue;
-          final mapping = matchingMappings.first;
+          if (matchingMappings.isEmpty) {
+            physicalEvidence.add(
+              'الاختبار: $testName = ${record['result_value'] ?? 'غير مسجل'} $unit. لا يوجد ربط علمي معتمد مطابق للوحدة والفئة والأسلوب؛ لا يُستخدم لترشيح هدف تطوير.'
+            );
+            if (physicalEvidence.length >= 8) break;
+            continue;
+          }
+          // Multiple approved mappings for the same test/scope are ambiguous;
+          // surface the ambiguity instead of selecting one arbitrarily.
+          if (matchingMappings.length != 1) {
+            physicalEvidence.add(
+              'الاختبار: $testName. يوجد أكثر من ربط علمي معتمد محتمل؛ يلزم حسمه ومراجعته قبل ربطه بعنصر تطوير.'
+            );
+            if (physicalEvidence.length >= 8) break;
+            continue;
+          }
+          final mapping = matchingMappings.single;
 
           final current = record['result_value'];
           final currentProtocol = (metadata['protocol'] ??
@@ -563,16 +578,27 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           }
           final previousProtocol = (previousMetadata['protocol'] ??
               previousMetadata['assessment_context'])?.toString().trim() ?? '';
-          var changeNote = 'لا توجد مقارنة سابقة متوافقة بالبروتوكول.';
-          if (current is num && previous?['result_value'] is num &&
+          final method = mapping['interpretation_method']?.toString() ?? 'descriptive';
+          final currentConditions = metadata['measurement_conditions']?.toString().trim() ?? '';
+          final previousConditions = previousMetadata['measurement_conditions']?.toString().trim() ?? '';
+          final currentAge = (metadata['stage'] ?? metadata['test_age_group'] ?? metadata['age_group'])?.toString() ?? '';
+          final previousAge = (previousMetadata['stage'] ?? previousMetadata['test_age_group'] ?? previousMetadata['age_group'])?.toString() ?? '';
+          final currentStyle = (metadata['wrestling_style'] ?? metadata['test_wrestling_style'])?.toString() ?? '';
+          final previousStyle = (previousMetadata['wrestling_style'] ?? previousMetadata['test_wrestling_style'])?.toString() ?? '';
+          var changeNote = 'لا توجد مقارنة تطورية؛ يلزم تطابق البروتوكول وظروف القياس والفئة والأسلوب.';
+          if (method == 'within_athlete' &&
+              current is num && previous?['result_value'] is num &&
               currentProtocol.isNotEmpty && previousProtocol.isNotEmpty &&
-              currentProtocol == previousProtocol) {
+              currentProtocol == previousProtocol &&
+              currentConditions.isNotEmpty && previousConditions.isNotEmpty &&
+              currentConditions == previousConditions &&
+              currentAge.isNotEmpty && currentAge == previousAge &&
+              currentStyle.isNotEmpty && currentStyle == previousStyle) {
             final delta = current.toDouble() -
                 (previous!['result_value'] as num).toDouble();
             final sign = delta > 0 ? '+' : '';
-            changeNote = 'التغير الحسابي عن القياس السابق: $sign${delta.toStringAsFixed(2)} $unit؛ ليس حكمًا على التحسن.';
+            changeNote = 'التغير الحسابي داخل المصارع: $sign${delta.toStringAsFixed(2)} $unit؛ ليس حكمًا على التحسن.';
           }
-          final method = mapping['interpretation_method']?.toString() ?? 'descriptive';
           final interpretation = method == 'normative'
               ? 'ربط معياري؛ لا يصدر تصنيف دون جدول معياري مناسب ومراجعته.'
               : method == 'within_athlete'
@@ -652,7 +678,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
         final athlete = selectedAthletes.firstWhere((item) => item.id == entry.key);
         return '${athlete.name}: ${entry.value.join('، ')}';
       }).join('\n');
-      final programObjective = '${_objective.text.trim()}\nالفئة: $_ageGroup • الأسلوب: $_style\n$methodologyNote\n$timingNote\n$unitMethodologyNote\n\nعناصر التطوير التي اختارها المدرب للبرنامج المشترك:\n${selectedDevelopmentTargets.join('، ')}\n\nالأهداف الفردية التي اختارها المدرب:\n${individualObjectiveSummary.isEmpty ? 'لم تُحدد أهداف فردية إضافية.' : individualObjectiveSummary}\n\nتحليل بيانات المصارعين المختارين (عدد السجلات وأحدث نتائج الاختبارات والتقييمات المهارية؛ للاطلاع والمراجعة دون تصنيف معياري):\n$assessmentContext\n\nملاحظة تحليلية: هذه البيانات تصف القياسات المسجلة فقط؛ لا تستنتج مستوى معياريًا أو نضجًا بيولوجيًا، ولا تُستخدم وحدها لتحديد الشدة أو الجرعات. لم يكتمل بعد ربط كل عنصر باختباراته ومراجعه ومحرك اختيار الأهداف. مسودة تخطيط أولية قابلة للتعديل وليست وصفة تدريبية معتمدة.';
+      final programObjective = '${_objective.text.trim()}\nالفئة: $_ageGroup • الأسلوب: $_style\n$methodologyNote\n$timingNote\n$unitMethodologyNote\n\nعناصر التطوير التي اختارها المدرب للبرنامج المشترك:\n${selectedDevelopmentTargets.join('، ')}\n\nالأهداف الفردية التي اختارها المدرب:\n${individualObjectiveSummary.isEmpty ? 'لم تُحدد أهداف فردية إضافية.' : individualObjectiveSummary}\n\nتحليل بيانات المصارعين المختارين (عدد السجلات وأحدث نتائج الاختبارات والتقييمات المهارية؛ للاطلاع والمراجعة دون تصنيف معياري):\n$assessmentContext\n\nملاحظة تحليلية: هذه البيانات تصف القياسات المسجلة فقط؛ لا تستنتج مستوى معياريًا أو نضجًا بيولوجيًا، ولا تُستخدم وحدها لتحديد الشدة أو الجرعات. يُستخدم ربط الاختبار بعنصر التطوير فقط عند وجود ربط علمي معتمد واحد متوافق مع الوحدة والفئة والأسلوب؛ ولا ينتج ذلك ترشيحًا آليًا للضعف أو جرعات تدريبية. مسودة تخطيط أولية قابلة للتعديل وليست وصفة تدريبية معتمدة.';
       final programId = await db.addTrainingProgram(
         name: _name.text.trim(),
         startDate: _start.toIso8601String(),

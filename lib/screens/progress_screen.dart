@@ -313,7 +313,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
                                     Text(
                                       item.isSkill
                                           ? 'ارتفاع الدرجة يعكس تحسن التقدير الوصفي.'
-                                          : 'يعرض المنحنى القيم المسجلة زمنيًا؛ في اختبارات الزمن تكون القيمة الأقل أفضل.',
+                                          : 'يعرض المنحنى القيم المسجلة زمنيًا فقط؛ لا يُستنتج مستوى أو احتياج تدريبي دون تفسير موثق.',
                                       style: const TextStyle(fontSize: 11, color: Colors.blueGrey),
                                     ),
                                   ],
@@ -340,11 +340,13 @@ class _ProgressScreenState extends State<ProgressScreen> {
                                                   : Colors.blueGrey,
                                         ),
                                         const SizedBox(width: 6),
-                                        Text(item.improved == true
-                                            ? 'تحسن في النتيجة'
-                                            : item.improved == false
-                                                ? 'انخفاض في النتيجة'
-                                                : 'لا يوجد تغير'),
+                                        Text(item.change == 0
+                                            ? 'لا يوجد تغير حسابي'
+                                            : item.improved == true
+                                                ? 'اتجاه التغير إيجابي وفق الربط المعتمد'
+                                                : item.improved == false
+                                                    ? 'اتجاه التغير سلبي وفق الربط المعتمد'
+                                                    : 'تغير حسابي؛ لا يتوفر تفسير معتمد لهذا الاختبار'),
                                       ],
                                     ),
                                   ],

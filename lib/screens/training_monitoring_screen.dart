@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../database/app_database.dart';
 import '../models/athlete.dart';
+import '../services/training_decision_support_engine.dart';
 
 class TrainingMonitoringScreen extends StatefulWidget {
   const TrainingMonitoringScreen({super.key});
@@ -128,6 +129,14 @@ class _TrainingMonitoringScreenState extends State<TrainingMonitoringScreen> {
         ORDER BY recorded_at DESC LIMIT 8
       ''', [id]);
       final selectedAthlete = _athletes.firstWhere((a) => a.id == id);
+      final assessmentRecords = await AppDatabase.instance.getTests(id);
+      final approvedMappings = <Map<String, Object?>>[];
+      for (final testName in assessmentRecords
+          .map((row) => row['test_name']?.toString() ?? '').where((name) => name.isNotEmpty).toSet()) {
+        approvedMappings.addAll(await AppDatabase.instance.getTestCapacityMappings(
+          testName: testName, approvedOnly: true,
+        ));
+      }
       final approvedRules = await AppDatabase.instance.getKnowledgeRules(
         reviewStatus: 'approved',
         wrestlingStyle: selectedAthlete.wrestlingStyle,
@@ -141,9 +150,18 @@ class _TrainingMonitoringScreenState extends State<TrainingMonitoringScreen> {
           (source['source_page']?.toString().trim().isNotEmpty ?? false)
         ).toList();
       }
+      final decisionInsights = TrainingDecisionSupportEngine.analyze(
+        weeks: sorted,
+        latestResponses: latestResponses,
+        approvedRules: approvedRules,
+        ruleSources: ruleSources,
+        assessmentRecords: assessmentRecords,
+        approvedMappings: approvedMappings,
+      );
       if (!mounted) return;
       setState(() {
         _data = {
+          'decision_insights': decisionInsights,
           'weeks': sorted,
           'latest_responses': latestResponses,
           'approved_rules': approvedRules,
@@ -217,6 +235,30 @@ class _TrainingMonitoringScreenState extends State<TrainingMonitoringScreen> {
             if (_loading) const LinearProgressIndicator(),
             if (_error != null) Card(child: Padding(padding: const EdgeInsets.all(12), child: Text('تعذر تحديث التحليل: $_error'))),
             if (_data != null) ...[
+              const Text('مساعد المدرب للتحليل واتخاذ القرار', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 6),
+              const Card(child: Padding(padding: EdgeInsets.all(12), child: Text(
+                'تحليل وصفي شفاف يجمع اكتمال البيانات والفروق الأسبوعية واستجابات المصارع والمراجع المعتمدة. لا يستخدم نموذجًا تنبؤيًا، ولا يشخّص الإصابات، ولا يحدد جرعات أو يغيّر الحمل تلقائيًا؛ القرار النهائي للمدرب.',
+                style: TextStyle(color: Colors.blueGrey, fontSize: 12),
+              ))),
+              ...(_data!['decision_insights'] as List<TrainingDecisionInsight>).map((insight) => Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: Padding(padding: const EdgeInsets.all(12), child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      Icon(insight.category == 'wellbeing' ? Icons.health_and_safety_outlined : insight.category == 'evidence' ? Icons.menu_book : insight.category == 'trend' ? Icons.insights : insight.category == 'assessment' ? Icons.fitness_center : Icons.fact_check_outlined),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(insight.title, style: const TextStyle(fontWeight: FontWeight.bold))),
+                    ]),
+                    const SizedBox(height: 8),
+                    Text(insight.detail),
+                    const SizedBox(height: 8),
+                    Text('للمدرب: ${insight.coachPrompt}', style: const TextStyle(color: Colors.blueGrey, fontSize: 12)),
+                  ],
+                )),
+              )),
+              const SizedBox(height: 12),
               const Text('المتابعة الأسبوعية', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
               const SizedBox(height: 8),
               if ((_data!['weeks'] as List).isEmpty)

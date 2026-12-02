@@ -43,7 +43,7 @@ class HomeScreen extends StatelessWidget{
  _Menu(icon:Icons.account_tree,title:'قاعدة المعرفة التدريبية',sub:'قواعد علمية مرتبطة بمراجع وصفحات معتمدة',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const KnowledgeBaseScreen()))),
  _Menu(icon:Icons.monitor_heart,title:'متابعة الحمل التدريبي',sub:'تسجيل RPE وحساب الحمل الداخلي لكل مصارع',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const TrainingLoadScreen()))),
  _Menu(icon:Icons.health_and_safety_outlined,title:'استجابة المصارع والاستشفاء',sub:'تسجيل التعب والاستعداد والنوم والألم قبل الوحدة وبعدها',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const AthleteResponseScreen()))),
- _Menu(icon:Icons.analytics_outlined,title:'تحليل الحمل والاستجابة',sub:'مقارنة المخطط والمنفذ ومؤشرات الاستجابة أسبوعيًا لكل مصارع',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const TrainingMonitoringScreen()))),
+ _Menu(icon:Icons.analytics_outlined,title:'تحليل الحمل والاستجابة',sub:'تحليل وصفي ذكي للحمل والاستجابة والبيانات والمراجع مع دعم قرار المدرب',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const TrainingMonitoringScreen()))),
  _Menu(icon:Icons.show_chart,title:'متابعة تطور المصارع',sub:'مقارنة أحدث القياسات بالقياسات السابقة',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const ProgressScreen()))),
  _Menu(icon:Icons.picture_as_pdf,title:'التقارير PDF',sub:'تقرير المصارع وسجل الوزن والاختبارات',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const ReportsScreen()))),
  _Menu(icon:Icons.summarize,title:'تقارير الفرق PDF',sub:'ملخص المصارعين والاختبارات والمهارات لكل فريق',tap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const TeamReportsScreen()))),

@@ -1605,24 +1605,38 @@ class AppDatabase {
     const allowed = {'needs_review','source_verified','coach_approved'};
     if (!allowed.contains(reviewStatus)) throw ArgumentError('حالة المراجعة غير صحيحة');
     final db = await database;
-    if (reviewStatus == 'coach_approved') {
+    if (reviewStatus == 'source_verified' || reviewStatus == 'coach_approved') {
       final rows = await db.query('exercise_library',
-        columns: ['source_title','source_author','source_year','source_page','source_url'],
+        columns: [
+          'source_title','source_author','source_year','source_page',
+          'execution_steps','target_capacities','wrestling_situation',
+          'technical_focus','safety_notes','review_status',
+        ],
         where: 'id = ?', whereArgs: [id], limit: 1);
       if (rows.isEmpty) throw StateError('التدريب غير موجود');
       final source = rows.first;
-      final current = await db.query('exercise_library', columns: ['review_status'],
-        where: 'id = ?', whereArgs: [id], limit: 1);
-      if (current.isEmpty) throw StateError('التدريب غير موجود');
-      if (current.first['review_status'] != 'source_verified') {
-        throw StateError('يجب التحقق من المصدر أولاً ثم اعتماد التدريب من المدرب');
+      final requiredSource = <String>[
+        'source_title','source_author','source_page',
+      ];
+      final missingSource = requiredSource.where((key) =>
+        source[key]?.toString().trim().isNotEmpty != true).toList();
+      if (source['source_year'] == null) missingSource.add('source_year');
+      if (missingSource.isNotEmpty) {
+        throw StateError('لا يمكن التحقق من مصدر التدريب قبل استكمال العنوان والمؤلف وسنة النشر ورقم الصفحة أو القسم بدقة');
       }
-      final hasPageOrUrl = (source['source_page']?.toString().trim().isNotEmpty ?? false) ||
-          (source['source_url']?.toString().trim().isNotEmpty ?? false);
-      if ((source['source_title']?.toString().trim().isEmpty ?? true) ||
-          (source['source_author']?.toString().trim().isEmpty ?? true) ||
-          source['source_year'] == null || !hasPageOrUrl) {
-        throw StateError('لا يمكن اعتماد التدريب قبل استكمال بيانات المرجع: العنوان والمؤلف والسنة والصفحة أو الرابط');
+      if (reviewStatus == 'coach_approved') {
+        if (source['review_status'] != 'source_verified') {
+          throw StateError('يجب التحقق من المصدر أولاً ثم اعتماد التدريب من المدرب');
+        }
+        const requiredContent = <String>[
+          'execution_steps','target_capacities','wrestling_situation',
+          'technical_focus','safety_notes',
+        ];
+        final missingContent = requiredContent.where((key) =>
+          source[key]?.toString().trim().isNotEmpty != true).toList();
+        if (missingContent.isNotEmpty) {
+          throw StateError('لا يمكن اعتماد التدريب قبل استكمال خطوات الأداء، والقدرات المستهدفة، والموقف المصارعي، والتركيز الفني، وملاحظات السلامة');
+        }
       }
     }
     return db.update('exercise_library', {

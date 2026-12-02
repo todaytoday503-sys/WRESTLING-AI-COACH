@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../database/app_database.dart';
 import 'training_plan_builder_screen.dart';
 import '../widgets/training_compatibility_panel.dart';
+import 'program_objective_coverage_screen.dart';
 
 class TrainingScreen extends StatefulWidget {
   const TrainingScreen({super.key});
@@ -776,6 +777,16 @@ class _TrainingScreenState extends State<TrainingScreen> {
             if((p['objective'] as String?)?.isNotEmpty==true) Align(alignment:Alignment.centerRight,child:Text('الهدف: ' + (p['objective'] as String))),
             _programReviewPanel(p),
             TrainingCompatibilityPanel(programId: p['id'] as int),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () => Navigator.push(context, MaterialPageRoute(
+                  builder: (_) => ProgramObjectiveCoverageScreen(program: p),
+                )),
+                icon: const Icon(Icons.assessment_outlined),
+                label: const Text('متابعة أهداف البرنامج والقياسات المرتبطة'),
+              ),
+            ),
             Row(children:[
               Expanded(child:OutlinedButton.icon(onPressed:()=>_addSession(p),icon:const Icon(Icons.add),label:const Text('إضافة وحدة'))),
               IconButton(tooltip:'تعديل بيانات البرنامج',onPressed:()=>_editProgram(p),icon:const Icon(Icons.edit_outlined)),

@@ -81,7 +81,7 @@ void main() {
         approvedRules: const [],
         ruleSources: const {},
         assessmentRecords: [
-          {'test_name': 'الوثب العريض', 'result_value': 180, 'unit': 'سم', 'recorded_at': '2026-11-01', 'values_json': '{"protocol":"بروتوكول موحد","stage":"ناشئين","wrestling_style":"حرة"}'},
+          {'test_name': 'الوثب العريض', 'result_value': 180, 'unit': 'سم', 'recorded_at': '2026-11-01', 'values_json': '{"protocol":"بروتوكول موحد","measurement_conditions":"نفس المكان والوقت والأداة","stage":"ناشئين","wrestling_style":"حرة"}'},
           {'test_name': 'الوثب العريض', 'result_value': 185, 'unit': 'سم', 'recorded_at': '2026-12-01', 'values_json': '{"protocol":"بروتوكول موحد","stage":"ناشئين","wrestling_style":"حرة"}'},
         ],
         approvedMappings: [
@@ -158,6 +158,25 @@ void main() {
       final assessment = result.singleWhere((item) => item.category == 'assessment');
       expect(assessment.detail, contains('أكثر من ربط معتمد'));
       expect(assessment.detail, isNot(contains('20.00 إلى 19.00')));
+    });
+
+    test('requires explicit matching measurement conditions and mapped scope', () {
+      final result = TrainingDecisionSupportEngine.analyze(
+        weeks: const [], latestResponses: const [], approvedRules: const [],
+        ruleSources: const {},
+        assessmentRecords: [
+          {'test_name':'اختبار','result_value':20,'unit':'ثانية','recorded_at':'2026-10-01',
+           'values_json':'{"protocol":"P","stage":"ناشئين","wrestling_style":"حرة"}'},
+          {'test_name':'اختبار','result_value':19,'unit':'ثانية','recorded_at':'2026-11-01',
+           'values_json':'{"protocol":"P","stage":"ناشئين","wrestling_style":"حرة"}'},
+        ],
+        approvedMappings: [
+          {'test_name':'اختبار','capacity_name':'السرعة','measurement_unit':'ثانية',
+           'age_group':'ناشئين','wrestling_style':'حرة','interpretation_method':'within_athlete'},
+        ],
+      );
+      expect(result.any((item) => item.category == 'assessment' &&
+        item.detail.contains('20.00 إلى 19.00')), isFalse);
     });
 
     test('does not compare a descriptive mapping as a validated within-athlete trend', () {

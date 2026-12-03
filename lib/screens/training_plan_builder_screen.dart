@@ -185,7 +185,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       if (blocks.isNotEmpty) return blocks;
     }
     final categories = phase == 'الإعداد العام'
-        ? const ['قدرات بدنية خاصة', 'تدريبات وظيفية', 'مهارات فنية']
+        ? const ['قدرات بدنية عامة', 'قدرات بدنية خاصة', 'تدريبات وظيفية', 'مهارات فنية']
         : phase == 'الإعداد الخاص'
             ? const ['قدرات بدنية خاصة', 'مهارات فنية', 'تدريبات تكتيكية']
             : const ['مهارات فنية', 'تدريبات تكتيكية', 'استشفاء ووقاية'];
@@ -486,11 +486,13 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       return;
     }
 
-    setState(() { _busy = true; _status = 'جارٍ فحص بيانات المصارعين والعناصر النشطة والتدريبات والقواعد العلمية المعتمدة...'; });
+    setState(() { _busy = true; _status = 'جارٍ فحص بيانات المصارعين والعناصر النشطة ومكتبة التدريبات والقواعد العلمية...'; });
     try {
       final db = AppDatabase.instance;
+      // The generator can read every library entry, including user-added drafts.
+      // Drafts remain visibly provisional; this is not scientific validation.
       final exercises = await db.getExerciseLibrary(
-        approvedOnly: true,
+        approvedOnly: false,
         wrestlingStyle: _style,
         ageGroup: _ageGroup,
       );
@@ -848,12 +850,27 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                     return '$athleteName: ${entry.value}';
                   }).join('، ')
                 : '';
+            final reviewStatus = exercise['review_status']?.toString() ?? 'needs_review';
+            final evidenceLabel = reviewStatus == 'coach_approved'
+                ? 'حالة المكتبة: اعتماد المدرب'
+                : 'حالة المكتبة: مقترح أولي غير معتمد علميًا';
             return '• ${exercise['exercise_name'] ?? 'تدريب'} — جزء الوحدة: $blockCategory'
                 '${blockPurpose.isNotEmpty ? ' — غرض الجزء: $blockPurpose' : ''}'
                 '${individualText.isNotEmpty ? ' — تخصيص فردي: $individualText' : ''}'
-                ' — الموقف: ${exercise['wrestling_situation']}'
-                ' — التركيز الفني: ${exercise['technical_focus']}'
-                ' — المستهدف: ${exercise['target_capacities'] ?? 'غير محدد'}';
+                ' — الوصف: ${exercise['description'] ?? ''}'
+                ' — خطوات الأداء: ${exercise['execution_steps'] ?? ''}'
+                ' — المستهدف: ${exercise['target_capacities'] ?? 'غير محدد'}'
+                ' — الموقف المصارعي: ${exercise['wrestling_situation'] ?? ''}'
+                ' — التركيز الفني: ${exercise['technical_focus'] ?? ''}'
+                ' — الأدوات: ${exercise['equipment'] ?? ''}'
+                ' — الجرعة المقترحة: ${exercise['dosage_notes'] ?? 'غير محددة؛ يحددها المدرب'}'
+                ' — الأخطاء الشائعة: ${exercise['common_errors'] ?? ''}'
+                ' — التدرج: ${exercise['progression'] ?? ''}'
+                ' — التبسيط: ${exercise['regression'] ?? ''}'
+                ' — موانع/قيود: ${exercise['contraindications'] ?? ''}'
+                ' — السلامة: ${exercise['safety_notes'] ?? ''}'
+                ' — $evidenceLabel'
+                ' — المصدر: ${exercise['source_title'] ?? 'لا يوجد مرجع منشور موثق'}';
           }).join('\\n');
           final templateMain = (unitTemplate?['main_content'] ?? unitTemplate?['main'] ?? '').toString().trim();
           final templateWarmup = (unitTemplate?['warmup_content'] ?? unitTemplate?['warmup'] ?? '').toString().trim();
@@ -950,12 +967,12 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           title: const Text('تم إنشاء المسودة التدريبية'),
           content: Text(
             'تم إنشاء البرنامج «${_name.text.trim()}» مع $createdUnits وحدة تدريبية.\n'
-            'التدريبات المرتبطة من المكتبة المعتمدة: $attachedExercises.\n'
+            'التدريبات المأخوذة من مكتبة التدريبات: $attachedExercises.\n'
             'القواعد العلمية المعتمدة المتاحة: ${rules.length}.\n'            'عناصر التطوير النشطة المطابقة للفئة والأسلوب: ${applicableCapacities.length}.\n'
             '$methodologyNote\n$weeklyMethodologyNote\n$timingNote\n$unitMethodologyNote\n\n'
             'مراجعة التغطية الأسبوعية (مؤشر تنظيمي للمراجعة):\n$weeklyCoverageLines\n'
             'الإجمالي: وحدات بلا تدريبات $totalEmptyUnits، وأجزاء بلا تدريب مطابق $totalMissingBlocks.\n\n'
-            '${suitableExercises.isEmpty ? 'تنبيه: لا توجد تدريبات معتمدة مستوفية للموقف المصارعي والتركيز الفني؛ أضفها واعتمدها من مكتبة التدريبات ثم اربطها بالوحدات.' : 'راجع التدريبات والجرعات داخل كل وحدة قبل إرسالها للاعتماد.'}\n\n'
+            '${suitableExercises.isEmpty ? 'تنبيه: لا توجد تدريبات مستوفية للموقف المصارعي والتركيز الفني؛ أضف بيانات مناسبة إلى مكتبة التدريبات.' : 'راجع ملاءمة التدريبات والجرعات داخل كل وحدة قبل التطبيق؛ بعض التدريبات قد تكون مقترحات أولية غير موثقة.'}\n\n'
             'تُعرض التقييمات المهارية المسجلة بوصفها بيانات وصفية للمراجعة فقط؛ لا يصدر النظام توصيات آلية أو تصنيفًا للمستوى دون سلم تقييم موثق ومعتمد. لم يتم اعتماد البرنامج أو الوحدات تلقائيًا، وتظل مطابقة التدريب والجرعات والشدة والتدرج مسؤولية المدرب.',
           ),
           actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('حسنًا'))],

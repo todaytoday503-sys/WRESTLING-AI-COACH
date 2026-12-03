@@ -3,6 +3,35 @@ import 'package:wrestling_ai_coach/services/training_compatibility_engine.dart';
 
 void main() {
   group('TrainingCompatibilityEngine', () {
+    test('groups time findings under the time allocation category', () {
+      const issue = TrainingCompatibilityIssue(
+        title: 'زمن الوحدة غير صالح',
+        detail: 'الوحدة الأولى: الزمن صفر.',
+        blocking: true,
+      );
+      expect(issue.categoryLabel, 'التوزيع الزمني');
+      expect(issue.coachReviewStep, contains('زمن الوحدة'));
+    });
+
+    test('gives a coach review step for repeated exercise warnings without treating repetition as an error', () {
+      const warning = TrainingCompatibilityIssue(
+        title: 'تكرار التدريب عبر الوحدات',
+        detail: 'قد يكون التكرار مقصودًا.',
+      );
+      expect(warning.blocking, isFalse);
+      expect(warning.categoryLabel, 'التدريبات وتوزيعها');
+      expect(warning.coachReviewStep, contains('لا يصنف خطأ تلقائيًا'));
+    });
+
+    test('groups individual objective coverage findings with individual assignments', () {
+      const warning = TrainingCompatibilityIssue(
+        title: 'هدف فردي بلا تدريب مخصص في البرنامج',
+        detail: 'هدف غير مغطى.',
+      );
+      expect(warning.categoryLabel, 'الأهداف والتخصيص الفردي');
+      expect(warning.coachReviewStep, contains('مكتبة التدريبات المعتمدة'));
+    });
+
     test('flags a unit whose section times do not equal its duration', () {
       final report = TrainingCompatibilityEngine.analyze(
         sessions: [

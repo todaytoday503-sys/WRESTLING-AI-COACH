@@ -7,6 +7,15 @@ import '../models/athlete.dart';
 import '../models/physical_capacity_taxonomy.dart';
 import 'test_catalog_screen.dart';
 
+class _SubcategoryOption {
+  final String scope;
+  final String name;
+
+  const _SubcategoryOption(this.scope, this.name);
+
+  String get label => '$name — $scope';
+}
+
 class _TestDefinition {
   final String name;
   final String category;
@@ -114,22 +123,19 @@ class _TestsScreenState extends State<TestsScreen> {
     ];
   }
 
-  List<String> get _capacities => _stageTests
-      .map((e) => PhysicalCapacityTaxonomy.classify(e.category).capacity)
-      .toSet().toList();
+  // Show all five approved capacities even when a category has no test yet.
+  List<String> get _capacities => PhysicalCapacityTaxonomy.capacities;
 
-  List<String> get _scopes => _stageTests
-      .where((e) => PhysicalCapacityTaxonomy.classify(e.category).capacity == _capacity)
-      .map((e) => PhysicalCapacityTaxonomy.classify(e.category).scope)
-      .toSet().toList();
+  List<_SubcategoryOption> get _subcategoryOptions {
+    final branches = PhysicalCapacityTaxonomy.subcategories[_capacity] ??
+        const <String, List<String>>{};
+    return [
+      for (final entry in branches.entries)
+        for (final name in entry.value) _SubcategoryOption(entry.key, name),
+    ];
+  }
 
-  List<String> get _categories => _stageTests
-      .where((e) {
-        final branch = PhysicalCapacityTaxonomy.classify(e.category);
-        return branch.capacity == _capacity && branch.scope == _scope;
-      })
-      .map((e) => PhysicalCapacityTaxonomy.classify(e.category).subcategory)
-      .toSet().toList();
+  String get _selectedSubcategoryLabel => _SubcategoryOption(_scope, _category).label;
 
   List<_TestDefinition> get _visibleTests => _stageTests.where((e) {
     final branch = PhysicalCapacityTaxonomy.classify(e.category);
@@ -142,7 +148,7 @@ class _TestsScreenState extends State<TestsScreen> {
   void initState() {
     super.initState();
     _loadAthletes();
-    _test = _visibleTests.first;
+    _test = _visibleTests.isEmpty ? null : _visibleTests.first;
   }
 
   Future<void> _loadAthletes() async {
@@ -261,8 +267,8 @@ class _TestsScreenState extends State<TestsScreen> {
   @override
   Widget build(BuildContext context) {
     final test = _test;
-    final branchOptions = PhysicalCapacityTaxonomy.subcategories[_capacity]?[_scope] ?? const <String>[];
-    final measurementUnits = PhysicalCapacityTaxonomy.measurementUnits[_capacity] ?? const <String>[];
+    final subcategoryOptions = _subcategoryOptions;
+    final visibleTests = _visibleTests;
     return Scaffold(
       appBar: AppBar(title: const Text('البطارية البدنية'), actions: [
         IconButton(
@@ -333,11 +339,10 @@ class _TestsScreenState extends State<TestsScreen> {
                           if (!_capacities.contains(_capacity) && _capacities.isNotEmpty) {
                             _capacity = _capacities.first;
                           }
-                          if (!_scopes.contains(_scope) && _scopes.isNotEmpty) {
-                            _scope = _scopes.first;
-                          }
-                          if (!_categories.contains(_category) && _categories.isNotEmpty) {
-                            _category = _categories.first;
+                          final options = _subcategoryOptions;
+                          if (!options.any((option) => option.scope == _scope && option.name == _category)) {
+                            _scope = options.isEmpty ? 'عامة' : options.first.scope;
+                            _category = options.isEmpty ? '' : options.first.name;
                           }
                           _test = _visibleTests.isEmpty ? null : _visibleTests.first;
                           _clearInputs();
@@ -357,8 +362,9 @@ class _TestsScreenState extends State<TestsScreen> {
                         if (value == null) return;
                         setState(() {
                           _capacity = value;
-                          _scope = _scopes.isEmpty ? 'عامة' : _scopes.first;
-                          _category = _categories.isEmpty ? '' : _categories.first;
+                          final options = _subcategoryOptions;
+                          _scope = options.isEmpty ? 'عامة' : options.first.scope;
+                          _category = options.isEmpty ? '' : options.first.name;
                           _test = _visibleTests.isEmpty ? null : _visibleTests.first;
                           _clearInputs();
                         });
@@ -366,78 +372,59 @@ class _TestsScreenState extends State<TestsScreen> {
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
-                      value: _scopes.contains(_scope) ? _scope : (_scopes.isEmpty ? null : _scopes.first),
-                      decoration: const InputDecoration(
-                        labelText: 'التصنيف الفرعي',
-                        border: OutlineInputBorder(),
-                      ),
-                      items: _scopes.map((value) => DropdownMenuItem(value: value, child: Text(value))).toList(),
-                      onChanged: (value) {
-                        if (value == null) return;
-                        setState(() {
-                          _scope = value;
-                          _category = _categories.isEmpty ? '' : _categories.first;
-                          _test = _visibleTests.isEmpty ? null : _visibleTests.first;
-                          _clearInputs();
-                        });
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    if (branchOptions.isNotEmpty)
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('عناصر هذا التصنيف: ${branchOptions.join(' • ')}'),
-                              const SizedBox(height: 6),
-                              Text('وحدات القياس الشائعة حسب الاختبار: ${measurementUnits.join(' • ')}',
-                                style: const TextStyle(color: Colors.blueGrey)),
-                              const SizedBox(height: 4),
-                              const Text('الوحدة المسجلة فعليًا هي الوحدة المحددة في بروتوكول الاختبار المختار.',
-                                style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
-                            ],
-                          ),
-                        ),
-                      ),
-                    const SizedBox(height: 8),
-                    DropdownButtonFormField<String>(
-                      value: _categories.contains(_category) ? _category : (_categories.isEmpty ? null : _categories.first),
+                      value: subcategoryOptions.any((option) => option.label == _selectedSubcategoryLabel)
+                          ? _selectedSubcategoryLabel
+                          : (subcategoryOptions.isEmpty ? null : subcategoryOptions.first.label),
                       isExpanded: true,
                       decoration: const InputDecoration(
-                        labelText: 'القدرة الفرعية / مجال الاختبار',
+                        labelText: 'العنصر الفرعي / نوع القدرة',
+                        helperText: 'تظهر الأنواع التابعة للعنصر الرئيسي المختار، مع توضيح العام والخاص بالمصارعة.',
                         border: OutlineInputBorder(),
                       ),
-                      items: _categories.map((value) => DropdownMenuItem(value: value, child: Text(value))).toList(),
-                      onChanged: (value) {
-                        if (value == null) return;
-                        setState(() {
-                          _category = value;
-                          _test = _visibleTests.isEmpty ? null : _visibleTests.first;
-                          _clearInputs();
-                        });
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<_TestDefinition>(
-                      value: _visibleTests.contains(test) ? test : _visibleTests.first,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'الاختبار',
-                        border: OutlineInputBorder(),
-                      ),
-                      items: _visibleTests
-                          .map((item) => DropdownMenuItem(
-                                value: item,
-                                child: Text(item.name),
+                      items: subcategoryOptions
+                          .map((option) => DropdownMenuItem(
+                                value: option.label,
+                                child: Text(option.label),
                               ))
                           .toList(),
-                      onChanged: (value) => setState(() {
-                        _test = value;
-                        _clearInputs();
-                      }),
+                      onChanged: (value) {
+                        if (value == null) return;
+                        final selected = subcategoryOptions.firstWhere((option) => option.label == value);
+                        setState(() {
+                          _scope = selected.scope;
+                          _category = selected.name;
+                          _test = _visibleTests.isEmpty ? null : _visibleTests.first;
+                          _clearInputs();
+                        });
+                      },
                     ),
+                    const SizedBox(height: 12),
+                    if (visibleTests.isNotEmpty)
+                      DropdownButtonFormField<_TestDefinition>(
+                        value: visibleTests.contains(test) ? test : visibleTests.first,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'الاختبار المتاح لهذا النوع',
+                          border: OutlineInputBorder(),
+                        ),
+                        items: visibleTests
+                            .map((item) => DropdownMenuItem(
+                                  value: item,
+                                  child: Text(item.name),
+                                ))
+                            .toList(),
+                        onChanged: (value) => setState(() {
+                          _test = value;
+                          _clearInputs();
+                        }),
+                      )
+                    else
+                      const Card(
+                        child: Padding(
+                          padding: EdgeInsets.all(12),
+                          child: Text('لا يوجد اختبار مضاف لهذا النوع حتى الآن. يمكنك إضافته من إدارة الاختبارات المخصصة، وسيظهر هنا بعد ربطه بالتصنيف الصحيح.'),
+                        ),
+                      ),
                     if (test != null) ...[
                       const SizedBox(height: 12),
                       Card(
@@ -448,8 +435,11 @@ class _TestsScreenState extends State<TestsScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               if (test.custom) const Chip(label: Text('اختبار مخصص')),
-                              Text('وحدة القياس: ${test.unit}',
+                              Text('وحدة القياس المعتمدة لهذا الاختبار: ${test.unit}',
                                   style: const TextStyle(fontWeight: FontWeight.bold)),
+                              const SizedBox(height: 4),
+                              const Text('لا يمكن تغيير الوحدة من شاشة التسجيل؛ كل اختبار يحفظ نتيجته بوحدته المحددة في بطاقة الاختبار.',
+                                  style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
                               const SizedBox(height: 6),
                               Text('عدد المحاولات: ${test.attempts}'),
                               const SizedBox(height: 6),
@@ -468,7 +458,8 @@ class _TestsScreenState extends State<TestsScreen> {
                           controller: _attempts[i],
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
                           decoration: InputDecoration(
-                            labelText: 'المحاولة ${i + 1} (${test.unit})',
+                            labelText: 'المحاولة ${i + 1} — ${test.unit}',
+                            helperText: 'أدخل قيمة رقمية بوحدة هذا الاختبار فقط: ${test.unit}',
                             border: const OutlineInputBorder(),
                           ),
                         ),

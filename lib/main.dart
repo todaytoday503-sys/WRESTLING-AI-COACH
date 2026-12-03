@@ -7,7 +7,8 @@ import 'screens/onboarding_screen.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final preferences = await SharedPreferences.getInstance();
-  final showIntroduction = !(preferences.getBool('wac_introduction_completed') ?? false);
+  final showIntroduction =
+      !(preferences.getBool('wac_introduction_completed') ?? false);
   runApp(WrestlingAiCoachApp(showIntroduction: showIntroduction));
 }
 
@@ -17,8 +18,9 @@ class WrestlingAiCoachApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const navy = Color(0xFF101D35);
-    const blue = Color(0xFF176B87);
+    const navy = Color(0xFF0B1730);
+    const blue = Color(0xFF087CFF);
+    const red = Color(0xFFFF3B30);
     return MaterialApp(
       title: 'WAC - Wrestling AI Coach',
       debugShowCheckedModeBanner: false,
@@ -27,12 +29,28 @@ class WrestlingAiCoachApp extends StatelessWidget {
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: ThemeData(
         useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(seedColor: blue, brightness: Brightness.light),
-        scaffoldBackgroundColor: const Color(0xFFF4F7FA),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: blue,
+          brightness: Brightness.light,
+        ).copyWith(
+          primary: blue,
+          secondary: red,
+          tertiary: const Color(0xFFFFA51F),
+        ),
+        scaffoldBackgroundColor: const Color(0xFFF2F5FA),
         appBarTheme: const AppBarTheme(
           backgroundColor: navy,
           foregroundColor: Colors.white,
           centerTitle: true,
+          elevation: 0,
+        ),
+        cardTheme: CardThemeData(
+          color: Colors.white,
+          elevation: 1.5,
+          margin: EdgeInsets.zero,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
         ),
         inputDecorationTheme: const InputDecorationTheme(
           border: OutlineInputBorder(),

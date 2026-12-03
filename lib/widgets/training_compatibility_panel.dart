@@ -54,6 +54,10 @@ class TrainingCompatibilityPanel extends StatelessWidget {
                 );
               }
               final report = snapshot.data!;
+              final grouped = <String, List<TrainingCompatibilityIssue>>{};
+              for (final finding in [...report.issues, ...report.warnings]) {
+                grouped.putIfAbsent(finding.categoryLabel, () => <TrainingCompatibilityIssue>[]).add(finding);
+              }
               return Padding(
                 padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                 child: Column(
@@ -62,6 +66,21 @@ class TrainingCompatibilityPanel extends StatelessWidget {
                     Text('تم فحص ' + report.checkedUnits.toString() + ' وحدة و' +
                         report.checkedExercises.toString() + ' تدريب و' +
                         report.checkedIndividualAssignments.toString() + ' تخصيص فردي.'),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        Chip(
+                          avatar: const Icon(Icons.error_outline, color: Colors.red, size: 18),
+                          label: Text('ملاحظات مانعة: ' + report.issues.length.toString()),
+                        ),
+                        Chip(
+                          avatar: const Icon(Icons.info_outline, color: Colors.orange, size: 18),
+                          label: Text('تنبيهات للمراجعة: ' + report.warnings.length.toString()),
+                        ),
+                      ],
+                    ),
                     Text('توزيعات زمنية غير مكتملة: ' +
                         report.incompleteTimeBreakdowns.toString() +
                         ' • توزيعات بها قيم تحتاج تصحيحًا: ' +
@@ -81,25 +100,37 @@ class TrainingCompatibilityPanel extends StatelessWidget {
                       const ListTile(
                         dense: true,
                         leading: Icon(Icons.check_circle_outline, color: Colors.green),
-                        title: Text('لا توجد تعارضات تنظيمية مانعة وفق الفحوص الحالية.'),
+                        title: Text('لا توجد ملاحظات مانعة وفق الفحوص التنظيمية الحالية.'),
                       ),
-                    for (final issue in report.issues)
-                      ListTile(
-                        dense: true,
-                        leading: const Icon(Icons.error_outline, color: Colors.red),
-                        title: Text(issue.title),
-                        subtitle: Text(issue.detail),
-                      ),
-                    for (final warning in report.warnings)
-                      ListTile(
-                        dense: true,
-                        leading: const Icon(Icons.info_outline, color: Colors.orange),
-                        title: Text(warning.title),
-                        subtitle: Text(warning.detail),
+                    for (final entry in grouped.entries)
+                      ExpansionTile(
+                        tilePadding: EdgeInsets.zero,
+                        title: Text(entry.key),
+                        subtitle: Text(
+                          'ملاحظات مانعة: ' +
+                          entry.value.where((item) => item.blocking).length.toString() +
+                          ' • تنبيهات: ' +
+                          entry.value.where((item) => !item.blocking).length.toString(),
+                        ),
+                        children: [
+                          for (final finding in entry.value)
+                            ListTile(
+                              dense: true,
+                              isThreeLine: true,
+                              leading: Icon(
+                                finding.blocking ? Icons.error_outline : Icons.info_outline,
+                                color: finding.blocking ? Colors.red : Colors.orange,
+                              ),
+                              title: Text(finding.title),
+                              subtitle: Text(
+                                finding.detail + '\nخطوة المراجعة: ' + finding.coachReviewStep,
+                              ),
+                            ),
+                        ],
                       ),
                     const Divider(),
                     const Text(
-                      'هذه مراجعة تنظيمية أولية وليست حكمًا على الملاءمة العلمية أو سلامة الجرعات. لا يعتمد النظام البرنامج تلقائيًا؛ يراجع المدرب جميع النتائج ويتخذ قرار الاعتماد.',
+                      'التصنيفات وخطوات المراجعة أدوات تنظيمية لمساعدة المدرب على فهم الملاحظة. لا تمثل حكمًا على الملاءمة العلمية أو سلامة الجرعات، ولا يعتمد النظام البرنامج تلقائيًا؛ يراجع المدرب النتائج ويتخذ قرار الاعتماد.',
                       style: TextStyle(fontSize: 12, color: Colors.blueGrey),
                     ),
                   ],

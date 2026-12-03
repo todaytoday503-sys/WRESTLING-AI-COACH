@@ -80,7 +80,8 @@ class TrainingCompatibilityEngine {
     var checkedIndividualAssignments = 0;
     for (final session in sessions) {
       final sessionId = session['id'] as int;
-      final label = session['session_date']?.toString() ?? ('وحدة ' + sessionId.toString());
+      final sessionDate = session['session_date']?.toString() ?? 'تاريخ غير محدد';
+      final label = sessionDate + ' (وحدة ' + sessionId.toString() + ')';
       final duration = session['duration_minutes'] as int? ?? 0;
       final warmup = session['warmup_minutes'] as int?;
       final main = session['main_minutes'] as int?;

@@ -180,6 +180,13 @@ class _TestsScreenState extends State<TestsScreen> {
       _message('هذا الاختبار غير متاح لمرحلة البراعم في البطارية الحالية');
       return;
     }
+    final selectedBranch = PhysicalCapacityTaxonomy.classify(_test!.category);
+    if (selectedBranch.capacity != _capacity ||
+        selectedBranch.scope != _scope ||
+        selectedBranch.subcategory != _category) {
+      _message('الاختبار لا يتبع التصنيف المحدد؛ أعد اختيار النوع والاختبار');
+      return;
+    }
 
     final values = _attempts
         .take(_test!.attempts)
@@ -278,7 +285,9 @@ class _TestsScreenState extends State<TestsScreen> {
             await Navigator.push(context, MaterialPageRoute(builder: (_) => const TestCatalogScreen()));
             await _loadAthletes();
             if (mounted) setState(() {
-              if (_visibleTests.isNotEmpty && !_visibleTests.contains(_test)) _test = _visibleTests.first;
+              _test = _visibleTests.isEmpty
+                  ? null
+                  : (_visibleTests.contains(_test) ? _test : _visibleTests.first);
             });
           },
         ),
@@ -315,7 +324,9 @@ class _TestsScreenState extends State<TestsScreen> {
                           .toList(),
                       onChanged: (value) => setState(() {
                         _selected = value;
-                        if (_visibleTests.isNotEmpty && !_visibleTests.contains(_test)) _test = _visibleTests.first;
+                        _test = _visibleTests.isEmpty
+                            ? null
+                            : (_visibleTests.contains(_test) ? _test : _visibleTests.first);
                         _clearInputs();
                       }),
                     ),

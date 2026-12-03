@@ -583,13 +583,16 @@ class _TrainingScreenState extends State<TrainingScreen> {
               contentPadding: EdgeInsets.zero, title: const Text('أوافق على اعتماد الوحدة وأتحمل مسؤولية قرار تطبيقها.'),
               onChanged: (value) => setDialog(() => acceptedResponsibility = value ?? false)),
           ],
-          TextField(controller: notes, maxLines: 3, decoration: const InputDecoration(labelText: 'ملاحظات المراجعة')),
+          TextField(controller: notes, maxLines: 3,
+            onChanged: (_) => setDialog(() {}),
+            decoration: InputDecoration(labelText: action == 'reject' ? 'سبب الرفض المطلوب *' : 'ملاحظات المراجعة')),
         ])),
         actions: [
           TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),
           FilledButton(
             onPressed: coach.text.trim().isNotEmpty &&
-                (action != 'approve' || (acknowledgedRead && acceptedResponsibility))
+                (action != 'approve' || (acknowledgedRead && acceptedResponsibility)) &&
+                (action != 'reject' || notes.text.trim().isNotEmpty)
                 ? ()=>Navigator.pop(ctx,true) : null,
             child:Text(action == 'approve' ? 'أوافق وأعتمد الوحدة' : action == 'reject' ? 'تأكيد الرفض' : 'إرسال')),
         ],
@@ -663,13 +666,16 @@ class _TrainingScreenState extends State<TrainingScreen> {
               contentPadding: EdgeInsets.zero, title: const Text('أوافق على اعتماد البرنامج وأتحمل مسؤولية قرار تطبيقه.'),
               onChanged: (value) => setDialog(() => acceptedResponsibility = value ?? false)),
           ],
-          TextField(controller: notes, maxLines: 3, decoration: const InputDecoration(labelText: 'ملاحظات المراجعة')),
+          TextField(controller: notes, maxLines: 3,
+            onChanged: (_) => setDialog(() {}),
+            decoration: InputDecoration(labelText: action == 'reject' ? 'سبب الرفض المطلوب *' : 'ملاحظات المراجعة')),
         ])),
         actions: [
           TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),
           FilledButton(
             onPressed: coach.text.trim().isNotEmpty &&
-                (action != 'approve' || (acknowledgedRead && acceptedResponsibility))
+                (action != 'approve' || (acknowledgedRead && acceptedResponsibility)) &&
+                (action != 'reject' || notes.text.trim().isNotEmpty)
                 ? ()=>Navigator.pop(ctx,true) : null,
             child:Text(action == 'approve' ? 'أوافق وأعتمد البرنامج' : action == 'reject' ? 'تأكيد الرفض' : 'إرسال')),
         ],

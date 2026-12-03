@@ -47,6 +47,18 @@ void main() {
       expect(PhysicalCapacityTaxonomy.classify('القوة العضلية العامة').subcategory, 'القوة القصوى');
     });
 
+    test('maps all newly approved test categories to the exact approved subcategories', () {
+      expect(PhysicalCapacityTaxonomy.classify('التحمل العام').subcategory, 'التحمل العام');
+      expect(PhysicalCapacityTaxonomy.classify('التحمل الخاص بالمصارعة').subcategory, 'التحمل الخاص');
+      expect(PhysicalCapacityTaxonomy.classify('سرعة رد الفعل').subcategory, 'سرعة رد الفعل');
+      expect(PhysicalCapacityTaxonomy.classify('السرعة الحركية').subcategory, 'السرعة الحركية');
+      expect(PhysicalCapacityTaxonomy.classify('السرعة الانتقالية').subcategory, 'السرعة الانتقالية');
+      expect(PhysicalCapacityTaxonomy.classify('الرشاقة العامة').subcategory, 'الرشاقة العامة');
+      expect(PhysicalCapacityTaxonomy.classify('الرشاقة الخاصة بالمصارعة').subcategory, 'الرشاقة الخاصة بالمصارعة');
+      expect(PhysicalCapacityTaxonomy.classify('المرونة الخاصة الإيجابية').subcategory, 'المرونة الخاصة الإيجابية');
+      expect(PhysicalCapacityTaxonomy.classify('المرونة الخاصة السلبية').subcategory, 'المرونة الخاصة السلبية');
+    });
+
     test('defines units as test-dependent examples for all five capacities', () {
       for (final capacity in PhysicalCapacityTaxonomy.capacities) {
         expect(PhysicalCapacityTaxonomy.measurementUnits[capacity], isNotEmpty);

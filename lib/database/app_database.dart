@@ -1644,7 +1644,7 @@ class AppDatabase {
   ];
 
   Future<void> ensureReferenceCatalogEntries() async {
-    final db = await database;
+    final db = _database!;
     final now = DateTime.now().toIso8601String();
     await db.transaction((txn) async {
       for (final source in _userReferenceCatalog) {

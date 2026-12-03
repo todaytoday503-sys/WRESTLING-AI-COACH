@@ -3294,8 +3294,17 @@ class AppDatabase {
   }
 
   Future<List<Map<String, Object?>>> getDemoCycleRuns({int limit = 30}) async {
-    return (await database).query('demo_cycle_runs',
-      orderBy: 'created_at DESC, id DESC', limit: limit);
+    final safeLimit = limit.clamp(1, 200);
+    return (await database).rawQuery('''
+      SELECT d.*
+      FROM demo_cycle_runs d
+      INNER JOIN demo_seed_registry r
+        ON r.entity_id = d.athlete_id
+       AND r.seed_key = ?
+       AND r.entity_type = 'athlete'
+      ORDER BY d.created_at DESC, d.id DESC
+      LIMIT ?
+    ''', [_demoSeedKey, safeLimit]);
   }
 
   /// Saves the athlete's post-session rating of perceived exertion (0-10).

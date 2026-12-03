@@ -2768,9 +2768,12 @@ class AppDatabase {
     if (approve && (!acknowledgedRead || !acceptedResponsibility)) {
       throw StateError('يلزم إقرار المدرب بقراءة البرنامج وتحمل مسؤولية قرار اعتماده وتطبيقه');
     }
+    if (!approve && (notes?.trim().isEmpty ?? true)) {
+      throw ArgumentError('سبب رفض البرنامج مطلوب حتى يتمكن المدرب من تعديله وإعادة إرساله');
+    }
     final recordedNotes = approve
-        ? '${notes?.trim() ?? ''}\\nإقرار المدرب: قرأت البرنامج وراجعته، وأتحمل مسؤولية قرار اعتماده وتطبيقه.'
-        : notes?.trim();
+        ? '${notes?.trim() ?? ''}\nإقرار المدرب: قرأت البرنامج وراجعته، وأتحمل مسؤولية قرار اعتماده وتطبيقه.'
+        : notes!.trim();
     final db = await database;
     final now = DateTime.now().toIso8601String();
     await db.transaction((txn) async {
@@ -2997,9 +3000,12 @@ class AppDatabase {
     if (approve && (!acknowledgedRead || !acceptedResponsibility)) {
       throw StateError('يلزم إقرار المدرب بقراءة الوحدة وتحمل مسؤولية قرار اعتمادها وتطبيقها');
     }
+    if (!approve && (notes?.trim().isEmpty ?? true)) {
+      throw ArgumentError('سبب رفض الوحدة مطلوب حتى يتمكن المدرب من تعديلها وإعادة إرسالها');
+    }
     final recordedNotes = approve
-        ? '${notes?.trim() ?? ''}\\nإقرار المدرب: قرأت الوحدة وراجعت محتوياتها، وأتحمل مسؤولية قرار اعتمادها وتطبيقها.'
-        : notes?.trim();
+        ? '${notes?.trim() ?? ''}\nإقرار المدرب: قرأت الوحدة وراجعت محتوياتها، وأتحمل مسؤولية قرار اعتمادها وتطبيقها.'
+        : notes!.trim();
     final db = await database;
     final now = DateTime.now().toIso8601String();
     await db.transaction((txn) async {

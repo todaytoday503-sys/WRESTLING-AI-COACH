@@ -62,6 +62,10 @@ class TrainingCompatibilityPanel extends StatelessWidget {
                     Text('تم فحص ' + report.checkedUnits.toString() + ' وحدة و' +
                         report.checkedExercises.toString() + ' تدريب و' +
                         report.checkedIndividualAssignments.toString() + ' تخصيص فردي.'),
+                    Text('توزيعات زمنية غير مكتملة: ' +
+                        report.incompleteTimeBreakdowns.toString() +
+                        ' • توزيعات بها قيم تحتاج تصحيحًا: ' +
+                        report.invalidTimeBreakdowns.toString()),
                     if (report.checkedIndividualAssignments == 0)
                       const Padding(
                         padding: EdgeInsets.symmetric(vertical: 6),

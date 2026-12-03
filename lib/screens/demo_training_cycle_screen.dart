@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../database/app_database.dart';
@@ -64,11 +66,14 @@ class _DemoTrainingCycleScreenState extends State<DemoTrainingCycleScreen> {
   final TextEditingController _followUpController = TextEditingController();
   Map<String, Object?>? _comparison;
   bool _loadingProfile = false;
+  bool _savingRun = false;
+  List<Map<String, Object?>> _savedRuns = [];
 
   @override
   void initState() {
     super.initState();
     _roster = AppDatabase.instance.getDemoAthletes();
+    _loadSavedRuns();
   }
 
   @override
@@ -79,6 +84,110 @@ class _DemoTrainingCycleScreenState extends State<DemoTrainingCycleScreen> {
 
   Map<String, Object> get _selectedModel =>
       _models.firstWhere((model) => model['title'] == _modelTitle);
+
+  Future<void> _loadSavedRuns() async {
+    try {
+      final rows = await AppDatabase.instance.getDemoCycleRuns();
+      if (mounted) setState(() => _savedRuns = rows);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر تحميل سجل السيناريوهات التجريبية: $error')),
+        );
+      }
+    }
+  }
+
+  Future<void> _saveCurrentRun() async {
+    if (_profile == null || _athleteId == null || _savingRun) return;
+    final athlete = _profile!['athlete'] as Map<String, Object?>;
+    final selectedTest = _selectedTest;
+    final hasComparison = _comparison != null && selectedTest != null;
+    setState(() => _savingRun = true);
+    try {
+      await AppDatabase.instance.saveDemoCycleRun(
+        athleteId: _athleteId!,
+        athleteName: athlete['name']?.toString() ?? 'مصارع تجريبي',
+        wrestlingStyle: athlete['wrestling_style']?.toString() ?? 'غير محدد',
+        modelTitle: _modelTitle,
+        modelSnapshot: _selectedModel,
+        selectedGoals: _selectedGoals.toList()..sort(),
+        rpe: _rpe.toDouble(),
+        actualDurationMinutes: _duration,
+        selectedTestName: hasComparison ? selectedTest['test_name']?.toString() : null,
+        baselineValue: hasComparison ? (selectedTest['result_value'] as num?)?.toDouble() : null,
+        followUpValue: hasComparison ? double.tryParse(_followUpController.text.trim()) : null,
+        comparison: _comparison,
+      );
+      await _loadSavedRuns();
+      if (!mounted) return;
+      setState(() => _savingRun = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم حفظ السيناريو في سجل تجريبي منفصل عن سجلات اللاعبين الحقيقية.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _savingRun = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تعذر حفظ السيناريو: $error')),
+      );
+    }
+  }
+
+  Future<void> _restoreSavedRun(Map<String, Object?> run) async {
+    final athleteId = run['athlete_id'] as int?;
+    if (athleteId == null) return;
+    await _selectAthlete(athleteId);
+    if (!mounted || _profile == null) return;
+    final modelTitle = run['model_title']?.toString() ?? _models.first['title'] as String;
+    final modelExists = _models.any((model) => model['title'] == modelTitle);
+    final goals = (jsonDecode(run['selected_goals_json']?.toString() ?? '[]') as List)
+        .map((value) => value.toString()).toList();
+    final snapshot = run['comparison_json']?.toString();
+    final comparison = snapshot == null
+        ? null
+        : Map<String, Object?>.from(jsonDecode(snapshot) as Map);
+    final tests = _latestTests((_profile!['tests'] as List).cast<Map<String, Object?>>());
+    final testName = run['selected_test_name']?.toString();
+    final matchingTests = testName == null
+        ? <Map<String, Object?>>[]
+        : tests.where((test) => test['test_name'] == testName).toList();
+    final selectedTest = matchingTests.isEmpty ? null : matchingTests.first;
+    setState(() {
+      _modelTitle = modelExists ? modelTitle : _models.first['title'] as String;
+      _selectedGoals
+        ..clear()
+        ..addAll(goals);
+      _rpe = (run['rpe'] as num?)?.round().clamp(0, 10).toInt() ?? 5;
+      _duration = (run['actual_duration_minutes'] as num?)?.toInt() ?? 45;
+      _selectedTest = selectedTest;
+      _comparison = comparison;
+      _followUpController.text = run['follow_up_value']?.toString() ?? '';
+    });
+  }
+
+  Widget _savedRunsPanel() {
+    if (_savedRuns.isEmpty) {
+      return const Text('لم تحفظ سيناريوهات تجريبية بعد. يمكنك حفظ السيناريو الحالي ثم العودة إليه لاحقًا.');
+    }
+    return Column(
+      children: _savedRuns.map((run) {
+        final date = DateTime.tryParse(run['created_at']?.toString() ?? '');
+        final dateLabel = date == null
+            ? 'تاريخ غير متاح'
+            : '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year} ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+        return Card(
+          child: ListTile(
+            leading: const Icon(Icons.history),
+            title: Text('${run['athlete_name']} • ${run['model_title']}'),
+            subtitle: Text('$dateLabel • الحمل ${run['session_load']} AU'),
+            trailing: const Icon(Icons.restore),
+            onTap: () => _restoreSavedRun(run),
+          ),
+        );
+      }).toList(),
+    );
+  }
 
   List<Map<String, Object?>> _latestTests(List<Map<String, Object?>> tests) {
     final latest = <String, Map<String, Object?>>{};
@@ -330,6 +439,12 @@ class _DemoTrainingCycleScreenState extends State<DemoTrainingCycleScreen> {
         'قيمة حسابية للتدريب على الواجهة فقط، وليست حدًا آمنًا أو توصية حمل ولا تُحفظ في سجلات التدريب الحقيقية.',
         style: TextStyle(fontSize: 12, color: Colors.blueGrey),
       ),
+      const SizedBox(height: 10),
+      FilledButton.icon(
+        onPressed: _profile == null || _savingRun ? null : _saveCurrentRun,
+        icon: const Icon(Icons.save_outlined),
+        label: Text(_savingRun ? 'جارٍ حفظ السيناريو...' : 'حفظ السيناريو التجريبي'),
+      ),
     ],
   );
 
@@ -419,7 +534,7 @@ class _DemoTrainingCycleScreenState extends State<DemoTrainingCycleScreen> {
                 Expanded(child: Text('بيئة افتراضية معزولة', style: TextStyle(fontWeight: FontWeight.bold))),
               ]),
               SizedBox(height: 6),
-              Text('كل البيانات والاختيارات والحمل وإعادة القياس في هذه الشاشة تجريبية. لا تُنشأ برامج حقيقية ولا تُحفظ نتائج المحاكاة في قاعدة بيانات اللاعبين.'),
+              Text('كل البيانات والاختيارات والحمل وإعادة القياس في هذه الشاشة تجريبية. يمكن حفظ السيناريوهات في سجل منفصل لاستعادتها لاحقًا، دون إنشاء برامج حقيقية أو تغيير سجلات التدريب والاختبارات الفعلية.'),
             ]),
           ),
         ),
@@ -456,7 +571,18 @@ class _DemoTrainingCycleScreenState extends State<DemoTrainingCycleScreen> {
             label: const Text('إنشاء وعرض التقرير التجريبي'),
           ),
         ]),
-        _panel('8. ملخص السيناريو', [
+        _panel('8. السيناريوهات التجريبية المحفوظة', [
+          _savedRunsPanel(),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: _loadSavedRuns,
+              icon: const Icon(Icons.refresh),
+              label: const Text('تحديث السجل'),
+            ),
+          ),
+        ]),
+        _panel('9. ملخص السيناريو', [
           Text('المصارع: ${_profile?['athlete'] is Map ? (_profile!['athlete'] as Map)['name'] : 'لم يتم الاختيار'}'),
           Text('النموذج: $_modelTitle'),
           Text('الأهداف المختارة: ${_selectedGoals.isEmpty ? 'لم يتم اختيار أهداف' : _selectedGoals.join('، ')}'),

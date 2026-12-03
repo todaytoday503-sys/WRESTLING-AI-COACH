@@ -429,7 +429,7 @@ class _DemoTrainingCycleScreenState extends State<DemoTrainingCycleScreen> {
         _panel('4. مثال برنامج تدريبي ووحدة كاملة', [_programBlueprint()]),
         _panel('5. محاكاة متابعة الحمل', [_loadSimulation()]),
         _panel('6. إعادة القياس والمقارنة', [_remeasurement()]),
-        _panel('8. التقرير التحليلي التجريبي الموحد', [
+        _panel('7. التقرير التحليلي التجريبي الموحد', [
           const Text('يجمع التقرير بيانات المصارع والاختبارات والأهداف والنموذج التدريبي والحمل والمقارنة الرقمية المتاحة.'),
           const SizedBox(height: 8),
           FilledButton.icon(
@@ -456,7 +456,7 @@ class _DemoTrainingCycleScreenState extends State<DemoTrainingCycleScreen> {
             label: const Text('إنشاء وعرض التقرير التجريبي'),
           ),
         ]),
-        _panel('7. ملخص السيناريو', [
+        _panel('8. ملخص السيناريو', [
           Text('المصارع: ${_profile?['athlete'] is Map ? (_profile!['athlete'] as Map)['name'] : 'لم يتم الاختيار'}'),
           Text('النموذج: $_modelTitle'),
           Text('الأهداف المختارة: ${_selectedGoals.isEmpty ? 'لم يتم اختيار أهداف' : _selectedGoals.join('، ')}'),

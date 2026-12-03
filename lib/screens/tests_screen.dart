@@ -114,7 +114,7 @@ class _TestsScreenState extends State<TestsScreen> {
   List<Athlete> _athletes = [];
   List<Map<String, Object?>> _customTests = [];
   final List<TextEditingController> _attempts =
-      List.generate(3, (_) => TextEditingController());
+      List.generate(5, (_) => TextEditingController());
   final TextEditingController _notes = TextEditingController();
   final TextEditingController _conditions = TextEditingController();
   String _stage = 'براعم';

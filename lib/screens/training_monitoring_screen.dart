@@ -299,7 +299,7 @@ class _TrainingMonitoringScreenState extends State<TrainingMonitoringScreen> {
                   ]),
                   const SizedBox(height: 8),
                   if (actual != null && planned > 0) ...[
-                    LinearProgressIndicator(value: ratio, minHeight: 7),
+                    LinearProgressIndicator(value: timeRatio, minHeight: 7),
                     const SizedBox(height: 5),
                     Text('زمن التنفيذ المسجل مقارنة بالزمن المخطط: ${_number(actual/planned*100,digits:0)}%'),
                   ] else

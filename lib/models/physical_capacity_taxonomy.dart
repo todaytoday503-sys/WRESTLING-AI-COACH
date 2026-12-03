@@ -77,6 +77,22 @@ class PhysicalCapacityTaxonomy {
       capacity: 'التحمل', scope: 'خاصة بالمصارعة', subcategory: 'التحمل الخاص'),
   };
 
+    'التحمل العام': PhysicalCapacityBranch(
+      capacity: 'التحمل', scope: '', subcategory: 'التحمل العام'),
+    'التحمل الخاص بالمصارعة': PhysicalCapacityBranch(
+      capacity: 'التحمل', scope: '', subcategory: 'التحمل الخاص'),
+    'سرعة رد الفعل': PhysicalCapacityBranch(
+      capacity: 'السرعة', scope: '', subcategory: 'سرعة رد الفعل'),
+    'السرعة الحركية': PhysicalCapacityBranch(
+      capacity: 'السرعة', scope: '', subcategory: 'السرعة الحركية'),
+    'السرعة الانتقالية': PhysicalCapacityBranch(
+      capacity: 'السرعة', scope: '', subcategory: 'السرعة الانتقالية'),
+    'الرشاقة الخاصة بالمصارعة': PhysicalCapacityBranch(
+      capacity: 'الرشاقة', scope: '', subcategory: 'الرشاقة الخاصة بالمصارعة'),
+    'المرونة الخاصة الإيجابية': PhysicalCapacityBranch(
+      capacity: 'المرونة', scope: '', subcategory: 'المرونة الخاصة الإيجابية'),
+    'المرونة الخاصة السلبية': PhysicalCapacityBranch(
+      capacity: 'المرونة', scope: '', subcategory: 'المرونة الخاصة السلبية'),
   static PhysicalCapacityBranch classify(String testCategory) =>
       _categories[testCategory] ??
       PhysicalCapacityBranch(

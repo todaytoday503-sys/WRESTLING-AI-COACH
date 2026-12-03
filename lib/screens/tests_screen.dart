@@ -13,7 +13,7 @@ class _SubcategoryOption {
 
   const _SubcategoryOption(this.scope, this.name);
 
-  String get label => '$name — $scope';
+  String get label => scope.isEmpty ? name : '$name — $scope';
 }
 
 class _TestDefinition {
@@ -182,7 +182,6 @@ class _TestsScreenState extends State<TestsScreen> {
     }
     final selectedBranch = PhysicalCapacityTaxonomy.classify(_test!.category);
     if (selectedBranch.capacity != _capacity ||
-        selectedBranch.scope != _scope ||
         selectedBranch.subcategory != _category) {
       _message('الاختبار لا يتبع التصنيف المحدد؛ أعد اختيار النوع والاختبار');
       return;
@@ -351,8 +350,8 @@ class _TestsScreenState extends State<TestsScreen> {
                             _capacity = _capacities.first;
                           }
                           final options = _subcategoryOptions;
-                          if (!options.any((option) => option.scope == _scope && option.name == _category)) {
-                            _scope = options.isEmpty ? 'عامة' : options.first.scope;
+                          if (!options.any((option) => option.name == _category)) {
+                            _scope = options.isEmpty ? '' : options.first.scope;
                             _category = options.isEmpty ? '' : options.first.name;
                           }
                           _test = _visibleTests.isEmpty ? null : _visibleTests.first;
@@ -374,7 +373,7 @@ class _TestsScreenState extends State<TestsScreen> {
                         setState(() {
                           _capacity = value;
                           final options = _subcategoryOptions;
-                          _scope = options.isEmpty ? 'عامة' : options.first.scope;
+                          _scope = options.isEmpty ? '' : options.first.scope;
                           _category = options.isEmpty ? '' : options.first.name;
                           _test = _visibleTests.isEmpty ? null : _visibleTests.first;
                           _clearInputs();
@@ -388,8 +387,8 @@ class _TestsScreenState extends State<TestsScreen> {
                           : (subcategoryOptions.isEmpty ? null : subcategoryOptions.first.label),
                       isExpanded: true,
                       decoration: const InputDecoration(
-                        labelText: 'العنصر الفرعي / نوع القدرة',
-                        helperText: 'تظهر الأنواع التابعة للعنصر الرئيسي المختار، مع توضيح العام والخاص بالمصارعة.',
+                        labelText: 'العنصر الفرعي',
+                        helperText: 'اختر عنصرًا فرعيًا من القائمة المعتمدة لهذا العنصر البدني.',
                         border: OutlineInputBorder(),
                       ),
                       items: subcategoryOptions

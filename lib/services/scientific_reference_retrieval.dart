@@ -132,8 +132,8 @@ class ScientificReferenceRetrieval {
     }
     if (index < 0) return text.trim().substring(
       0, text.trim().length > 240 ? 240 : text.trim().length);
-    final start = (index - 90).clamp(0, text.length);
-    final end = (index + 150).clamp(0, text.length);
+    final start = (index - 90).clamp(0, text.length).toInt();
+    final end = (index + 150).clamp(0, text.length).toInt();
     final prefix = start > 0 ? '…' : '';
     final suffix = end < text.length ? '…' : '';
     return '$prefix${text.substring(start, end).trim()}$suffix';

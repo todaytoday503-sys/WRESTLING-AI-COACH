@@ -79,8 +79,6 @@ class PhysicalCapacityTaxonomy {
 
     'التحمل العام': PhysicalCapacityBranch(
       capacity: 'التحمل', scope: '', subcategory: 'التحمل العام'),
-    'التحمل الخاص بالمصارعة': PhysicalCapacityBranch(
-      capacity: 'التحمل', scope: '', subcategory: 'التحمل الخاص'),
     'سرعة رد الفعل': PhysicalCapacityBranch(
       capacity: 'السرعة', scope: '', subcategory: 'سرعة رد الفعل'),
     'السرعة الحركية': PhysicalCapacityBranch(

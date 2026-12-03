@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../database/app_database.dart';
 import '../models/athlete.dart';
+import '../models/physical_capacity_taxonomy.dart';
 import 'test_catalog_screen.dart';
 
 class _TestDefinition {
@@ -79,7 +80,9 @@ class _TestsScreenState extends State<TestsScreen> {
   final TextEditingController _notes = TextEditingController();
   final TextEditingController _conditions = TextEditingController();
   String _stage = 'براعم';
-  String _category = 'القدرة العضلية العامة';
+  String _capacity = 'القوة العضلية';
+  String _scope = 'عامة';
+  String _category = 'القوة المميزة بالسرعة (القدرة العضلية)';
   String _invalidAttempt = 'لا توجد';
   _TestDefinition? _test;
   bool _loading = true;
@@ -111,11 +114,29 @@ class _TestsScreenState extends State<TestsScreen> {
     ];
   }
 
-  List<String> get _categories =>
-      _stageTests.map((e) => e.category).toSet().toList();
+  List<String> get _capacities => _stageTests
+      .map((e) => PhysicalCapacityTaxonomy.classify(e.category).capacity)
+      .toSet().toList();
 
-  List<_TestDefinition> get _visibleTests =>
-      _stageTests.where((e) => e.category == _category).toList();
+  List<String> get _scopes => _stageTests
+      .where((e) => PhysicalCapacityTaxonomy.classify(e.category).capacity == _capacity)
+      .map((e) => PhysicalCapacityTaxonomy.classify(e.category).scope)
+      .toSet().toList();
+
+  List<String> get _categories => _stageTests
+      .where((e) {
+        final branch = PhysicalCapacityTaxonomy.classify(e.category);
+        return branch.capacity == _capacity && branch.scope == _scope;
+      })
+      .map((e) => PhysicalCapacityTaxonomy.classify(e.category).subcategory)
+      .toSet().toList();
+
+  List<_TestDefinition> get _visibleTests => _stageTests.where((e) {
+    final branch = PhysicalCapacityTaxonomy.classify(e.category);
+    return branch.capacity == _capacity &&
+        branch.scope == _scope &&
+        branch.subcategory == _category;
+  }).toList();
 
   @override
   void initState() {
@@ -190,6 +211,7 @@ class _TestsScreenState extends State<TestsScreen> {
         testName: _test!.name,
         valuesJson: jsonEncode({
           'category': _test!.category,
+          ...PhysicalCapacityTaxonomy.classify(_test!.category).toMap(),
           'custom_test': _test!.custom,
           'custom_test_id': _test!.customId,
           'test_age_group': _test!.ageGroup,
@@ -239,6 +261,8 @@ class _TestsScreenState extends State<TestsScreen> {
   @override
   Widget build(BuildContext context) {
     final test = _test;
+    final branchOptions = PhysicalCapacityTaxonomy.subcategories[_capacity]?[_scope] ?? const <String>[];
+    final measurementUnits = PhysicalCapacityTaxonomy.measurementUnits[_capacity] ?? const <String>[];
     return Scaffold(
       appBar: AppBar(title: const Text('البطارية البدنية'), actions: [
         IconButton(
@@ -306,6 +330,12 @@ class _TestsScreenState extends State<TestsScreen> {
                         if (value == null) return;
                         setState(() {
                           _stage = value;
+                          if (!_capacities.contains(_capacity) && _capacities.isNotEmpty) {
+                            _capacity = _capacities.first;
+                          }
+                          if (!_scopes.contains(_scope) && _scopes.isNotEmpty) {
+                            _scope = _scopes.first;
+                          }
                           if (!_categories.contains(_category) && _categories.isNotEmpty) {
                             _category = _categories.first;
                           }
@@ -316,23 +346,75 @@ class _TestsScreenState extends State<TestsScreen> {
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
-                      value: _category,
+                      value: _capacities.contains(_capacity) ? _capacity : (_capacities.isEmpty ? null : _capacities.first),
                       isExpanded: true,
                       decoration: const InputDecoration(
-                        labelText: 'مجال الاختبار',
+                        labelText: 'القدرة البدنية الرئيسية',
                         border: OutlineInputBorder(),
                       ),
-                      items: _categories
-                          .map((category) => DropdownMenuItem(
-                                value: category,
-                                child: Text(category),
-                              ))
-                          .toList(),
+                      items: _capacities.map((value) => DropdownMenuItem(value: value, child: Text(value))).toList(),
+                      onChanged: (value) {
+                        if (value == null) return;
+                        setState(() {
+                          _capacity = value;
+                          _scope = _scopes.isEmpty ? 'عامة' : _scopes.first;
+                          _category = _categories.isEmpty ? '' : _categories.first;
+                          _test = _visibleTests.isEmpty ? null : _visibleTests.first;
+                          _clearInputs();
+                        });
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      value: _scopes.contains(_scope) ? _scope : (_scopes.isEmpty ? null : _scopes.first),
+                      decoration: const InputDecoration(
+                        labelText: 'التصنيف الفرعي',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: _scopes.map((value) => DropdownMenuItem(value: value, child: Text(value))).toList(),
+                      onChanged: (value) {
+                        if (value == null) return;
+                        setState(() {
+                          _scope = value;
+                          _category = _categories.isEmpty ? '' : _categories.first;
+                          _test = _visibleTests.isEmpty ? null : _visibleTests.first;
+                          _clearInputs();
+                        });
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    if (branchOptions.isNotEmpty)
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('عناصر هذا التصنيف: ${branchOptions.join(' • ')}'),
+                              const SizedBox(height: 6),
+                              Text('وحدات القياس الشائعة حسب الاختبار: ${measurementUnits.join(' • ')}',
+                                style: const TextStyle(color: Colors.blueGrey)),
+                              const SizedBox(height: 4),
+                              const Text('الوحدة المسجلة فعليًا هي الوحدة المحددة في بروتوكول الاختبار المختار.',
+                                style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    const SizedBox(height: 8),
+                    DropdownButtonFormField<String>(
+                      value: _categories.contains(_category) ? _category : (_categories.isEmpty ? null : _categories.first),
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'القدرة الفرعية / مجال الاختبار',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: _categories.map((value) => DropdownMenuItem(value: value, child: Text(value))).toList(),
                       onChanged: (value) {
                         if (value == null) return;
                         setState(() {
                           _category = value;
-                          _test = _visibleTests.first;
+                          _test = _visibleTests.isEmpty ? null : _visibleTests.first;
                           _clearInputs();
                         });
                       },

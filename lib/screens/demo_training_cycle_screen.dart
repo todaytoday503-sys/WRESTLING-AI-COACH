@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../database/app_database.dart';
 import '../services/demo_measurement_comparison.dart';
+import '../services/demo_training_blueprint.dart';
 
 class DemoTrainingCycleScreen extends StatefulWidget {
   const DemoTrainingCycleScreen({super.key});
@@ -237,6 +238,68 @@ class _DemoTrainingCycleScreenState extends State<DemoTrainingCycleScreen> {
     ]);
   }
 
+
+  Widget _programBlueprint() {
+    final program = DemoTrainingBlueprint.program;
+    final blocks = DemoTrainingBlueprint.unitBlocks;
+    final total = DemoTrainingBlueprint.unitDurationMinutes;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(program['title'] as String,
+            style: const TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 4),
+        Text('المدة: ${program['weeks']} أسابيع • ${program['sessionsPerWeek']} وحدات أسبوعيًا • نموذج تعليمي افتراضي'),
+        const SizedBox(height: 8),
+        const Text('مراحل المثال وتدرج محتواه:',
+            style: TextStyle(fontWeight: FontWeight.w600)),
+        ...DemoTrainingBlueprint.phases.map((phase) => Card(
+          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+          child: ListTile(
+            dense: true,
+            title: Text('${phase['name']} • الأسابيع ${phase['weeks']}'),
+            subtitle: Text(phase['focus'] as String),
+          ),
+        )),
+        const Divider(),
+        Text('توزيع الوحدة النموذجية ($total دقيقة)',
+            style: const TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 4),
+        ...blocks.map((block) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(child: Text(block['title'] as String,
+                      style: const TextStyle(fontWeight: FontWeight.w600))),
+                  Text('${block['minutes']} د',
+                      style: const TextStyle(fontWeight: FontWeight.bold)),
+                ],
+              ),
+              Text(block['content'] as String),
+              Text('مثال جرعة/تنظيم: ${block['dose']}',
+                  style: const TextStyle(fontSize: 12, color: Colors.blueGrey)),
+            ],
+          ),
+        )),
+        const Divider(),
+        const Text(
+          'سبب اختيار هذا المثال: يوضح الانتقال من الإعداد الحركي إلى تعلم المهارة ثم الاستجابة لمثير وموقف مقيد، مع وقت للملاحظات والاستشفاء. الأرقام لتنظيم العرض فقط وليست جرعات موصى بها.',
+          style: TextStyle(fontSize: 12),
+        ),
+        const SizedBox(height: 6),
+        Text('إجمالي توزيع الزمن: $total دقيقة (إحماء + جزء رئيسي + ختام).',
+            style: const TextStyle(fontWeight: FontWeight.bold)),
+        const Text(
+          'تنبيه: هذا قالب افتراضي لا يُعتمد تلقائيًا. يراجع المدرب العمر التدريبي والنضج البيولوجي والمهارة والسلامة والاستجابة الفردية والمراجع قبل تحديد الشدة والتكرار والراحة أو التطبيق.',
+          style: TextStyle(fontSize: 12, color: Colors.blueGrey),
+        ),
+      ],
+    );
+  }
+
   Widget _loadSimulation() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
@@ -361,9 +424,10 @@ class _DemoTrainingCycleScreenState extends State<DemoTrainingCycleScreen> {
         _panel('1. اختيار المصارع التجريبي', [_athleteSelector()]),
         _panel('2. ملف الاختبارات والقياسات', [_athleteMeasurements()]),
         _panel('3. اختيار النموذج والأهداف', [_modelAndGoals()]),
-        _panel('4. محاكاة متابعة الحمل', [_loadSimulation()]),
-        _panel('5. إعادة القياس والمقارنة', [_remeasurement()]),
-        _panel('6. ملخص السيناريو', [
+        _panel('4. مثال برنامج تدريبي ووحدة كاملة', [_programBlueprint()]),
+        _panel('5. محاكاة متابعة الحمل', [_loadSimulation()]),
+        _panel('6. إعادة القياس والمقارنة', [_remeasurement()]),
+        _panel('7. ملخص السيناريو', [
           Text('المصارع: ${_profile?['athlete'] is Map ? (_profile!['athlete'] as Map)['name'] : 'لم يتم الاختيار'}'),
           Text('النموذج: $_modelTitle'),
           Text('الأهداف المختارة: ${_selectedGoals.isEmpty ? 'لم يتم اختيار أهداف' : _selectedGoals.join('، ')}'),

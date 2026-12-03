@@ -162,5 +162,80 @@ void main() {
       expect(report.warnings.where((item) =>
           item.title == 'هدف فردي بلا تدريب مخصص في البرنامج'), hasLength(1));
     });
+
+    test('blocks a unit with a zero total duration', () {
+      final report = TrainingCompatibilityEngine.analyze(
+        sessions: [
+          {'id': 1, 'session_date': '2026-12-01', 'duration_minutes': 0,
+            'warmup_minutes': 0, 'main_minutes': 0, 'cooldown_minutes': 0},
+        ],
+        exercisesBySession: const {1: <Map<String, Object?>>[]},
+        assignmentsByExercise: const {},
+        individualObjectives: const [],
+      );
+      expect(report.issues.any((item) => item.title == 'زمن الوحدة غير صالح'), isTrue);
+      expect(report.invalidTimeBreakdowns, 1);
+    });
+
+    test('does not count missing section times as incomplete when total unit duration is invalid', () {
+      final report = TrainingCompatibilityEngine.analyze(
+        sessions: [
+          {'id': 1, 'session_date': '2026-12-01', 'duration_minutes': 0,
+            'warmup_minutes': null, 'main_minutes': null, 'cooldown_minutes': null},
+        ],
+        exercisesBySession: const {1: <Map<String, Object?>>[]},
+        assignmentsByExercise: const {},
+        individualObjectives: const [],
+      );
+      expect(report.invalidTimeBreakdowns, 1);
+      expect(report.incompleteTimeBreakdowns, 0);
+      expect(report.issues.any((item) => item.title == 'زمن الوحدة غير صالح'), isTrue);
+    });
+
+    test('blocks negative or overlong unit sections without imposing percentage ratios', () {
+      final report = TrainingCompatibilityEngine.analyze(
+        sessions: [
+          {'id': 1, 'session_date': '2026-12-01', 'duration_minutes': 60,
+            'warmup_minutes': -5, 'main_minutes': 70, 'cooldown_minutes': -5},
+        ],
+        exercisesBySession: const {1: <Map<String, Object?>>[]},
+        assignmentsByExercise: const {},
+        individualObjectives: const [],
+      );
+      expect(report.issues.any((item) => item.title == 'قيمة زمنية سالبة'), isTrue);
+      expect(report.issues.any((item) => item.title == 'جزء زمني يتجاوز زمن الوحدة'), isTrue);
+      expect(report.invalidTimeBreakdowns, 1);
+    });
+
+    test('warns about a zero-duration section but does not label it a scientific error', () {
+      final report = TrainingCompatibilityEngine.analyze(
+        sessions: [
+          {'id': 1, 'session_date': '2026-12-01', 'duration_minutes': 60,
+            'warmup_minutes': 10, 'main_minutes': 50, 'cooldown_minutes': 0},
+        ],
+        exercisesBySession: const {1: <Map<String, Object?>>[]},
+        assignmentsByExercise: const {},
+        individualObjectives: const [],
+      );
+      expect(report.issues.where((item) =>
+          item.title == 'عدم توافق زمن الوحدة' || item.title == 'زمن الوحدة غير صالح'), isEmpty);
+      expect(report.warnings.any((item) => item.title == 'جزء زمني بلا مدة'), isTrue);
+      expect(report.invalidTimeBreakdowns, 0);
+    });
+
+    test('counts missing time sections separately from invalid values', () {
+      final report = TrainingCompatibilityEngine.analyze(
+        sessions: [
+          {'id': 1, 'session_date': '2026-12-01', 'duration_minutes': 60,
+            'warmup_minutes': 10, 'main_minutes': null, 'cooldown_minutes': 10},
+        ],
+        exercisesBySession: const {1: <Map<String, Object?>>[]},
+        assignmentsByExercise: const {},
+        individualObjectives: const [],
+      );
+      expect(report.incompleteTimeBreakdowns, 1);
+      expect(report.invalidTimeBreakdowns, 0);
+      expect(report.warnings.any((item) => item.title == 'توزيع زمني غير مكتمل'), isTrue);
+    });
   });
 }

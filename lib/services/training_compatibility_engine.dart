@@ -12,6 +12,8 @@ class TrainingCompatibilityReport {
   final int checkedExercises;
   final int checkedIndividualAssignments;
   final int uncoveredIndividualObjectives;
+  final int incompleteTimeBreakdowns;
+  final int invalidTimeBreakdowns;
   const TrainingCompatibilityReport({
     required this.issues,
     required this.warnings,
@@ -19,6 +21,8 @@ class TrainingCompatibilityReport {
     required this.checkedExercises,
     required this.checkedIndividualAssignments,
     required this.uncoveredIndividualObjectives,
+    required this.incompleteTimeBreakdowns,
+    required this.invalidTimeBreakdowns,
   });
 }
 
@@ -78,6 +82,8 @@ class TrainingCompatibilityEngine {
 
     var checkedExercises = 0;
     var checkedIndividualAssignments = 0;
+    var incompleteTimeBreakdowns = 0;
+    var invalidTimeBreakdowns = 0;
     for (final session in sessions) {
       final sessionId = session['id'] as int;
       final sessionDate = session['session_date']?.toString() ?? 'تاريخ غير محدد';
@@ -86,18 +92,64 @@ class TrainingCompatibilityEngine {
       final warmup = session['warmup_minutes'] as int?;
       final main = session['main_minutes'] as int?;
       final cooldown = session['cooldown_minutes'] as int?;
+      if (duration <= 0) {
+        invalidTimeBreakdowns++;
+        issues.add(TrainingCompatibilityIssue(
+          title: 'زمن الوحدة غير صالح',
+          detail: label + ': زمن الوحدة يجب أن يكون أكبر من صفر؛ الزمن المسجل ' +
+              duration.toString() + ' دقيقة.',
+          blocking: true,
+        ));
+      }
       if (warmup == null || main == null || cooldown == null) {
+        if (duration > 0) incompleteTimeBreakdowns++;
         warnings.add(TrainingCompatibilityIssue(
           title: 'توزيع زمني غير مكتمل',
           detail: label + ': لم تُحدد أزمنة الإحماء والجزء الرئيسي والتهدئة جميعها؛ لا يمكن فحص مجموعها.',
         ));
-      } else if (warmup + main + cooldown != duration) {
-        issues.add(TrainingCompatibilityIssue(
-          title: 'عدم توافق زمن الوحدة',
-          detail: label + ': مجموع الأجزاء ' + (warmup + main + cooldown).toString() +
-              ' دقيقة، بينما زمن الوحدة المحدد ' + duration.toString() + ' دقيقة.',
-          blocking: true,
-        ));
+      } else {
+        final parts = <String, int>{
+          'الإحماء': warmup,
+          'الجزء الرئيسي': main,
+          'التهدئة': cooldown,
+        };
+        var hasInvalidPart = false;
+        for (final part in parts.entries) {
+          if (part.value < 0) {
+            hasInvalidPart = true;
+            issues.add(TrainingCompatibilityIssue(
+              title: 'قيمة زمنية سالبة',
+              detail: label + ': زمن ' + part.key + ' مسجل بقيمة سالبة (' +
+                  part.value.toString() + ' دقيقة).',
+              blocking: true,
+            ));
+          } else if (part.value > duration) {
+            hasInvalidPart = true;
+            issues.add(TrainingCompatibilityIssue(
+              title: 'جزء زمني يتجاوز زمن الوحدة',
+              detail: label + ': زمن ' + part.key + ' (' +
+                  part.value.toString() + ' دقيقة) يتجاوز زمن الوحدة (' +
+                  duration.toString() + ' دقيقة).',
+              blocking: true,
+            ));
+          } else if (part.value == 0) {
+            warnings.add(TrainingCompatibilityIssue(
+              title: 'جزء زمني بلا مدة',
+              detail: label + ': زمن ' + part.key +
+                  ' يساوي صفرًا. راجع ما إذا كان ترك هذا الجزء دون زمن مقصودًا.',
+            ));
+          }
+        }
+        if (warmup + main + cooldown != duration) {
+          hasInvalidPart = true;
+          issues.add(TrainingCompatibilityIssue(
+            title: 'عدم توافق زمن الوحدة',
+            detail: label + ': مجموع الأجزاء ' + (warmup + main + cooldown).toString() +
+                ' دقيقة، بينما زمن الوحدة المحدد ' + duration.toString() + ' دقيقة.',
+            blocking: true,
+          ));
+        }
+        if (hasInvalidPart && duration > 0) invalidTimeBreakdowns++;
       }
 
       final exercises = exercisesBySession[sessionId] ?? const <Map<String, Object?>>[];
@@ -218,6 +270,8 @@ class TrainingCompatibilityEngine {
       checkedExercises: checkedExercises,
       checkedIndividualAssignments: checkedIndividualAssignments,
       uncoveredIndividualObjectives: uncoveredIndividualObjectives,
+      incompleteTimeBreakdowns: incompleteTimeBreakdowns,
+      invalidTimeBreakdowns: invalidTimeBreakdowns,
     );
   }
 }

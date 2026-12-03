@@ -49,8 +49,8 @@ class ScientificReferenceHit {
 }
 
 class ScientificReferenceRetrieval {
-  static final RegExp _tokens = RegExp(r'[\\u0600-\\u06FFa-zA-Z0-9]{2,}');
-  static final RegExp _diacritics = RegExp(r'[\\u064B-\\u065F\\u0670]');
+  static final RegExp _tokens = RegExp(r'[\u0600-\u06FFa-zA-Z0-9]{2,}');
+  static final RegExp _diacritics = RegExp(r'[\u064B-\u065F\u0670]');
   static const Set<String> _stopWords = {
     'من','في','على','الى','إلى','عن','هذا','هذه','ذلك','تلك','مع','ما','هو',
     'هي','ثم','او','أو','the','and','for','with','from','that','this',

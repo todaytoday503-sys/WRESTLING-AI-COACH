@@ -3,7 +3,6 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'screens/home_screen.dart';
 import 'screens/onboarding_screen.dart';
-import 'screens/wac_cinematic_splash_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -59,9 +58,7 @@ class WrestlingAiCoachApp extends StatelessWidget {
           fillColor: Colors.white,
         ),
       ),
-      home: WacCinematicSplashScreen(
-        destination: showIntroduction ? const OnboardingScreen() : const HomeScreen(),
-      ),
+      home: showIntroduction ? const OnboardingScreen() : const HomeScreen(),
     );
   }
 }

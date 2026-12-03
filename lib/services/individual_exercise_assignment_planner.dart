@@ -31,7 +31,7 @@ class IndividualExerciseAssignmentPlanner {
         final target = targets[targetIndex];
         final candidates = eligible.where((exercise) {
           final declared = (exercise['target_capacities']?.toString() ?? '')
-              .split(RegExp(r'[,،;\\n•|]'))
+              .split(RegExp(r'[,،;\n•|]'))
               .map((value) => value.trim())
               .where((value) => value.isNotEmpty)
               .toSet();

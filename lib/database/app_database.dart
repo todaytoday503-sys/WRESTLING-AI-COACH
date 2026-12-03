@@ -1614,7 +1614,7 @@ class AppDatabase {
 
   /// Seeds metadata-only entries for the user's uploaded source files.
   /// File bytes and extracted page text are deliberately not fabricated or assumed.
-  static const List<Map<String, String>> _userReferenceCatalog = [
+  static const List<Map<String, String?>> _userReferenceCatalog = [
     {'fileName':'Assessing the Feasibility of the Virtual Reality Training Protoco.pdf','topic':'الواقع الافتراضي والتدريب','type':'مصدر إلكتروني'},
     {'fileName':'Complete Guide to TRX SUSPENSION TRAINING.pdf','topic':'التدريب بالمقاومة المعلقة TRX','type':'كتاب'},
     {'fileName':'Conditioning Young Athletes.pdf','topic':'إعداد الناشئين','type':'كتاب'},
@@ -1647,6 +1647,10 @@ class AppDatabase {
     {'fileName':'طرق_التدريب_الحديثة_في_المجال_الرياضي.pdf','topic':'طرق التدريب الحديثة','type':'كتاب'},
     {'fileName':'التخطيط في التدريب الرياضي.pdf','topic':'التخطيط في التدريب الرياضي','type':'كتاب'},
     {'fileName':'اختبارات اللياقة البدنية 1.pdf','topic':'اختبارات اللياقة البدنية','type':'مصدر إلكتروني'},
+    {'fileName':'اختبارات اللياقة البدنية.pdf','topic':'اختبارات اللياقة البدنية','type':'مصدر إلكتروني'},
+    {'title':'القياس والتقويم في التربية البدنية والرياضة — الجزء الثاني','topic':'القياس والتقويم الرياضي','type':'كتاب','qualityNotes':'مصدر سبق توثيقه في محادثات المشروع؛ ذُكرت الطبعة الرابعة وسنة 2000 واسم د. محمد صبحي حسانين، لكن يجب مطابقة الملف وصفحة العنوان قبل اعتماد البيانات.'},
+    {'title':'التخطيط في التدريب الرياضي','topic':'التخطيط في التدريب الرياضي','type':'كتاب','qualityNotes':'مصدر سبق توثيقه في محادثات المشروع؛ وُصف بأنه ملف مصور من 118 صفحة. اسم الملف الأصلي غير محسوم، ويحتاج مطابقة قبل ربطه بملف.'},
+    {'title':'اختبارات اللياقة البدنية','topic':'اختبارات اللياقة البدنية','type':'مصدر إلكتروني','qualityNotes':'مصدر سبق توثيقه باسم أ.د. ماهر أحمد عاصي العيساوي؛ توجد إشارة إلى ملف قصير، ويجب مطابقة النسخة والصفحات قبل الاعتماد.'},
   ];
 
   Future<void> ensureReferenceCatalogEntries() async {
@@ -1654,28 +1658,31 @@ class AppDatabase {
     final now = DateTime.now().toIso8601String();
     await db.transaction((txn) async {
       for (final source in _userReferenceCatalog) {
-        final fileName = source['fileName']!;
+        final fileName = source['fileName'];
+        final title = source['title'] ?? (fileName != null && fileName.toLowerCase().endsWith('.pdf')
+            ? fileName.substring(0, fileName.length - 4)
+            : fileName ?? 'مرجع يحتاج مطابقة الملف');
+        final hasFileName = fileName != null && fileName.isNotEmpty;
         final existing = await txn.query(
           'scientific_references',
           columns: ['id'],
-          where: 'file_name = ?',
-          whereArgs: [fileName],
+          where: hasFileName
+              ? 'file_name = ?'
+              : 'file_name IS NULL AND title = ? AND topic = ?',
+          whereArgs: hasFileName ? [fileName] : [title, source['topic']],
           limit: 1,
         );
         if (existing.isNotEmpty) continue;
-        final title = fileName.toLowerCase().endsWith('.pdf')
-            ? fileName.substring(0, fileName.length - 4)
-            : fileName;
         await txn.insert('scientific_references', {
           'title': title,
-          'authors': 'بيانات المؤلف غير متحققة بعد',
+          'authors': source['authors'] ?? 'بيانات المؤلف تحتاج تحققًا من المصدر',
           'reference_type': source['type'],
           'topic': source['topic'],
           'file_name': fileName,
           'processing_status': 'metadata_only',
           'extracted_character_count': 0,
           'review_status': 'pending_review',
-          'quality_notes': 'سجل فهرسة أولي لملف موجود في مكتبة المستخدم. لم يتم إرفاق محتوى الملف أو استخراج صفحاته أو التحقق من بيانات النشر. لا يستخدم كدليل معتمد.',
+          'quality_notes': source['qualityNotes'] ?? 'سجل فهرسة أولي. لم يتم إرفاق محتوى الملف أو استخراج صفحاته أو التحقق من بيانات النشر. لا يستخدم كدليل معتمد.',
           'created_at': now,
           'updated_at': now,
         });

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../database/app_database.dart';
 import '../models/athlete.dart';
 import '../services/training_decision_support_engine.dart';
+import '../services/training_execution_coverage.dart';
 
 class TrainingMonitoringScreen extends StatefulWidget {
   const TrainingMonitoringScreen({super.key});
@@ -270,7 +271,15 @@ class _TrainingMonitoringScreenState extends State<TrainingMonitoringScreen> {
                 final previousWeek = weekIndex + 1 < weekRows.length ? weekRows[weekIndex + 1] : null;
                 final planned = (w['planned_minutes'] as num?)?.toDouble() ?? 0;
                 final actual = (w['actual_minutes'] as num?)?.toDouble();
-                final ratio = planned > 0 && actual != null ? (actual / planned).clamp(0.0, 1.0) : 0.0;
+                final timeRatio = planned > 0 && actual != null ? (actual / planned).clamp(0.0, 1.0) : 0.0;
+                final recordRatio = TrainingExecutionCoverage.ratio(
+                  plannedUnits: w['planned_units'],
+                  loadRecordedUnits: w['load_recorded_units'],
+                );
+                final missingRecords = TrainingExecutionCoverage.missingRecords(
+                  plannedUnits: w['planned_units'],
+                  loadRecordedUnits: w['load_recorded_units'],
+                );
                 final week = w['week_key']?.toString() ?? '';
                 return Card(margin: const EdgeInsets.only(bottom: 10), child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('الأسبوع $week', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
@@ -278,7 +287,7 @@ class _TrainingMonitoringScreenState extends State<TrainingMonitoringScreen> {
                   Row(children: [
                     _metric('وحدات مخططة', '${w['planned_units'] ?? 0}'),
                     const SizedBox(width: 8),
-                    _metric('وحدات مكتملة', '${w['completed_units'] ?? 0}'),
+                    _metric('وحدات مكتملة بالبرنامج', '${w['completed_units'] ?? 0}'),
                   ]),
                   const SizedBox(height: 8),
                   Row(children: [
@@ -290,9 +299,9 @@ class _TrainingMonitoringScreenState extends State<TrainingMonitoringScreen> {
                   ]),
                   const SizedBox(height: 8),
                   if (actual != null && planned > 0) ...[
-                    LinearProgressIndicator(value: ratio, minHeight: 7),
+                    LinearProgressIndicator(value: timeRatio, minHeight: 7),
                     const SizedBox(height: 5),
-                    Text('الزمن المسجل مع الحمل مقارنة بالمخطط: ${_number(actual/planned*100,digits:0)}%'),
+                    Text('زمن التنفيذ المسجل مقارنة بالزمن المخطط: ${_number(actual/planned*100,digits:0)}%'),
                   ] else
                     Text(
                       planned <= 0
@@ -300,6 +309,13 @@ class _TrainingMonitoringScreenState extends State<TrainingMonitoringScreen> {
                         : 'لا توجد بيانات زمن تنفيذ مسجلة مع الحمل لهذا الأسبوع',
                       style: const TextStyle(color: Colors.blueGrey, fontSize: 12),
                     ),
+                  if (recordRatio != null) ...[
+                    const SizedBox(height: 8),
+                    LinearProgressIndicator(value: recordRatio, minHeight: 7),
+                    const SizedBox(height: 5),
+                    Text('تغطية تسجيل الحمل لهذه الوحدات: ${_number(recordRatio * 100, digits: 0)}% — وحدات بلا سجل حمل: $missingRecords'),
+                    const Text('هذا المؤشر يوضح وجود سجل حمل فقط، ولا يثبت إتمام الوحدة كاملة.', style: TextStyle(color: Colors.blueGrey, fontSize: 11)),
+                  ],
                   const Divider(height: 20),
                   Row(children: [
                     _metric('الحمل الداخلي', _number(w['total_load'],digits:0), suffix:' AU'),

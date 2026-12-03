@@ -19,7 +19,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach.db');
     _database = await openDatabase(
       dbPath,
-      version: 29,
+      version: 30,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -64,6 +64,27 @@ class AppDatabase {
         seed_key TEXT NOT NULL, entity_type TEXT NOT NULL,
         entity_id INTEGER NOT NULL, created_at TEXT NOT NULL,
         PRIMARY KEY(seed_key, entity_type, entity_id)
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS demo_cycle_runs(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        athlete_id INTEGER NOT NULL,
+        athlete_name TEXT NOT NULL,
+        wrestling_style TEXT NOT NULL,
+        model_title TEXT NOT NULL,
+        model_snapshot_json TEXT NOT NULL,
+        selected_goals_json TEXT NOT NULL,
+        rpe REAL NOT NULL CHECK(rpe >= 0 AND rpe <= 10),
+        actual_duration_minutes INTEGER NOT NULL CHECK(actual_duration_minutes > 0),
+        session_load REAL NOT NULL,
+        selected_test_name TEXT,
+        baseline_value REAL,
+        follow_up_value REAL,
+        comparison_json TEXT,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(athlete_id) REFERENCES athletes(id) ON DELETE CASCADE
       )
     ''');
     await db.execute('''
@@ -3206,6 +3227,58 @@ class AppDatabase {
     });
   }
 
+
+  /// Persists a demonstration-only scenario separately from real training records.
+  /// It never creates a real program, session, assessment, or training-load record.
+  Future<int> saveDemoCycleRun({
+    required int athleteId,
+    required String athleteName,
+    required String wrestlingStyle,
+    required String modelTitle,
+    required Map<String, Object> modelSnapshot,
+    required List<String> selectedGoals,
+    required double rpe,
+    required int actualDurationMinutes,
+    String? selectedTestName,
+    double? baselineValue,
+    double? followUpValue,
+    Map<String, Object?>? comparison,
+  }) async {
+    if (rpe < 0 || rpe > 10) throw ArgumentError('يجب أن تكون قيمة RPE بين 0 و10');
+    if (actualDurationMinutes <= 0) throw ArgumentError('مدة الوحدة الفعلية يجب أن تكون أكبر من صفر');
+    if ((baselineValue == null) != (followUpValue == null)) {
+      throw ArgumentError('يجب حفظ القياس السابق واللاحق معًا أو تركهما فارغين');
+    }
+    if ((baselineValue != null || followUpValue != null) &&
+        (selectedTestName == null || selectedTestName.trim().isEmpty)) {
+      throw ArgumentError('حدد اسم الاختبار قبل حفظ المقارنة');
+    }
+    final db = await database;
+    final athlete = await db.query('athletes', columns: ['id'],
+      where: 'id = ?', whereArgs: [athleteId], limit: 1);
+    if (athlete.isEmpty) throw StateError('المصارع التجريبي غير موجود');
+    return db.insert('demo_cycle_runs', {
+      'athlete_id': athleteId,
+      'athlete_name': athleteName,
+      'wrestling_style': wrestlingStyle,
+      'model_title': modelTitle,
+      'model_snapshot_json': jsonEncode(modelSnapshot),
+      'selected_goals_json': jsonEncode(selectedGoals),
+      'rpe': rpe,
+      'actual_duration_minutes': actualDurationMinutes,
+      'session_load': rpe * actualDurationMinutes,
+      'selected_test_name': selectedTestName,
+      'baseline_value': baselineValue,
+      'follow_up_value': followUpValue,
+      'comparison_json': comparison == null ? null : jsonEncode(comparison),
+      'created_at': DateTime.now().toIso8601String(),
+    });
+  }
+
+  Future<List<Map<String, Object?>>> getDemoCycleRuns({int limit = 30}) async {
+    return (await database).query('demo_cycle_runs',
+      orderBy: 'created_at DESC, id DESC', limit: limit);
+  }
 
   /// Saves the athlete's post-session rating of perceived exertion (0-10).
   /// Internal session load = session RPE × actual duration in minutes.

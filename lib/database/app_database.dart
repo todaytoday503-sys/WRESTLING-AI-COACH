@@ -44,6 +44,7 @@ class AppDatabase {
     // Seed the isolated sample roster once; the registry prevents duplicates.
     await ensureTrainingCapacityDefaults();
     await ensureDemoDataset();
+    await ensureReferenceCatalogEntries();
     return _database!;
   }
 
@@ -1610,6 +1611,84 @@ class AppDatabase {
   }
 
 
+
+  /// Seeds metadata-only entries for the user's uploaded source files.
+  /// File bytes and extracted page text are deliberately not fabricated or assumed.
+  static const List<Map<String, String?>> _userReferenceCatalog = [
+    {'fileName':'Assessing the Feasibility of the Virtual Reality Training Protoco.pdf','topic':'الواقع الافتراضي والتدريب','type':'مصدر إلكتروني'},
+    {'fileName':'Complete Guide to TRX SUSPENSION TRAINING.pdf','topic':'التدريب بالمقاومة المعلقة TRX','type':'كتاب'},
+    {'fileName':'Conditioning Young Athletes.pdf','topic':'إعداد الناشئين','type':'كتاب'},
+    {'fileName':'Dissertation_Michael-Bonfert_VR-Interaction-Fidelity (1).pdf','topic':'الواقع الافتراضي والتفاعل','type':'رسالة علمية'},
+    {'fileName':'PERFORMANCE ASSESSMENT FOR FIELD SPORTS.pdf','topic':'تقييم الأداء الرياضي','type':'كتاب'},
+    {'fileName':'SPORT AND EXERCISE PHYSIOLOGY TESTING.pdf','topic':'فسيولوجيا واختبارات الجهد','type':'كتاب'},
+    {'fileName':'TESTING AND EVALUATION OF STRENGTH AND POWER.pdf','topic':'اختبارات القوة والقدرة','type':'كتاب'},
+    {'fileName':'الإعداد_البدني_والإحماء_في_التدريب_الرياضي.pdf','topic':'الإعداد البدني والإحماء','type':'كتاب'},
+    {'fileName':'الإعداد_البدني_والإحماء_في_التدريب_الرياضي(1).pdf','topic':'الإعداد البدني والإحماء','type':'كتاب'},
+    {'fileName':'الاختبارات البدنية والحركية.pdf','topic':'الاختبارات البدنية والحركية','type':'مصدر إلكتروني'},
+    {'fileName':'الاختبارات حاص.pdf','topic':'اختبارات رياضية — يحتاج تصنيفًا','type':'مصدر إلكتروني'},
+    {'fileName':'التحليل الحركي 2017.pdf','topic':'التحليل الحركي','type':'كتاب'},
+    {'fileName':'الحمل البدني والمتغيرات الفيزيائية والبيوفسيولوجية والجغرافية لتكيف الرياضيين.pdf','topic':'حمل التدريب والتكيف','type':'كتاب'},
+    {'fileName':'برنامج تدريبي.pdf','topic':'نماذج البرامج التدريبية','type':'مصدر إلكتروني'},
+    {'fileName':'برنامج تدريبي(1).pdf','topic':'نماذج البرامج التدريبية','type':'مصدر إلكتروني'},
+    {'fileName':'تخطيط احمال التدريب.pdf','topic':'تخطيط أحمال التدريب','type':'كتاب'},
+    {'fileName':'تخطيط احمال التدريب (1).pdf','topic':'تخطيط أحمال التدريب','type':'كتاب'},
+    {'fileName':'تخطيط_التدريب_وخطة_التدريب_السنوي.pdf','topic':'التخطيط السنوي للتدريب','type':'كتاب'},
+    {'fileName':'تدريب الناشئين في المجال الرياضي.pdf','topic':'تدريب الناشئين','type':'كتاب'},
+    {'fileName':'تطبيقات الميكانيكا الحيوية 2027م.pdf','topic':'الميكانيكا الحيوية','type':'كتاب'},
+    {'fileName':'تطبيقات الميكانيكا الحيوية 2027م(1).pdf','topic':'الميكانيكا الحيوية','type':'كتاب'},
+    {'fileName':'طرق_التدريب_الحديثة_في_المجال_الرياضي (1).pdf','topic':'طرق التدريب الحديثة','type':'كتاب'},
+    {'fileName':'فلسفة الميكانيكا الحيوية.pdf','topic':'الميكانيكا الحيوية','type':'كتاب'},
+    {'fileName':'قدرات التحمل اشكالها خصائصها طرق تدريبها.pdf','topic':'قدرات التحمل وطرق تدريبها','type':'مصدر إلكتروني'},
+    {'fileName':'ملخص_فلسفة_الميكانيكا_الحيوية.pdf','topic':'الميكانيكا الحيوية — ملخص','type':'مصدر إلكتروني'},
+    {'fileName':'نماذج_وحدات_تدريب_البراعم_والاشبال.pdf','topic':'وحدات تدريب البراعم والأشبال','type':'مصدر إلكتروني'},
+    {'fileName':'كتاب علم التدريب الرياضي الحديث.pdf','topic':'علم التدريب الرياضي الحديث','type':'كتاب'},
+    {'fileName':'أساسيات رياضة المصارعة.pdf','topic':'أساسيات المصارعة','type':'كتاب'},
+    {'fileName':'حمل التدريب .pdf','topic':'حمل التدريب وتقنينه','type':'مصدر إلكتروني'},
+    {'fileName':'طرق_التدريب_الحديثة_في_المجال_الرياضي.pdf','topic':'طرق التدريب الحديثة','type':'كتاب'},
+    {'fileName':'التخطيط في التدريب الرياضي.pdf','topic':'التخطيط في التدريب الرياضي','type':'كتاب'},
+    {'fileName':'اختبارات اللياقة البدنية 1.pdf','topic':'اختبارات اللياقة البدنية','type':'مصدر إلكتروني'},
+    {'fileName':'اختبارات اللياقة البدنية.pdf','topic':'اختبارات اللياقة البدنية','type':'مصدر إلكتروني'},
+    {'title':'القياس والتقويم في التربية البدنية والرياضة — الجزء الثاني','topic':'القياس والتقويم الرياضي','type':'كتاب','qualityNotes':'مصدر سبق توثيقه في محادثات المشروع؛ ذُكرت الطبعة الرابعة وسنة 2000 واسم د. محمد صبحي حسانين، لكن يجب مطابقة الملف وصفحة العنوان قبل اعتماد البيانات.'},
+    {'title':'التخطيط في التدريب الرياضي','topic':'التخطيط في التدريب الرياضي','type':'كتاب','qualityNotes':'مصدر سبق توثيقه في محادثات المشروع؛ وُصف بأنه ملف مصور من 118 صفحة. اسم الملف الأصلي غير محسوم، ويحتاج مطابقة قبل ربطه بملف.'},
+    {'title':'اختبارات اللياقة البدنية','topic':'اختبارات اللياقة البدنية','type':'مصدر إلكتروني','qualityNotes':'مصدر سبق توثيقه باسم أ.د. ماهر أحمد عاصي العيساوي؛ توجد إشارة إلى ملف قصير، ويجب مطابقة النسخة والصفحات قبل الاعتماد.'},
+  ];
+
+  Future<void> ensureReferenceCatalogEntries() async {
+    final db = _database!;
+    final now = DateTime.now().toIso8601String();
+    await db.transaction((txn) async {
+      for (final source in _userReferenceCatalog) {
+        final fileName = source['fileName'];
+        final title = source['title'] ?? (fileName != null && fileName.toLowerCase().endsWith('.pdf')
+            ? fileName.substring(0, fileName.length - 4)
+            : fileName ?? 'مرجع يحتاج مطابقة الملف');
+        final hasFileName = fileName != null && fileName.isNotEmpty;
+        final existing = await txn.query(
+          'scientific_references',
+          columns: ['id'],
+          where: hasFileName
+              ? 'file_name = ?'
+              : 'file_name IS NULL AND title = ? AND topic = ?',
+          whereArgs: hasFileName ? [fileName] : [title, source['topic']],
+          limit: 1,
+        );
+        if (existing.isNotEmpty) continue;
+        await txn.insert('scientific_references', {
+          'title': title,
+          'authors': source['authors'] ?? 'بيانات المؤلف تحتاج تحققًا من المصدر',
+          'reference_type': source['type'],
+          'topic': source['topic'],
+          'file_name': fileName,
+          'processing_status': 'metadata_only',
+          'extracted_character_count': 0,
+          'review_status': 'pending_review',
+          'quality_notes': source['qualityNotes'] ?? 'سجل فهرسة أولي. لم يتم إرفاق محتوى الملف أو استخراج صفحاته أو التحقق من بيانات النشر. لا يستخدم كدليل معتمد.',
+          'created_at': now,
+          'updated_at': now,
+        });
+      }
+    });
+  }
 
   /// Scientific sources are stored separately from exercise entries.
   /// A source is never treated as approved evidence until its metadata is checked.

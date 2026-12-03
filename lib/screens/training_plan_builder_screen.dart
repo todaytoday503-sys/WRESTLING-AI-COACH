@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../database/app_database.dart';
 import '../models/athlete.dart';
 import '../services/development_target_evidence.dart';
+import '../services/individual_exercise_assignment_planner.dart';
 
 /// Creates an editable draft schedule from coach-selected constraints.
 /// Only coach-approved exercises are attached; no unverified dosage is invented.
@@ -211,7 +212,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
   bool _exerciseMatchesTargets(Map<String, Object?> exercise, Set<String> targets) {
     final raw = exercise['target_capacities']?.toString() ?? '';
     final declared = raw
-        .split(RegExp(r'[,،;\\n•|]'))
+        .split(RegExp(r'[,،;\n•|]'))
         .map((value) => value.trim())
         .where((value) => value.isNotEmpty)
         .toSet();
@@ -788,19 +789,68 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               if (!chosen.any((x) => x['id'] == candidate['id'])) chosen.add(candidate);
             }
           }
-          final chosenPrioritySkills = selectedDevelopmentTargets.where((target) => chosen.any((exercise) =>
+          final individualPlans = IndividualExerciseAssignmentPlanner.plan(
+            targetsByAthlete: individualDevelopmentTargets,
+            approvedExercises: suitableExercises,
+            allowedCategories: unitBlocks.map((block) => block['category']!).toList(),
+            excludedExerciseIds: chosen.map((exercise) => exercise['id'] as int).toSet(),
+            rotationOffset: sessionNumber,
+          );
+          for (final plan in individualPlans.entries) {
+            final matches = suitableExercises.where((exercise) => exercise['id'] == plan.key);
+            if (matches.isEmpty) continue;
+            final exercise = matches.first;
+            final matchingBlocks = unitBlocks.where((block) => block['category'] == exercise['category']);
+            final block = matchingBlocks.isEmpty
+                ? <String, String>{'category': exercise['category']?.toString() ?? 'غير محدد', 'purpose': 'تدريب فردي'}
+                : matchingBlocks.first;
+            chosen.add(Map<String, Object?>.from(exercise)
+              ..['_unit_block_category'] = block['category']
+              ..['_unit_block_purpose'] = block['purpose'] ?? ''
+              ..['_individual_objectives_by_athlete'] = plan.value
+              ..['_is_individual_only'] = true);
+          }
+
+          final sharedChosen = chosen.where((exercise) =>
+            exercise['_individual_objectives_by_athlete'] == null).toList();
+          final chosenPrioritySkills = selectedDevelopmentTargets.where((target) => sharedChosen.any((exercise) =>
             _exerciseMatchesTargets(exercise, {target}))).toList();
-          final missingBlocks = unitBlocks.where((block) => !chosen.any((exercise) =>
+          final missingBlocks = unitBlocks.where((block) => !sharedChosen.any((exercise) =>
             exercise['_unit_block_category'] == block['category'] &&
             (exercise['_unit_block_purpose']?.toString() ?? '') == (block['purpose'] ?? ''))).toList();
+          final missingIndividualTargets = <String>[];
+          for (final entry in individualDevelopmentTargets.entries) {
+            for (final target in entry.value) {
+              final covered = chosen.any((exercise) {
+                if (!_exerciseMatchesTargets(exercise, {target})) return false;
+                final assignments = exercise['_individual_objectives_by_athlete'];
+                return assignments == null || assignments is! Map ||
+                    assignments.containsKey(entry.key);
+              });
+              if (!covered) {
+                final athleteRows = selectedAthletes.where((athlete) => athlete.id == entry.key);
+                final athleteName = athleteRows.isEmpty ? 'مصارع ${entry.key}' : athleteRows.first.name;
+                missingIndividualTargets.add('$athleteName: $target');
+              }
+            }
+          }
           weeklyUnitCounts[week + 1] = (weeklyUnitCounts[week + 1] ?? 0) + 1;
           if (chosen.isEmpty) weeklyEmptyUnitCounts[week + 1] = (weeklyEmptyUnitCounts[week + 1] ?? 0) + 1;
           weeklyMissingBlocks[week + 1] = (weeklyMissingBlocks[week + 1] ?? 0) + missingBlocks.length;
           final chosenSummary = chosen.map((exercise) {
             final blockPurpose = exercise['_unit_block_purpose']?.toString().trim() ?? '';
             final blockCategory = exercise['_unit_block_category']?.toString() ?? exercise['category']?.toString() ?? 'غير محدد';
+            final assignments = exercise['_individual_objectives_by_athlete'];
+            final individualText = assignments is Map
+                ? assignments.entries.map((entry) {
+                    final athletes = selectedAthletes.where((athlete) => athlete.id == entry.key);
+                    final athleteName = athletes.isEmpty ? 'مصارع ${entry.key}' : athletes.first.name;
+                    return '$athleteName: ${entry.value}';
+                  }).join('، ')
+                : '';
             return '• ${exercise['exercise_name'] ?? 'تدريب'} — جزء الوحدة: $blockCategory'
                 '${blockPurpose.isNotEmpty ? ' — غرض الجزء: $blockPurpose' : ''}'
+                '${individualText.isNotEmpty ? ' — تخصيص فردي: $individualText' : ''}'
                 ' — الموقف: ${exercise['wrestling_situation']}'
                 ' — التركيز الفني: ${exercise['technical_focus']}'
                 ' — المستهدف: ${exercise['target_capacities'] ?? 'غير محدد'}';
@@ -815,6 +865,8 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             if (chosen.isEmpty) 'مسودة محتوى: حدد المدرب التدريبات من مكتبة المصارعة المعتمدة، ثم راجع الجرعات والتدرج قبل اعتماد الوحدة.',
             if (missingBlocks.isNotEmpty) 'أجزاء لم تجد تدريبًا مطابقًا في المكتبة المعتمدة: ${missingBlocks.map((block) => '${block['category']}${(block['purpose'] ?? '').isNotEmpty ? ' — ${block['purpose']}' : ''}').join('، ')}. يلزم استكمال المكتبة أو اختيار التدريب يدويًا.',
             if (chosenPrioritySkills.isNotEmpty) 'ارتباط أولي بأولويات مشتركة في التقييم: ${chosenPrioritySkills.join('، ')}. تحقق من ملاءمة هذا الارتباط قبل الاعتماد.',
+            if (individualDevelopmentTargets.isNotEmpty) 'التدريبات الفردية المخصصة في هذه الوحدة تظهر بأسماء المصارعين وأهدافهم؛ راجع التخصيص قبل الاعتماد.',
+            if (missingIndividualTargets.isNotEmpty) 'لم يتوفر تدريب معتمد مطابق للأهداف الفردية التالية: ${missingIndividualTargets.join('، ')}. لم يُنشأ بديل غير موثق؛ استكمل المكتبة أو اختر تدريبًا يدويًا.',
             'راجع ترتيب التدريبات والجرعات والأحمال قبل الاعتماد.',
           ].join('\n\n');
           final ruleNotes = rules.take(2).map((r) => '• ${r['title']}: ${r['rule_text']}').join('\n');
@@ -840,7 +892,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           createdUnits++;
           for (var i = 0; i < chosen.length; i++) {
             final exercise = chosen[i];
-            await db.addExerciseToSession(
+            final sessionExerciseId = await db.addExerciseToSession(
               sessionId: sessionId,
               exerciseId: exercise['id'] as int,
               orderIndex: i,
@@ -856,9 +908,28 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                 'اختيار أولي من المكتبة المعتمدة؛ يراجع المدرب توافق التدريب مع هدف الوحدة وغرض الجزء والموقف المصارعي.',
                 if (chosenPrioritySkills.isNotEmpty)
                   'تطابق نصي صريح مع مهارة مشتركة تحتاج متابعة: ${chosenPrioritySkills.join('، ')}. هذه قرينة تنظيمية أولية وليست إثباتًا لفاعلية التدريب.',
+                if (exercise['_individual_objectives_by_athlete'] is Map)
+                  'التخصيص الفردي تنظيمي وفق تطابق اسم الهدف مع الهدف المسجل للمصارع؛ يراجع المدرب ملاءمة التدريب ولا يعد ذلك إثباتًا للفاعلية.',
                 'يحدد المدرب المجموعات والتكرارات والعمل والراحة والشدة والتدرج قبل الاعتماد.',
               ].join(' '),
             );
+            final individualObjectives = exercise['_individual_objectives_by_athlete'];
+            if (individualObjectives is Map) {
+              final assignments = <int, String>{};
+              for (final entry in individualObjectives.entries) {
+                final athleteId = entry.key;
+                final objectiveName = entry.value?.toString().trim() ?? '';
+                if (athleteId is int && objectiveName.isNotEmpty) {
+                  assignments[athleteId] = objectiveName;
+                }
+              }
+              if (assignments.isNotEmpty) {
+                await db.setSessionExerciseAthleteAssignments(
+                  sessionExerciseId,
+                  assignments,
+                );
+              }
+            }
             attachedExercises++;
           }
         }

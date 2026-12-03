@@ -1763,6 +1763,37 @@ class AppDatabase {
     );
   }
 
+  /// Returns page-level candidates with complete citation metadata.
+  /// This is a bounded lexical candidate query; relevance ranking is handled
+  /// by ScientificReferenceRetrieval and approval remains a separate check.
+  Future<List<Map<String, Object?>>> getScientificReferenceEvidenceCandidates(
+    String query, {int limit = 500}
+  ) async {
+    final tokens = RegExp(r'[\\u0600-\\u06FFa-zA-Z0-9]{2,}')
+        .allMatches(query.trim())
+        .map((match) => match.group(0)!)
+        .toSet()
+        .take(8)
+        .toList();
+    if (tokens.isEmpty) return [];
+    final clauses = List.filled(tokens.length, 'p.page_text LIKE ?').join(' OR ');
+    final args = <Object?>[
+      ...tokens.map((token) => '%$token%'),
+      limit.clamp(1, 1000),
+    ];
+    return (await database).rawQuery('''
+      SELECT p.reference_id, p.page_number, p.page_text,
+             r.title, r.authors, r.publication_year, r.review_status,
+             r.topic, r.reference_type
+      FROM scientific_reference_pages p
+      JOIN scientific_references r ON r.id = p.reference_id
+      WHERE ($clauses)
+      ORDER BY r.updated_at DESC, r.title COLLATE NOCASE ASC,
+               p.page_number ASC
+      LIMIT ?
+    ''', args);
+  }
+
   Future<List<Map<String, Object?>>> getReferencePageMatches(int referenceId, String query) async {
     final term = query.trim();
     if (term.isEmpty) return [];

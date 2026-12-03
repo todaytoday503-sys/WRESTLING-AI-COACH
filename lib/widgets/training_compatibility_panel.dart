@@ -60,7 +60,19 @@ class TrainingCompatibilityPanel extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text('تم فحص ' + report.checkedUnits.toString() + ' وحدة و' +
-                        report.checkedExercises.toString() + ' تدريب.'),
+                        report.checkedExercises.toString() + ' تدريب و' +
+                        report.checkedIndividualAssignments.toString() + ' تخصيص فردي.'),
+                    if (report.checkedIndividualAssignments == 0)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 6),
+                        child: Text('لا توجد تخصيصات فردية مسجلة في هذا البرنامج حتى الآن.'),
+                      ),
+                    if (report.uncoveredIndividualObjectives > 0)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Text('أهداف فردية لم يظهر لها تدريب مخصص: ' +
+                            report.uncoveredIndividualObjectives.toString()),
+                      ),
                     if (report.issues.isEmpty)
                       const ListTile(
                         dense: true,

@@ -94,5 +94,73 @@ void main() {
       );
       expect(report.issues.any((item) => item.title == 'تخصيص فردي يحتاج إلى تصحيح'), isTrue);
     });
+
+    test('distinguishes repeated drills inside one unit from repetition across units', () {
+      final report = TrainingCompatibilityEngine.analyze(
+        sessions: [
+          {'id': 1, 'session_date': '2026-12-01', 'duration_minutes': 60,
+            'warmup_minutes': 10, 'main_minutes': 40, 'cooldown_minutes': 10},
+        ],
+        exercisesBySession: {
+          1: [
+            {'id': 101, 'exercise_id': 77, 'exercise_name': 'تدريب مصارعة',
+              'objective_link': 'القوة', 'source_title': 'مرجع', 'source_page': '10'},
+            {'id': 102, 'exercise_id': 77, 'exercise_name': 'تدريب مصارعة',
+              'objective_link': 'القوة', 'source_title': 'مرجع', 'source_page': '10'},
+          ],
+        },
+        assignmentsByExercise: const {},
+        individualObjectives: const [],
+      );
+      expect(report.warnings.any((item) => item.title == 'تكرار التدريب داخل الوحدة'), isTrue);
+      expect(report.warnings.any((item) => item.title == 'تكرار التدريب عبر الوحدات'), isFalse);
+    });
+
+    test('warns when an athlete has multiple individual exercise assignments in one unit', () {
+      final report = TrainingCompatibilityEngine.analyze(
+        sessions: [
+          {'id': 1, 'session_date': '2026-12-01', 'duration_minutes': 60,
+            'warmup_minutes': 10, 'main_minutes': 40, 'cooldown_minutes': 10},
+        ],
+        exercisesBySession: {
+          1: [
+            {'id': 101, 'exercise_id': 77, 'exercise_name': 'تدريب أول',
+              'objective_link': 'القوة', 'source_title': 'مرجع', 'source_page': '10'},
+            {'id': 102, 'exercise_id': 78, 'exercise_name': 'تدريب ثان',
+              'objective_link': 'التوازن', 'source_title': 'مرجع', 'source_page': '11'},
+          ],
+        },
+        assignmentsByExercise: {
+          101: [{'athlete_id': 5, 'athlete_name': 'مصارع 1', 'objective_name': 'القوة القصوى'}],
+          102: [{'athlete_id': 5, 'athlete_name': 'مصارع 1', 'objective_name': 'التوازن الحركي'}],
+        },
+        individualObjectives: const [
+          {'athlete_id': 5, 'capacity_name': 'القوة القصوى'},
+          {'athlete_id': 5, 'capacity_name': 'التوازن الحركي'},
+        ],
+      );
+      expect(report.checkedIndividualAssignments, 2);
+      expect(report.warnings.any((item) =>
+          item.title == 'تعدد التدريبات الفردية للمصارع في الوحدة'), isTrue);
+      expect(report.uncoveredIndividualObjectives, 0);
+    });
+
+    test('reports individual objectives with no assigned exercise in the program', () {
+      final report = TrainingCompatibilityEngine.analyze(
+        sessions: [
+          {'id': 1, 'session_date': '2026-12-01', 'duration_minutes': 60,
+            'warmup_minutes': 10, 'main_minutes': 40, 'cooldown_minutes': 10},
+        ],
+        exercisesBySession: const {1: <Map<String, Object?>>[]},
+        assignmentsByExercise: const {},
+        individualObjectives: const [
+          {'athlete_id': 5, 'athlete_name': 'مصارع 1', 'capacity_name': 'القوة القصوى'},
+          {'athlete_id': 5, 'athlete_name': 'مصارع 1', 'capacity_name': 'القوة القصوى'},
+        ],
+      );
+      expect(report.uncoveredIndividualObjectives, 1);
+      expect(report.warnings.where((item) =>
+          item.title == 'هدف فردي بلا تدريب مخصص في البرنامج'), hasLength(1));
+    });
   });
 }

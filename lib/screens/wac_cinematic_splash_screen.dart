@@ -81,7 +81,7 @@ class _WacCinematicSplashScreenState extends State<WacCinematicSplashScreen>
                 child: Center(
                   child: Opacity(
                     opacity: (sin(_controller.value * pi) * .55 + .35)
-                        .clamp(.25, .9),
+                        .clamp(.25, .9).toDouble(),
                     child: const WacBrandMark(size: 74),
                   ),
                 ),
@@ -121,7 +121,7 @@ class _CinematicWrestlingPainter extends CustomPainter {
     _drawAiSkull(canvas, size, pulse);
 
     final phase = Curves.easeInOutCubic.transform(
-      ((progress - .08) / .82).clamp(0.0, 1.0),
+      ((progress - .08) / .82).clamp(0.0, 1.0).toDouble(),
     );
     _drawWrestlers(canvas, size, phase, technique, pulse);
 

@@ -2241,20 +2241,35 @@ class AppDatabase {
     if (exerciseName.trim().isEmpty) throw ArgumentError('اسم التدريب مطلوب');
     final allowed = {'قدرات بدنية عامة','قدرات بدنية خاصة','تدريبات وظيفية','مهارات فنية','تدريبات تكتيكية','استشفاء ووقاية'};
     if (!allowed.contains(category)) throw ArgumentError('تصنيف التدريب غير صحيح');
-    return (await database).update('exercise_library', {
-      'exercise_name': exerciseName.trim(), 'category': category,
-      'description': description, 'execution_steps': executionSteps,
-      'target_capacities': targetCapacities,
-      'age_group': ageGroup, 'wrestling_style': wrestlingStyle,
-      'wrestling_situation': wrestlingSituation, 'technical_focus': technicalFocus,
-      'common_errors': commonErrors, 'progression': progression,
-      'regression': regression, 'contraindications': contraindications,
-      'equipment': equipment, 'dosage_notes': dosageNotes, 'safety_notes': safetyNotes,
-      'source_title': sourceTitle, 'source_author': sourceAuthor,
-      'source_year': sourceYear, 'source_page': sourcePage, 'source_url': sourceUrl,
-      'review_status': 'needs_review',
-      'updated_at': DateTime.now().toIso8601String(),
-    }, where: 'id = ?', whereArgs: [id]);
+    final db = await database;
+    return db.transaction((txn) async {
+      final changed = await txn.update('exercise_library', {
+        'exercise_name': exerciseName.trim(), 'category': category,
+        'description': description, 'execution_steps': executionSteps,
+        'target_capacities': targetCapacities,
+        'age_group': ageGroup, 'wrestling_style': wrestlingStyle,
+        'wrestling_situation': wrestlingSituation, 'technical_focus': technicalFocus,
+        'common_errors': commonErrors, 'progression': progression,
+        'regression': regression, 'contraindications': contraindications,
+        'equipment': equipment, 'dosage_notes': dosageNotes, 'safety_notes': safetyNotes,
+        'source_title': sourceTitle, 'source_author': sourceAuthor,
+        'source_year': sourceYear, 'source_page': sourcePage, 'source_url': sourceUrl,
+        'review_status': 'needs_review',
+        'updated_at': DateTime.now().toIso8601String(),
+      }, where: 'id = ?', whereArgs: [id]);
+
+      if (changed > 0) {
+        final linkedRows = await txn.query('session_exercises',
+          columns: ['session_id'], where: 'exercise_id = ?', whereArgs: [id],
+          orderBy: 'session_id ASC');
+        final affectedSessionIds = linkedRows
+          .map((row) => row['session_id'] as int).toSet();
+        for (final sessionId in affectedSessionIds) {
+          await _invalidateSessionReview(txn, sessionId);
+        }
+      }
+      return changed;
+    });
   }
 
   Future<int> addExerciseToSession({
@@ -2864,6 +2879,7 @@ class AppDatabase {
     await txn.update('training_sessions', {
       'review_status': 'draft', 'approved_by': null, 'approved_at': null,
       'review_notes': null, 'approved_content_snapshot': null,
+      'completed': 0,
     }, where: 'id = ?', whereArgs: [sessionId]);
     if (wasApproved) {
       await txn.insert('training_session_reviews', {

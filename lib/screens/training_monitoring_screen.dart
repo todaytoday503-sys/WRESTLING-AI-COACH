@@ -309,6 +309,13 @@ class _TrainingMonitoringScreenState extends State<TrainingMonitoringScreen> {
                         : 'لا توجد بيانات زمن تنفيذ مسجلة مع الحمل لهذا الأسبوع',
                       style: const TextStyle(color: Colors.blueGrey, fontSize: 12),
                     ),
+                  if (recordRatio != null) ...[
+                    const SizedBox(height: 8),
+                    LinearProgressIndicator(value: recordRatio, minHeight: 7),
+                    const SizedBox(height: 5),
+                    Text('تغطية تسجيل الحمل لهذه الوحدات: ${_number(recordRatio * 100, digits: 0)}% — وحدات بلا سجل حمل: $missingRecords'),
+                    const Text('هذا المؤشر يوضح وجود سجل حمل فقط، ولا يثبت إتمام الوحدة كاملة.', style: TextStyle(color: Colors.blueGrey, fontSize: 11)),
+                  ],
                   const Divider(height: 20),
                   Row(children: [
                     _metric('الحمل الداخلي', _number(w['total_load'],digits:0), suffix:' AU'),

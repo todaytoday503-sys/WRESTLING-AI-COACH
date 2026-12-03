@@ -3,6 +3,60 @@ class TrainingCompatibilityIssue {
   final String detail;
   final bool blocking;
   const TrainingCompatibilityIssue({required this.title, required this.detail, this.blocking = false});
+
+  /// A coach-facing organizational category, derived from the finding title.
+  /// This groups review work; it does not assign scientific importance.
+  String get categoryLabel {
+    if (title.contains('زمن') || title.contains('توزيع') || title.contains('جزء زمني')) {
+      return 'التوزيع الزمني';
+    }
+    if (title.contains('هدف') || title.contains('تخصيص')) {
+      return 'الأهداف والتخصيص الفردي';
+    }
+    if (title.contains('مرجعية')) return 'المراجع والبيانات العلمية';
+    if (title.contains('تدريب') || title.contains('تكرار')) return 'التدريبات وتوزيعها';
+    return 'مراجعة أخرى';
+  }
+
+  /// Suggested next review step based only on the structural finding.
+  /// The wording deliberately avoids prescribing training dosage or safety.
+  String get coachReviewStep {
+    if (title == 'زمن الوحدة غير صالح') {
+      return 'راجع زمن الوحدة الكلي وأدخل قيمة موجبة قبل اعتماد الوحدة.';
+    }
+    if (title == 'توزيع زمني غير مكتمل') {
+      return 'استكمل أزمنة الإحماء والجزء الرئيسي والتهدئة، ثم راجع مجموعها.';
+    }
+    if (title == 'قيمة زمنية سالبة' || title == 'جزء زمني يتجاوز زمن الوحدة' ||
+        title == 'عدم توافق زمن الوحدة') {
+      return 'راجع زمن الجزء المشار إليه وزمن الوحدة الكلي، وصحح القيم بحيث تتطابق دون افتراض نسب ثابتة.';
+    }
+    if (title == 'جزء زمني بلا مدة') {
+      return 'تأكد مع سياق الوحدة مما إذا كان ترك هذا الجزء دون زمن مقصودًا.';
+    }
+    if (title == 'تدريب بلا هدف موضح') {
+      return 'حدد الهدف الذي يرتبط به التدريب في هذه الوحدة، أو راجع سبب إدراجه.';
+    }
+    if (title == 'بيانات مرجعية غير مكتملة') {
+      return 'تحقق من بيانات المرجع والصفحة أو القسم قبل الاستناد إلى التدريب.';
+    }
+    if (title == 'تكرار التدريب داخل الوحدة' || title == 'تكرار التدريب عبر الوحدات') {
+      return 'راجع ترتيب التدريب وتكراره؛ فقد يكون التكرار مقصودًا ولا يصنف خطأ تلقائيًا.';
+    }
+    if (title == 'تعدد التدريبات الفردية للمصارع في الوحدة') {
+      return 'راجع تخصيصات المصارع في الوحدة وتأكد من أنها مقصودة ومتوافقة مع أهدافه.';
+    }
+    if (title == 'هدف فردي بلا تدريب مخصص في البرنامج') {
+      return 'راجع مكتبة التدريبات المعتمدة، أو أضف تخصيصًا مناسبًا بعد مراجعته.';
+    }
+    if (title == 'تخصيص فردي يحتاج إلى تصحيح') {
+      return 'طابق هدف التدريب مع الأهداف الفردية المسجلة للمصارع، ثم صحح التخصيص.';
+    }
+    if (title == 'وحدة بلا تدريبات مرتبطة') {
+      return 'راجع ما إذا كانت الوحدة تحتاج إلى تدريبات معتمدة مرتبطة بأهدافها.';
+    }
+    return 'راجع تفاصيل الملاحظة وسياق البرنامج، ثم اتخذ القرار التدريبي المناسب.';
+  }
 }
 
 class TrainingCompatibilityReport {

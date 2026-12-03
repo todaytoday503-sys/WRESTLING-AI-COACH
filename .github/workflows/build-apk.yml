@@ -47,6 +47,11 @@ jobs:
           printf '%s\n' '-dontwarn com.gemalto.jp2.**' > android/app/proguard-rules.pro
       - name: Set Android launcher name
         run: sed -i 's/android:label="wrestling_ai_coach"/android:label="WAC"/' android/app/src/main/AndroidManifest.xml
+      - name: Install WAC launcher identity
+        run: |
+          mkdir -p android/app/src/main/res/drawable
+          cp assets/android/wac_launcher.xml android/app/src/main/res/drawable/wac_launcher.xml
+          sed -i 's#android:icon="@mipmap/ic_launcher"#android:icon="@drawable/wac_launcher"#' android/app/src/main/AndroidManifest.xml
       - name: Download embedded Arabic font
         run: |
           mkdir -p assets/fonts

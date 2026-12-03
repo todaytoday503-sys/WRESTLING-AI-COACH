@@ -813,9 +813,27 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
 
           final chosenPrioritySkills = selectedDevelopmentTargets.where((target) => chosen.any((exercise) =>
             _exerciseMatchesTargets(exercise, {target}))).toList();
-          final missingBlocks = unitBlocks.where((block) => !chosen.any((exercise) =>
+          final sharedChosen = chosen.where((exercise) =>
+            exercise['_individual_objectives_by_athlete'] == null).toList();
+          final missingBlocks = unitBlocks.where((block) => !sharedChosen.any((exercise) =>
             exercise['_unit_block_category'] == block['category'] &&
             (exercise['_unit_block_purpose']?.toString() ?? '') == (block['purpose'] ?? ''))).toList();
+          final missingIndividualTargets = <String>[];
+          for (final entry in individualDevelopmentTargets.entries) {
+            for (final target in entry.value) {
+              final covered = chosen.any((exercise) {
+                if (!_exerciseMatchesTargets(exercise, {target})) return false;
+                final assignments = exercise['_individual_objectives_by_athlete'];
+                return assignments == null || assignments is! Map ||
+                    assignments.containsKey(entry.key);
+              });
+              if (!covered) {
+                final athleteRows = selectedAthletes.where((athlete) => athlete.id == entry.key);
+                final athleteName = athleteRows.isEmpty ? 'مصارع ${entry.key}' : athleteRows.first.name;
+                missingIndividualTargets.add('$athleteName: $target');
+              }
+            }
+          }
           weeklyUnitCounts[week + 1] = (weeklyUnitCounts[week + 1] ?? 0) + 1;
           if (chosen.isEmpty) weeklyEmptyUnitCounts[week + 1] = (weeklyEmptyUnitCounts[week + 1] ?? 0) + 1;
           weeklyMissingBlocks[week + 1] = (weeklyMissingBlocks[week + 1] ?? 0) + missingBlocks.length;
@@ -848,6 +866,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             if (missingBlocks.isNotEmpty) 'أجزاء لم تجد تدريبًا مطابقًا في المكتبة المعتمدة: ${missingBlocks.map((block) => '${block['category']}${(block['purpose'] ?? '').isNotEmpty ? ' — ${block['purpose']}' : ''}').join('، ')}. يلزم استكمال المكتبة أو اختيار التدريب يدويًا.',
             if (chosenPrioritySkills.isNotEmpty) 'ارتباط أولي بأولويات مشتركة في التقييم: ${chosenPrioritySkills.join('، ')}. تحقق من ملاءمة هذا الارتباط قبل الاعتماد.',
             if (individualDevelopmentTargets.isNotEmpty) 'التدريبات الفردية المخصصة في هذه الوحدة تظهر بأسماء المصارعين وأهدافهم؛ راجع التخصيص قبل الاعتماد.',
+            if (missingIndividualTargets.isNotEmpty) 'لم يتوفر تدريب معتمد مطابق للأهداف الفردية التالية: ${missingIndividualTargets.join('، ')}. لم يُنشأ بديل غير موثق؛ استكمل المكتبة أو اختر تدريبًا يدويًا.',
             'راجع ترتيب التدريبات والجرعات والأحمال قبل الاعتماد.',
           ].join('\n\n');
           final ruleNotes = rules.take(2).map((r) => '• ${r['title']}: ${r['rule_text']}').join('\n');

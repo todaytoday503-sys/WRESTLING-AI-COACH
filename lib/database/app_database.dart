@@ -1458,11 +1458,13 @@ class AppDatabase {
       await txn.delete('training_program_reviews');
       await txn.delete('training_sessions');
       await txn.delete('training_programs');
+      // Demo cycle runs reference athletes; remove them before deleting
+      // athlete rows so backup restoration works with foreign keys enabled.
+      await txn.delete('demo_cycle_runs');
       await txn.delete('test_records');
       await txn.delete('weight_records');
       await txn.delete('athletes');
       await txn.delete('teams');
-      await txn.delete('demo_cycle_runs');
       await txn.delete('demo_seed_registry');
       await txn.delete('training_capacity_change_log');
       await txn.delete('training_capacity_catalog');
@@ -3261,9 +3263,18 @@ class AppDatabase {
       throw ArgumentError('حدد اسم الاختبار قبل حفظ المقارنة');
     }
     final db = await database;
-    final athlete = await db.query('athletes', columns: ['id'],
-      where: 'id = ?', whereArgs: [athleteId], limit: 1);
-    if (athlete.isEmpty) throw StateError('المصارع التجريبي غير موجود');
+    // Do not allow a real roster athlete to be written into the demo-only
+    // history. Membership in the explicit demo seed registry is mandatory.
+    final athlete = await db.rawQuery('''
+      SELECT a.id
+      FROM athletes a
+      INNER JOIN demo_seed_registry r ON r.entity_id = a.id
+      WHERE a.id = ? AND r.seed_key = ? AND r.entity_type = ?
+      LIMIT 1
+    ''', [athleteId, _demoSeedKey, 'athlete']);
+    if (athlete.isEmpty) {
+      throw StateError('لا يمكن حفظ سيناريو إلا لمصارع موجود في مجموعة البيانات التجريبية المعزولة.');
+    }
     return db.insert('demo_cycle_runs', {
       'athlete_id': athleteId,
       'athlete_name': athleteName,

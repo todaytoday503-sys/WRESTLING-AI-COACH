@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:printing/printing.dart';
+
+import '../services/demo_cycle_report_pdf.dart';
 
 class DemoCycleReportScreen extends StatelessWidget {
   final Map<String, Object?> report;
@@ -34,6 +37,25 @@ class DemoCycleReportScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(12),
         children: [
+          FilledButton.icon(
+            onPressed: () async {
+              try {
+                final bytes = await DemoCycleReportPdf.build(report);
+                await Printing.layoutPdf(
+                  onLayout: (_) async => bytes,
+                  name: 'WAC_demo_cycle_report.pdf',
+                );
+              } catch (error) {
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('تعذر إعداد ملف PDF: $error')),
+                );
+              }
+            },
+            icon: const Icon(Icons.picture_as_pdf_outlined),
+            label: const Text('تصدير التقرير أو طباعته PDF'),
+          ),
+          const SizedBox(height: 8),
           Card(
             color: Theme.of(context).colorScheme.tertiaryContainer,
             child: const Padding(

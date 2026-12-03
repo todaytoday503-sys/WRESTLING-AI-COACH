@@ -262,6 +262,7 @@ class _TestsScreenState extends State<TestsScreen> {
   Widget build(BuildContext context) {
     final test = _test;
     final branchOptions = PhysicalCapacityTaxonomy.subcategories[_capacity]?[_scope] ?? const <String>[];
+    final measurementUnits = PhysicalCapacityTaxonomy.measurementUnits[_capacity] ?? const <String>[];
     return Scaffold(
       appBar: AppBar(title: const Text('البطارية البدنية'), actions: [
         IconButton(
@@ -386,7 +387,18 @@ class _TestsScreenState extends State<TestsScreen> {
                       Card(
                         child: Padding(
                           padding: const EdgeInsets.all(12),
-                          child: Text('عناصر هذا التصنيف: ${branchOptions.join(' • ')}'),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('عناصر هذا التصنيف: ${branchOptions.join(' • ')}'),
+                              const SizedBox(height: 6),
+                              Text('وحدات القياس الشائعة حسب الاختبار: ${measurementUnits.join(' • ')}',
+                                style: const TextStyle(color: Colors.blueGrey)),
+                              const SizedBox(height: 4),
+                              const Text('الوحدة المسجلة فعليًا هي الوحدة المحددة في بروتوكول الاختبار المختار.',
+                                style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
+                            ],
+                          ),
                         ),
                       ),
                     const SizedBox(height: 8),

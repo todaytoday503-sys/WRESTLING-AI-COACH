@@ -212,7 +212,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
   bool _exerciseMatchesTargets(Map<String, Object?> exercise, Set<String> targets) {
     final raw = exercise['target_capacities']?.toString() ?? '';
     final declared = raw
-        .split(RegExp(r'[,،;\\n•|]'))
+        .split(RegExp(r'[,،;\n•|]'))
         .map((value) => value.trim())
         .where((value) => value.isNotEmpty)
         .toSet();
@@ -908,6 +908,8 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                 'اختيار أولي من المكتبة المعتمدة؛ يراجع المدرب توافق التدريب مع هدف الوحدة وغرض الجزء والموقف المصارعي.',
                 if (chosenPrioritySkills.isNotEmpty)
                   'تطابق نصي صريح مع مهارة مشتركة تحتاج متابعة: ${chosenPrioritySkills.join('، ')}. هذه قرينة تنظيمية أولية وليست إثباتًا لفاعلية التدريب.',
+                if (exercise['_individual_objectives_by_athlete'] is Map)
+                  'التخصيص الفردي تنظيمي وفق تطابق اسم الهدف مع الهدف المسجل للمصارع؛ يراجع المدرب ملاءمة التدريب ولا يعد ذلك إثباتًا للفاعلية.',
                 'يحدد المدرب المجموعات والتكرارات والعمل والراحة والشدة والتدرج قبل الاعتماد.',
               ].join(' '),
             );

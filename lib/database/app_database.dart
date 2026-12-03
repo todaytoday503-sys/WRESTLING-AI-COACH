@@ -1769,7 +1769,7 @@ class AppDatabase {
   Future<List<Map<String, Object?>>> getScientificReferenceEvidenceCandidates(
     String query, {int limit = 500}
   ) async {
-    final tokens = RegExp(r'[\\u0600-\\u06FFa-zA-Z0-9]{2,}')
+    final tokens = RegExp(r'[\u0600-\u06FFa-zA-Z0-9]{2,}')
         .allMatches(query.trim())
         .map((match) => match.group(0)!)
         .toSet()

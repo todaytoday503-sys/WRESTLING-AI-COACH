@@ -261,6 +261,7 @@ class _TestsScreenState extends State<TestsScreen> {
   @override
   Widget build(BuildContext context) {
     final test = _test;
+    final branchOptions = PhysicalCapacityTaxonomy.subcategories[_capacity]?[_scope] ?? const <String>[];
     return Scaffold(
       appBar: AppBar(title: const Text('البطارية البدنية'), actions: [
         IconButton(
@@ -381,6 +382,14 @@ class _TestsScreenState extends State<TestsScreen> {
                       },
                     ),
                     const SizedBox(height: 12),
+                    if (branchOptions.isNotEmpty)
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Text('عناصر هذا التصنيف: ${branchOptions.join(' • ')}'),
+                        ),
+                      ),
+                    const SizedBox(height: 8),
                     DropdownButtonFormField<String>(
                       value: _categories.contains(_category) ? _category : (_categories.isEmpty ? null : _categories.first),
                       isExpanded: true,

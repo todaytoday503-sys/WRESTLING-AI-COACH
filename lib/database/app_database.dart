@@ -2634,6 +2634,9 @@ class AppDatabase {
       columns: ['athlete_id'], where: 'program_id = ?', whereArgs: [programId],
       orderBy: 'athlete_id ASC');
     final rosterIds = rosterRows.map((row) => row['athlete_id'] as int).toList();
+    final individualObjectives = await txn.query('program_athlete_objectives',
+      where: 'program_id = ?', whereArgs: [programId],
+      orderBy: 'athlete_id ASC, capacity_name COLLATE NOCASE ASC, id ASC');
     final sessions = await txn.query('training_sessions',
       where: 'program_id = ?', whereArgs: [programId],
       orderBy: 'session_date ASC, id ASC');
@@ -2647,7 +2650,12 @@ class AppDatabase {
         'current_snapshot': await _sessionApprovalSnapshot(txn, unitId),
       });
     }
-    return jsonEncode({'program': program, 'athlete_ids': rosterIds, 'units': units});
+    return jsonEncode({
+      'program': program,
+      'athlete_ids': rosterIds,
+      'individual_objectives': individualObjectives,
+      'units': units,
+    });
   }
 
   Future<bool> _approvalSnapshotsMatch(

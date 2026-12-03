@@ -1011,7 +1011,9 @@ class AppDatabase {
         args.add(testName);
       }
       return (await database).rawQuery('''
-        SELECT m.*, c.name AS capacity_name, r.title AS source_title
+        SELECT m.*, c.name AS capacity_name, r.title AS source_title,
+          r.authors AS source_authors, r.publication_year AS source_year,
+          r.doi AS source_doi
         FROM test_capacity_mappings m
         INNER JOIN scientific_references r ON r.id = m.source_reference_id
         LEFT JOIN training_capacity_catalog c ON c.id = m.capacity_id

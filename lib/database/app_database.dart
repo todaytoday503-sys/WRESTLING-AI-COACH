@@ -2708,33 +2708,53 @@ class AppDatabase {
     }
   }
 
-  Future<List<String>> getProgramReviewIssues(int programId) async {
-    final db = await database;
-    final programs = await db.query('training_programs', where: 'id = ?', whereArgs: [programId], limit: 1);
+  Future<List<String>> _getProgramReviewIssues(Transaction txn, int programId) async {
+    final programs = await txn.query('training_programs',
+      where: 'id = ?', whereArgs: [programId], limit: 1);
     if (programs.isEmpty) return ['البرنامج غير موجود'];
     final program = programs.first;
     final issues = <String>[];
     if (program['name']?.toString().trim().isNotEmpty != true) issues.add('اسم البرنامج غير محدد');
     if (program['objective']?.toString().trim().isNotEmpty != true) issues.add('الهدف العام للبرنامج غير محدد');
-    final units = await getTrainingSessions(programId);
+    final units = await txn.query('training_sessions',
+      columns: ['id', 'session_date', 'review_status', 'approved_content_snapshot'],
+      where: 'program_id = ?', whereArgs: [programId],
+      orderBy: 'session_date ASC, id ASC');
     if (units.isEmpty) issues.add('يجب إضافة وحدة تدريبية واحدة على الأقل');
     for (final unit in units) {
       if (unit['review_status'] != 'approved') {
         issues.add('الوحدة بتاريخ ${unit['session_date']} لم تعتمد من المدرب');
+        continue;
+      }
+      final saved = unit['approved_content_snapshot']?.toString();
+      if (saved == null || saved.isEmpty ||
+          saved != await _sessionApprovalSnapshot(txn, unit['id'] as int)) {
+        issues.add('تغير محتوى الوحدة بتاريخ ${unit['session_date']} بعد اعتمادها؛ أعد مراجعتها أولاً');
       }
     }
     return issues;
   }
 
+  Future<List<String>> getProgramReviewIssues(int programId) async {
+    final db = await database;
+    return db.transaction((txn) => _getProgramReviewIssues(txn, programId));
+  }
+
   Future<void> submitTrainingProgramForReview(int programId, {required String coachName, String? notes}) async {
     if (coachName.trim().isEmpty) throw ArgumentError('اسم المدرب مطلوب');
-    final issues = await getProgramReviewIssues(programId);
-    if (issues.isNotEmpty) throw StateError(issues.join('؛ '));
     final db = await database;
     await db.transaction((txn) async {
+      final rows = await txn.query('training_programs',
+        columns: ['review_status'], where: 'id = ?', whereArgs: [programId], limit: 1);
+      if (rows.isEmpty) throw StateError('البرنامج غير موجود');
+      if (rows.first['review_status'] == 'pending_review' || rows.first['review_status'] == 'approved') {
+        throw StateError('البرنامج قيد المراجعة بالفعل أو معتمد؛ لا يمكن إعادة إرساله بهذه الحالة');
+      }
+      final issues = await _getProgramReviewIssues(txn, programId);
+      if (issues.isNotEmpty) throw StateError(issues.join('؛ '));
       await txn.update('training_programs', {
         'review_status': 'pending_review', 'approved_by': null, 'approved_at': null,
-        'review_notes': notes?.trim(),
+        'review_notes': notes?.trim(), 'approved_content_snapshot': null,
       }, where: 'id = ?', whereArgs: [programId]);
       await txn.insert('training_program_reviews', {
         'program_id': programId, 'action': 'submitted', 'coach_name': coachName.trim(),
@@ -2752,17 +2772,17 @@ class AppDatabase {
         ? '${notes?.trim() ?? ''}\\nإقرار المدرب: قرأت البرنامج وراجعته، وأتحمل مسؤولية قرار اعتماده وتطبيقه.'
         : notes?.trim();
     final db = await database;
-    final rows = await db.query('training_programs', columns: ['review_status'],
-      where: 'id = ?', whereArgs: [programId], limit: 1);
-    if (rows.isEmpty || rows.first['review_status'] != 'pending_review') {
-      throw StateError('يجب إرسال البرنامج للمراجعة أولاً');
-    }
-    if (approve) {
-      final issues = await getProgramReviewIssues(programId);
-      if (issues.isNotEmpty) throw StateError(issues.join('؛ '));
-    }
     final now = DateTime.now().toIso8601String();
     await db.transaction((txn) async {
+      final rows = await txn.query('training_programs', columns: ['review_status'],
+        where: 'id = ?', whereArgs: [programId], limit: 1);
+      if (rows.isEmpty || rows.first['review_status'] != 'pending_review') {
+        throw StateError('يجب إرسال البرنامج للمراجعة أولاً');
+      }
+      if (approve) {
+        final issues = await _getProgramReviewIssues(txn, programId);
+        if (issues.isNotEmpty) throw StateError(issues.join('؛ '));
+      }
       final snapshot = approve ? await _programApprovalSnapshot(txn, programId) : null;
       await txn.update('training_programs', {
         'review_status': approve ? 'approved' : 'rejected',
@@ -2891,9 +2911,9 @@ class AppDatabase {
     await _invalidateProgramReview(txn, programId, reason: 'تعديل أو إعادة مراجعة وحدة تابعة للبرنامج');
   }
 
-  Future<List<String>> getSessionReviewIssues(int sessionId) async {
-    final db = await database;
-    final units = await db.query('training_sessions', where: 'id = ?', whereArgs: [sessionId], limit: 1);
+  Future<List<String>> _getSessionReviewIssues(Transaction txn, int sessionId) async {
+    final units = await txn.query('training_sessions',
+      where: 'id = ?', whereArgs: [sessionId], limit: 1);
     if (units.isEmpty) return ['الوحدة غير موجودة'];
     final unit = units.first;
     final issues = <String>[];
@@ -2908,22 +2928,32 @@ class AppDatabase {
         issues.add('مجموع أزمنة أجزاء الوحدة يجب أن يساوي زمن الوحدة الكلي');
       }
     }
-    final exercises = await getSessionExercises(sessionId);
+    final exercises = await txn.rawQuery('''
+      SELECT se.*, e.exercise_name, e.wrestling_situation, e.technical_focus,
+             e.review_status AS exercise_review_status
+      FROM session_exercises se
+      JOIN exercise_library e ON e.id = se.exercise_id
+      WHERE se.session_id = ?
+      ORDER BY se.order_index ASC, se.id ASC
+    ''', [sessionId]);
     if (exercises.isEmpty) issues.add('يجب إضافة تدريب واحد معتمد على الأقل');
     for (final e in exercises) {
       final name = e['exercise_name']?.toString() ?? 'تدريب';
+      if (e['exercise_review_status'] != 'coach_approved') {
+        issues.add('التدريب «$name» لم يعد معتمدًا من المدرب');
+      }
       if (e['objective_link']?.toString().trim().isNotEmpty != true) issues.add('حدد ارتباط تدريب «$name» بهدف الوحدة');
       if (e['wrestling_situation']?.toString().trim().isNotEmpty != true) issues.add('حدد الموقف المصارعي لتدريب «$name»');
       if (e['technical_focus']?.toString().trim().isNotEmpty != true) issues.add('حدد التركيز الفني لتدريب «$name»');
     }
-    final assignments = await db.rawQuery('''
+    final assignments = await txn.rawQuery('''
       SELECT sea.athlete_id, sea.objective_name, a.name AS athlete_name
       FROM session_exercise_athlete_assignments sea
       JOIN athletes a ON a.id = sea.athlete_id
       WHERE sea.session_id = ?
       ORDER BY sea.session_exercise_id ASC, a.name COLLATE NOCASE
     ''', [sessionId]);
-    final objectives = await db.query('program_athlete_objectives',
+    final objectives = await txn.query('program_athlete_objectives',
       where: 'program_id = ?', whereArgs: [unit['program_id'] as int]);
     final assignmentIssues = TrainingCompatibilityEngine.validateIndividualAssignments(
       assignments: assignments,
@@ -2934,14 +2964,31 @@ class AppDatabase {
     return issues;
   }
 
+  Future<List<String>> getSessionReviewIssues(int sessionId) async {
+    final db = await database;
+    return db.transaction((txn) => _getSessionReviewIssues(txn, sessionId));
+  }
+
   Future<void> submitTrainingSessionForReview(int sessionId, {required String coachName, String? notes}) async {
     if (coachName.trim().isEmpty) throw ArgumentError('اسم المدرب مطلوب');
-    final issues = await getSessionReviewIssues(sessionId);
-    if (issues.isNotEmpty) throw StateError(issues.join('؛ '));
     final db = await database;
     await db.transaction((txn) async {
-      await txn.update('training_sessions', {'review_status':'pending_review','approved_by':null,'approved_at':null,'review_notes':notes?.trim()}, where:'id = ?', whereArgs:[sessionId]);
-      await txn.insert('training_session_reviews', {'session_id':sessionId,'action':'submitted','coach_name':coachName.trim(),'notes':notes?.trim(),'created_at':DateTime.now().toIso8601String()});
+      final rows = await txn.query('training_sessions', columns: ['review_status'],
+        where: 'id = ?', whereArgs: [sessionId], limit: 1);
+      if (rows.isEmpty) throw StateError('الوحدة غير موجودة');
+      if (rows.first['review_status'] == 'pending_review' || rows.first['review_status'] == 'approved') {
+        throw StateError('الوحدة قيد المراجعة بالفعل أو معتمدة؛ لا يمكن إعادة إرسالها بهذه الحالة');
+      }
+      final issues = await _getSessionReviewIssues(txn, sessionId);
+      if (issues.isNotEmpty) throw StateError(issues.join('؛ '));
+      await txn.update('training_sessions', {
+        'review_status':'pending_review','approved_by':null,'approved_at':null,
+        'review_notes':notes?.trim(),'approved_content_snapshot':null,
+      }, where:'id = ?', whereArgs:[sessionId]);
+      await txn.insert('training_session_reviews', {
+        'session_id':sessionId,'action':'submitted','coach_name':coachName.trim(),
+        'notes':notes?.trim(),'created_at':DateTime.now().toIso8601String(),
+      });
     });
   }
 
@@ -2954,18 +3001,19 @@ class AppDatabase {
         ? '${notes?.trim() ?? ''}\\nإقرار المدرب: قرأت الوحدة وراجعت محتوياتها، وأتحمل مسؤولية قرار اعتمادها وتطبيقها.'
         : notes?.trim();
     final db = await database;
-    final rows = await db.query('training_sessions', columns:['review_status'], where:'id = ?', whereArgs:[sessionId], limit:1);
-    if (rows.isEmpty || rows.first['review_status'] != 'pending_review') throw StateError('يجب إرسال الوحدة للمراجعة أولاً');
-    if (approve) {
-      final issues = await getSessionReviewIssues(sessionId);
-      if (issues.isNotEmpty) throw StateError(issues.join('؛ '));
-    }
     final now = DateTime.now().toIso8601String();
     await db.transaction((txn) async {
+      final rows = await txn.query('training_sessions',
+        columns:['review_status','program_id'], where:'id = ?', whereArgs:[sessionId], limit:1);
+      if (rows.isEmpty || rows.first['review_status'] != 'pending_review') {
+        throw StateError('يجب إرسال الوحدة للمراجعة أولاً');
+      }
+      if (approve) {
+        final issues = await _getSessionReviewIssues(txn, sessionId);
+        if (issues.isNotEmpty) throw StateError(issues.join('؛ '));
+      }
       final snapshot = approve ? await _sessionApprovalSnapshot(txn, sessionId) : null;
-      final parent = await txn.query('training_sessions', columns: ['program_id'],
-        where: 'id = ?', whereArgs: [sessionId], limit: 1);
-      final parentProgramId = parent.isEmpty ? null : parent.first['program_id'] as int;
+      final parentProgramId = rows.first['program_id'] as int?;
       await txn.update('training_sessions', {
         'review_status': approve ? 'approved' : 'rejected',
         'approved_by': approve ? coachName.trim() : null,

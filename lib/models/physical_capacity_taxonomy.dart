@@ -41,23 +41,35 @@ class PhysicalCapacityTaxonomy {
     'القوة الخاصة بالمصارعة': PhysicalCapacityBranch(
       capacity: 'القوة العضلية', scope: 'خاصة بالمصارعة', subcategory: 'القوة الخاصة بالمصارعة'),
     'السرعة العامة': PhysicalCapacityBranch(
-      capacity: 'السرعة', scope: 'عامة', subcategory: 'سرعة رد الفعل والسرعة الحركية والانتقالية'),
+      capacity: 'السرعة', scope: 'عامة', subcategory: 'السرعة الانتقالية'),
     'السرعة والرشاقة الخاصة': PhysicalCapacityBranch(
       capacity: 'السرعة', scope: 'خاصة بالمصارعة', subcategory: 'سرعة تنفيذ المهارة والتحرك في وضع المصارعة'),
     'القدرة الخاصة بالمصارعة': PhysicalCapacityBranch(
       capacity: 'السرعة', scope: 'خاصة بالمصارعة', subcategory: 'سرعة تنفيذ المهارة'),
     'الرشاقة العامة': PhysicalCapacityBranch(
-      capacity: 'الرشاقة', scope: 'عامة', subcategory: 'تغيير الاتجاه والتوافق الحركي'),
+      capacity: 'الرشاقة', scope: 'عامة', subcategory: 'تغيير الاتجاه'),
     'التوازن والتوافق': PhysicalCapacityBranch(
-      capacity: 'الرشاقة', scope: 'عامة', subcategory: 'التوازن والتوافق الحركي'),
+      capacity: 'الرشاقة', scope: 'عامة', subcategory: 'التوافق والتوازن'),
     'المرونة': PhysicalCapacityBranch(
-      capacity: 'المرونة', scope: 'عامة', subcategory: 'المرونة العامة'),
+      capacity: 'المرونة', scope: 'عامة', subcategory: 'المرونة العامة السلبية'),
     'التحمل الدوري التنفسي': PhysicalCapacityBranch(
-      capacity: 'التحمل', scope: 'عامة', subcategory: 'التحمل الهوائي العام'),
+      capacity: 'التحمل', scope: 'عامة', subcategory: 'التحمل العام'),
     'تحمل الأداء الخاص': PhysicalCapacityBranch(
-      capacity: 'التحمل', scope: 'خاصة بالمصارعة', subcategory: 'تحمل الأداء وتحمل السرعة'),
+      capacity: 'التحمل', scope: 'خاصة بالمصارعة', subcategory: 'تحمل الأداء'),
+    'تحمل السرعة الخاص': PhysicalCapacityBranch(
+      capacity: 'التحمل', scope: 'خاصة بالمصارعة', subcategory: 'تحمل السرعة'),
+    'التحمل الهوائي الخاص': PhysicalCapacityBranch(
+      capacity: 'التحمل', scope: 'خاصة بالمصارعة', subcategory: 'التحمل الهوائي الخاص'),
+    'التحمل اللاهوائي الخاص': PhysicalCapacityBranch(
+      capacity: 'التحمل', scope: 'خاصة بالمصارعة', subcategory: 'التحمل اللاهوائي الخاص'),
+    'سرعة رد الفعل العامة': PhysicalCapacityBranch(
+      capacity: 'السرعة', scope: 'عامة', subcategory: 'سرعة رد الفعل'),
+    'السرعة الحركية العامة': PhysicalCapacityBranch(
+      capacity: 'السرعة', scope: 'عامة', subcategory: 'السرعة الحركية'),
+    'السرعة الانتقالية العامة': PhysicalCapacityBranch(
+      capacity: 'السرعة', scope: 'عامة', subcategory: 'السرعة الانتقالية'),
     'التحمل الخاص بالمصارعة': PhysicalCapacityBranch(
-      capacity: 'التحمل', scope: 'خاصة بالمصارعة', subcategory: 'التحمل الهوائي واللاهوائي الخاص'),
+      capacity: 'التحمل', scope: 'خاصة بالمصارعة', subcategory: 'التحمل الهوائي الخاص'),
   };
 
   static PhysicalCapacityBranch classify(String testCategory) =>

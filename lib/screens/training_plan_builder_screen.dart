@@ -811,10 +811,10 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               ..['_is_individual_only'] = true);
           }
 
-          final chosenPrioritySkills = selectedDevelopmentTargets.where((target) => chosen.any((exercise) =>
-            _exerciseMatchesTargets(exercise, {target}))).toList();
           final sharedChosen = chosen.where((exercise) =>
             exercise['_individual_objectives_by_athlete'] == null).toList();
+          final chosenPrioritySkills = selectedDevelopmentTargets.where((target) => sharedChosen.any((exercise) =>
+            _exerciseMatchesTargets(exercise, {target}))).toList();
           final missingBlocks = unitBlocks.where((block) => !sharedChosen.any((exercise) =>
             exercise['_unit_block_category'] == block['category'] &&
             (exercise['_unit_block_purpose']?.toString() ?? '') == (block['purpose'] ?? ''))).toList();

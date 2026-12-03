@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../database/app_database.dart';
 import '../services/demo_measurement_comparison.dart';
+import '../services/demo_cycle_report.dart';
+import 'demo_cycle_report_screen.dart';
 import '../services/demo_training_blueprint.dart';
 
 class DemoTrainingCycleScreen extends StatefulWidget {
@@ -427,6 +429,33 @@ class _DemoTrainingCycleScreenState extends State<DemoTrainingCycleScreen> {
         _panel('4. مثال برنامج تدريبي ووحدة كاملة', [_programBlueprint()]),
         _panel('5. محاكاة متابعة الحمل', [_loadSimulation()]),
         _panel('6. إعادة القياس والمقارنة', [_remeasurement()]),
+        _panel('8. التقرير التحليلي التجريبي الموحد', [
+          const Text('يجمع التقرير بيانات المصارع والاختبارات والأهداف والنموذج التدريبي والحمل والمقارنة الرقمية المتاحة.'),
+          const SizedBox(height: 8),
+          FilledButton.icon(
+            onPressed: _profile == null
+                ? null
+                : () {
+                    final athlete = _profile!['athlete'] as Map<String, Object?>;
+                    final tests = (_profile!['tests'] as List)
+                        .cast<Map<String, Object?>>();
+                    final report = DemoCycleReport.build(
+                      athlete: athlete,
+                      tests: tests,
+                      selectedGoals: _selectedGoals.toList()..sort(),
+                      trainingModel: _selectedModel,
+                      rpe: _rpe,
+                      actualDurationMinutes: _duration,
+                      comparison: _comparison,
+                    );
+                    Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => DemoCycleReportScreen(report: report),
+                    ));
+                  },
+            icon: const Icon(Icons.analytics_outlined),
+            label: const Text('إنشاء وعرض التقرير التجريبي'),
+          ),
+        ]),
         _panel('7. ملخص السيناريو', [
           Text('المصارع: ${_profile?['athlete'] is Map ? (_profile!['athlete'] as Map)['name'] : 'لم يتم الاختيار'}'),
           Text('النموذج: $_modelTitle'),

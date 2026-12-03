@@ -31,6 +31,18 @@ void main() {
       expect(wrestlingEndurance.subcategory, 'تحمل الأداء وتحمل السرعة');
     });
 
+
+    test('defines units as test-dependent examples for all five capacities', () {
+      for (final capacity in PhysicalCapacityTaxonomy.capacities) {
+        expect(PhysicalCapacityTaxonomy.measurementUnits[capacity], isNotEmpty);
+      }
+      expect(PhysicalCapacityTaxonomy.measurementUnits['القوة العضلية'], contains('كجم'));
+      expect(PhysicalCapacityTaxonomy.measurementUnits['التحمل'], contains('دقيقة'));
+      expect(PhysicalCapacityTaxonomy.measurementUnits['السرعة'], contains('ثانية'));
+      expect(PhysicalCapacityTaxonomy.measurementUnits['الرشاقة'], contains('عدد الأخطاء'));
+      expect(PhysicalCapacityTaxonomy.measurementUnits['المرونة'], contains('درجة زاوية'));
+    });
+
     test('does not silently assign unknown custom test categories to a capacity', () {
       final result = PhysicalCapacityTaxonomy.classify('اختبار مخصص جديد');
       expect(result.capacity, 'غير مصنف');

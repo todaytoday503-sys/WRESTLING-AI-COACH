@@ -40,6 +40,24 @@ void main() {
       expect(result.keys, isNot(contains(13)));
     });
 
+    test('recognizes target names separated by line breaks', () {
+      final result = IndividualExerciseAssignmentPlanner.plan(
+        targetsByAthlete: {101: ['التحمل الخاص']},
+        approvedExercises: [
+          {
+            'id': 14, 'review_status': 'coach_approved',
+            'category': 'قدرات بدنية خاصة',
+            'target_capacities': 'القوة المميزة بالسرعة\nالتحمل الخاص',
+            'wrestling_situation': 'موقف مصارعة', 'technical_focus': 'التحمل',
+          },
+        ],
+        allowedCategories: ['قدرات بدنية خاصة'],
+        excludedExerciseIds: {},
+      );
+
+      expect(result[14], {101: 'التحمل الخاص'});
+    });
+
     test('does not reassign an exercise already selected as shared', () {
       final result = IndividualExerciseAssignmentPlanner.plan(
         targetsByAthlete: {101: ['التحمل الخاص']},

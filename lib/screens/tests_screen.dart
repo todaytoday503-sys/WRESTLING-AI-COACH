@@ -90,7 +90,7 @@ class _TestsScreenState extends State<TestsScreen> {
   final TextEditingController _conditions = TextEditingController();
   String _stage = 'براعم';
   String _capacity = 'القوة العضلية';
-  String _scope = 'عامة';
+  String _scope = '';
   String _category = 'القوة المميزة بالسرعة (القدرة العضلية)';
   String _invalidAttempt = 'لا توجد';
   _TestDefinition? _test;
@@ -140,7 +140,6 @@ class _TestsScreenState extends State<TestsScreen> {
   List<_TestDefinition> get _visibleTests => _stageTests.where((e) {
     final branch = PhysicalCapacityTaxonomy.classify(e.category);
     return branch.capacity == _capacity &&
-        branch.scope == _scope &&
         branch.subcategory == _category;
   }).toList();
 

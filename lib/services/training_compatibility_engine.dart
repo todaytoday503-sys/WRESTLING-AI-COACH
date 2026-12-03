@@ -102,7 +102,7 @@ class TrainingCompatibilityEngine {
         ));
       }
       if (warmup == null || main == null || cooldown == null) {
-        incompleteTimeBreakdowns++;
+        if (duration > 0) incompleteTimeBreakdowns++;
         warnings.add(TrainingCompatibilityIssue(
           title: 'توزيع زمني غير مكتمل',
           detail: label + ': لم تُحدد أزمنة الإحماء والجزء الرئيسي والتهدئة جميعها؛ لا يمكن فحص مجموعها.',

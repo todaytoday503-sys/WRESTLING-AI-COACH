@@ -1322,6 +1322,7 @@ class AppDatabase {
     final knowledgeRuleChangeLog = await db.query('knowledge_rule_change_log', orderBy: 'id');
     final exerciseKnowledgeLinks = await db.query('exercise_knowledge_links', orderBy: 'id');
     final demoSeedRegistry = await db.query('demo_seed_registry', orderBy: 'seed_key, entity_type, entity_id');
+    final demoCycleRuns = await db.query('demo_cycle_runs', orderBy: 'id');
     final trainingCapacities = await db.query('training_capacity_catalog', orderBy: 'id');
     final trainingCapacityChangeLog = await db.query('training_capacity_change_log', orderBy: 'id');
     final customTests = await db.query('custom_test_catalog', orderBy: 'id');
@@ -1355,6 +1356,7 @@ class AppDatabase {
       'knowledge_rule_change_log': knowledgeRuleChangeLog,
       'exercise_knowledge_links': exerciseKnowledgeLinks,
       'demo_seed_registry': demoSeedRegistry,
+      'demo_cycle_runs': demoCycleRuns,
       'training_capacity_catalog': trainingCapacities,
       'training_capacity_change_log': trainingCapacityChangeLog,
       'custom_test_catalog': customTests,
@@ -1427,6 +1429,7 @@ class AppDatabase {
     final knowledgeRuleChangeLog = decoded['knowledge_rule_change_log'] == null ? <Map<String, Object?>>[] : rows('knowledge_rule_change_log');
     final exerciseKnowledgeLinks = decoded['exercise_knowledge_links'] == null ? <Map<String, Object?>>[] : rows('exercise_knowledge_links');
     final demoSeedRegistry = decoded['demo_seed_registry'] == null ? <Map<String, Object?>>[] : rows('demo_seed_registry');
+    final demoCycleRuns = decoded['demo_cycle_runs'] == null ? <Map<String, Object?>>[] : rows('demo_cycle_runs');
     final trainingCapacities = decoded['training_capacity_catalog'] == null ? <Map<String, Object?>>[] : rows('training_capacity_catalog');
     final trainingCapacityChangeLog = decoded['training_capacity_change_log'] == null ? <Map<String, Object?>>[] : rows('training_capacity_change_log');
     final customTests = decoded['custom_test_catalog'] == null ? <Map<String, Object?>>[] : rows('custom_test_catalog');
@@ -1459,6 +1462,7 @@ class AppDatabase {
       await txn.delete('weight_records');
       await txn.delete('athletes');
       await txn.delete('teams');
+      await txn.delete('demo_cycle_runs');
       await txn.delete('demo_seed_registry');
       await txn.delete('training_capacity_change_log');
       await txn.delete('training_capacity_catalog');
@@ -1469,6 +1473,9 @@ class AppDatabase {
       }
       for (final row in athletes) {
         await txn.insert('athletes', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final row in demoCycleRuns) {
+        await txn.insert('demo_cycle_runs', row, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       for (final row in demoSeedRegistry) {
         await txn.insert('demo_seed_registry', row, conflictAlgorithm: ConflictAlgorithm.replace);

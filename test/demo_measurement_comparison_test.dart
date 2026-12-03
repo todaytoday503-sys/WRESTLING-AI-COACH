@@ -25,6 +25,8 @@ void main() {
       );
       expect(result['difference'], closeTo(-0.1, 0.0001));
       expect(result['lower_is_better'], isTrue);
+      expect(result['percent_change'], closeTo(-4.0, 0.0001));
+      expect(result['numeric_direction'], contains('موافق لاتجاه الأفضل'));
       expect(result['interpretation'], contains('افتراضية فقط'));
     });
 

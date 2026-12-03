@@ -10,7 +10,8 @@ class TrainingCompatibilityIssue {
     if (title.contains('زمن') || title.contains('توزيع') || title.contains('جزء زمني')) {
       return 'التوزيع الزمني';
     }
-    if (title.contains('هدف') || title.contains('تخصيص')) {
+    if (title == 'تعدد التدريبات الفردية للمصارع في الوحدة' ||
+        title.contains('هدف') || title.contains('تخصيص')) {
       return 'الأهداف والتخصيص الفردي';
     }
     if (title.contains('مرجعية')) return 'المراجع والبيانات العلمية';

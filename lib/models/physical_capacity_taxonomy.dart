@@ -43,7 +43,7 @@ class PhysicalCapacityTaxonomy {
     'السرعة العامة': PhysicalCapacityBranch(
       capacity: 'السرعة', scope: 'عامة', subcategory: 'السرعة الانتقالية'),
     'السرعة والرشاقة الخاصة': PhysicalCapacityBranch(
-      capacity: 'السرعة', scope: 'خاصة بالمصارعة', subcategory: 'سرعة تنفيذ المهارة والتحرك في وضع المصارعة'),
+      capacity: 'السرعة', scope: 'خاصة بالمصارعة', subcategory: 'سرعة الانتقال بين المواقف'),
     'القدرة الخاصة بالمصارعة': PhysicalCapacityBranch(
       capacity: 'السرعة', scope: 'خاصة بالمصارعة', subcategory: 'سرعة تنفيذ المهارة'),
     'الرشاقة العامة': PhysicalCapacityBranch(

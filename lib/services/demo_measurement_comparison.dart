@@ -24,6 +24,12 @@ class DemoMeasurementComparison {
       'unit': unit,
       'direction': direction,
       'lower_is_better': lowerIsBetter,
+      'percent_change': baseline == 0 ? null : (difference / baseline.abs()) * 100,
+      'numeric_direction': difference == 0
+          ? 'دون تغير رقمي'
+          : ((difference < 0) == lowerIsBetter
+              ? 'اتجاه رقمي موافق لاتجاه الأفضل في تعريف الاختبار'
+              : 'اتجاه رقمي معاكس لاتجاه الأفضل في تعريف الاختبار'),
       'interpretation':
           'مقارنة رقمية افتراضية فقط؛ لا تثبت التحسن أو التكيف التدريبي ولا تقارن بمعايير عمرية.',
     };

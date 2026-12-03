@@ -5,6 +5,7 @@ import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../models/athlete.dart';
+import '../data/strength_exercise_seed.dart';
 import '../services/training_compatibility_engine.dart';
 
 class AppDatabase {
@@ -45,6 +46,7 @@ class AppDatabase {
     await ensureTrainingCapacityDefaults();
     await ensureDemoDataset();
     await ensureReferenceCatalogEntries();
+    await ensureStrengthExerciseDefaults();
     return _database!;
   }
 
@@ -2215,6 +2217,54 @@ class AppDatabase {
       (await database).query('knowledge_rule_reviews',
         where: 'rule_id = ?', whereArgs: [ruleId],
         orderBy: 'created_at DESC, id DESC');
+
+  /// Idempotently adds the initial 20 user-supplied strength drills.
+  /// They remain drafts because the supplied material is not a verifiable
+  /// publication; the AI may retrieve them as proposals, never as validated norms.
+  Future<void> ensureStrengthExerciseDefaults() async {
+    final db = _database!;
+    final now = DateTime.now().toIso8601String();
+    await db.transaction((txn) async {
+      for (final item in strengthExerciseSeed) {
+        final name = item['name']!.toString();
+        final existing = await txn.query(
+          'exercise_library',
+          columns: ['id'],
+          where: 'exercise_name = ? AND source_title = ?',
+          whereArgs: [name, strengthExerciseSeedSource],
+          limit: 1,
+        );
+        if (existing.isNotEmpty) continue;
+        await txn.insert('exercise_library', {
+          'exercise_name': name,
+          'category': 'قدرات بدنية عامة',
+          'description': item['description'],
+          'execution_steps': item['steps'],
+          'target_capacities': item['targets'],
+          'age_group': item['age'],
+          'wrestling_style': 'كلاهما',
+          'equipment': item['equipment'],
+          'dosage_notes': item['dosage'],
+          'safety_notes': item['safety'],
+          'source_title': strengthExerciseSeedSource,
+          'source_author': 'محتوى مقدم من المستخدم',
+          'source_year': null,
+          'source_page': 'غير منطبق — مادة محادثة وليست منشورًا',
+          'source_url': null,
+          'review_status': 'needs_review',
+          'coach_notes': 'جرعات أولية واردة في المادة المقدمة؛ لم يتم التحقق من مرجع منشور أو تقنين الجرعة. تستخدم كاقتراحات قابلة للتعديل وليست معايير إلزامية.',
+          'wrestling_situation': item['situation'],
+          'technical_focus': item['focus'],
+          'common_errors': item['errors'],
+          'progression': item['progression'],
+          'regression': item['regression'],
+          'contraindications': item['contra'],
+          'created_at': now,
+          'updated_at': now,
+        });
+      }
+    });
+  }
 
   /// New entries remain unreviewed until a coach verifies the source and content.
   Future<int> addExerciseLibraryEntry({

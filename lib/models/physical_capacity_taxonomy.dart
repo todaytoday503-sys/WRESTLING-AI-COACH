@@ -51,7 +51,7 @@ class PhysicalCapacityTaxonomy {
     'التوازن والتوافق': PhysicalCapacityBranch(
       capacity: 'الرشاقة', scope: 'عامة', subcategory: 'التوافق والتوازن'),
     'المرونة': PhysicalCapacityBranch(
-      capacity: 'المرونة', scope: 'عامة', subcategory: 'المرونة العامة السلبية'),
+      capacity: 'المرونة', scope: 'عامة', subcategory: 'المرونة العامة الإيجابية'),
     'التحمل الدوري التنفسي': PhysicalCapacityBranch(
       capacity: 'التحمل', scope: 'عامة', subcategory: 'التحمل العام'),
     'تحمل الأداء الخاص': PhysicalCapacityBranch(

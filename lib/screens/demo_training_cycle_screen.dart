@@ -152,7 +152,14 @@ class _DemoTrainingCycleScreenState extends State<DemoTrainingCycleScreen> {
     final matchingTests = testName == null
         ? <Map<String, Object?>>[]
         : tests.where((test) => test['test_name'] == testName).toList();
-    final selectedTest = matchingTests.isEmpty ? null : matchingTests.first;
+    final selectedTest = matchingTests.isEmpty
+        ? null
+        : Map<String, Object?>.from(matchingTests.first);
+    // Restore the exact baseline saved with this scenario. The athlete's
+    // latest test may have changed since the scenario was originally saved.
+    if (selectedTest != null && run['baseline_value'] is num) {
+      selectedTest['result_value'] = run['baseline_value'];
+    }
     setState(() {
       _modelTitle = modelExists ? modelTitle : _models.first['title'] as String;
       _selectedGoals

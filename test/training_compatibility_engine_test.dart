@@ -177,6 +177,21 @@ void main() {
       expect(report.invalidTimeBreakdowns, 1);
     });
 
+    test('does not count missing section times as incomplete when total unit duration is invalid', () {
+      final report = TrainingCompatibilityEngine.analyze(
+        sessions: [
+          {'id': 1, 'session_date': '2026-12-01', 'duration_minutes': 0,
+            'warmup_minutes': null, 'main_minutes': null, 'cooldown_minutes': null},
+        ],
+        exercisesBySession: const {1: <Map<String, Object?>>[]},
+        assignmentsByExercise: const {},
+        individualObjectives: const [],
+      );
+      expect(report.invalidTimeBreakdowns, 1);
+      expect(report.incompleteTimeBreakdowns, 0);
+      expect(report.issues.any((item) => item.title == 'زمن الوحدة غير صالح'), isTrue);
+    });
+
     test('blocks negative or overlong unit sections without imposing percentage ratios', () {
       final report = TrainingCompatibilityEngine.analyze(
         sessions: [

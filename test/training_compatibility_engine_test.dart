@@ -23,6 +23,15 @@ void main() {
       expect(warning.coachReviewStep, contains('لا يصنف خطأ تلقائيًا'));
     });
 
+    test('groups multiple individual athlete assignments with individual objectives', () {
+      const warning = TrainingCompatibilityIssue(
+        title: 'تعدد التدريبات الفردية للمصارع في الوحدة',
+        detail: 'مراجعة التخصيصات.',
+      );
+      expect(warning.categoryLabel, 'الأهداف والتخصيص الفردي');
+      expect(warning.coachReviewStep, contains('تخصيصات المصارع'));
+    });
+
     test('groups individual objective coverage findings with individual assignments', () {
       const warning = TrainingCompatibilityIssue(
         title: 'هدف فردي بلا تدريب مخصص في البرنامج',

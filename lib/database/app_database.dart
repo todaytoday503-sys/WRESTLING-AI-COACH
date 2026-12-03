@@ -1648,16 +1648,35 @@ class AppDatabase {
     final now = DateTime.now().toIso8601String();
     await db.transaction((txn) async {
       for (final source in _userReferenceCatalog) {
+        final fileName = source['fileName']!;
         final existing = await txn.query(
           'scientific_references',
           columns: ['id'],
           where: 'file_name = ?',
-          whereArgs: [source['fileName']],
+          whereArgs: [fileName],
           limit: 1,
         );
         if (existing.isNotEmpty) continue;
-        final fileName = source['fileName']!;
-        final title = fileName.replaceFirst(RegExp(r'\\.pdf  /// A source is never treated as approved evidence until its metadata is checked.
+        final title = fileName.toLowerCase().endsWith('.pdf')
+            ? fileName.substring(0, fileName.length - 4)
+            : fileName;
+        await txn.insert('scientific_references', {
+          'title': title,
+          'authors': 'بيانات المؤلف غير متحققة بعد',
+          'reference_type': source['type'],
+          'topic': source['topic'],
+          'file_name': fileName,
+          'processing_status': 'metadata_only',
+          'extracted_character_count': 0,
+          'review_status': 'pending_review',
+          'quality_notes': 'سجل فهرسة أولي لملف موجود في مكتبة المستخدم. لم يتم إرفاق محتوى الملف أو استخراج صفحاته أو التحقق من بيانات النشر. لا يستخدم كدليل معتمد.',
+          'created_at': now,
+          'updated_at': now,
+        });
+      }
+    });
+  }
+
   Future<int> addScientificReference({
     required String title,
     required String authors,

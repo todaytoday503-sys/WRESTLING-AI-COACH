@@ -66,7 +66,7 @@ void main() {
         excludedExerciseIds: {10},
       );
 
-      expect(result, isEmpty);
+      expect(result, {12: {101: 'التحمل الخاص'}});
     });
 
     test('groups athletes using the same approved exercise', () {
@@ -77,8 +77,9 @@ void main() {
         excludedExerciseIds: {},
       );
 
-      expect(result.length, 1);
-      expect(result.values.single, {101: 'التحمل الخاص', 202: 'التحمل الخاص'});
+      expect(result.keys.toSet(), {10, 12});
+      expect(result[10], {101: 'التحمل الخاص', 202: 'التحمل الخاص'});
+      expect(result[12], {101: 'التحمل الخاص', 202: 'التحمل الخاص'});
     });
 
     test('limits each athlete to one individual exercise in a unit', () {

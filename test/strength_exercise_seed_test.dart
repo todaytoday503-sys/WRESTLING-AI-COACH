@@ -22,6 +22,6 @@ void main() {
 
   test('user-provided drills are not represented as published evidence', () {
     expect(strengthExerciseSeedSource, contains('مقدمة من المستخدم'));
-    expect(strengthExerciseSeedSource, contains('ليست مرجعًا علميًا منشورًا'));
+    expect(strengthExerciseSeedSource, contains('لا تمثل مرجعًا علميًا منشورًا'));
   });
 }

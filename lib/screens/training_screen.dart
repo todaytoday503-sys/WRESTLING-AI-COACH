@@ -782,7 +782,14 @@ class _TrainingScreenState extends State<TrainingScreen> {
               return Column(children:list.map((u)=>Card(child:Column(children:[
                 ListTile(
                   isThreeLine:true,
-                  leading:Checkbox(value:(u['completed'] as int? ?? 0)==1,onChanged:(v)=>_toggle(u,v ?? false)),
+                  leading:SizedBox(
+                    width:68,
+                    child:Column(mainAxisSize:MainAxisSize.min,children:[
+                      Checkbox(value:(u['completed'] as int? ?? 0)==1,onChanged:(v)=>_toggle(u,v ?? false)),
+                      Text((u['completed'] as int? ?? 0)==1?'نُفذت':'لم تنفذ',
+                        style:const TextStyle(fontSize:10,fontWeight:FontWeight.w600)),
+                    ]),
+                  ),
                   title:Text(_date(DateTime.parse(u['session_date'] as String).toLocal()) + ' — ' + (u['phase'] as String)),
                   subtitle:Text((u['objective'] as String) + '\n' + u['duration_minutes'].toString() + ' دقيقة • شدة ' + (u['intensity'] as String) + '\n' + ((u['warmup_minutes'] != null && u['main_minutes'] != null && u['cooldown_minutes'] != null) ? 'الإحماء ${u['warmup_minutes']} د • الرئيسي ${u['main_minutes']} د • التهدئة ${u['cooldown_minutes']} د\n' : '') + (u['main_content'] as String)),
                   trailing:Wrap(children:[

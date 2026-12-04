@@ -2465,10 +2465,8 @@ class AppDatabase {
   }) async {
     final db = await database;
     final exercise = await db.query('exercise_library',
-      columns: ['id','review_status'], where: 'id = ?', whereArgs: [exerciseId], limit: 1);
-    if (exercise.isEmpty || exercise.first['review_status'] != 'coach_approved') {
-      throw StateError('لا يمكن ربط تدريب بالوحدة قبل اعتماد المدرب له');
-    }
+      columns: ['id'], where: 'id = ?', whereArgs: [exerciseId], limit: 1);
+    if (exercise.isEmpty) throw StateError('التدريب غير موجود في المكتبة');
     return db.transaction((txn) async {
       final result = await txn.insert('session_exercises', {
         'session_id': sessionId, 'exercise_id': exerciseId, 'order_index': orderIndex,
@@ -2517,9 +2515,6 @@ class AppDatabase {
       ''', [sessionExerciseId]);
       if (linked.isEmpty) throw StateError('التدريب المرتبط بالوحدة غير موجود');
       final row = linked.first;
-      if (row['review_status'] != 'coach_approved') {
-        throw StateError('لا يمكن تخصيص تدريب غير معتمد من المدرب');
-      }
       final sessionId = row['session_id'] as int;
       final programId = row['program_id'] as int;
 
@@ -2908,15 +2903,8 @@ class AppDatabase {
       orderBy: 'session_date ASC, id ASC');
     if (units.isEmpty) issues.add('يجب إضافة وحدة تدريبية واحدة على الأقل');
     for (final unit in units) {
-      if (unit['review_status'] != 'approved') {
-        issues.add('الوحدة بتاريخ ${unit['session_date']} لم تعتمد من المدرب');
-        continue;
-      }
-      final saved = unit['approved_content_snapshot']?.toString();
-      if (saved == null || saved.isEmpty ||
-          saved != await _sessionApprovalSnapshot(txn, unit['id'] as int)) {
-        issues.add('تغير محتوى الوحدة بتاريخ ${unit['session_date']} بعد اعتمادها؛ أعد مراجعتها أولاً');
-      }
+      final details = await _getSessionReviewIssues(txn, unit['id'] as int);
+      issues.addAll(details.map((issue) => 'الوحدة بتاريخ ${unit['session_date']}: $issue'));
     }
     return issues;
   }
@@ -3125,12 +3113,8 @@ class AppDatabase {
       WHERE se.session_id = ?
       ORDER BY se.order_index ASC, se.id ASC
     ''', [sessionId]);
-    if (exercises.isEmpty) issues.add('يجب إضافة تدريب واحد معتمد على الأقل');
+    if (exercises.isEmpty) issues.add('يجب إضافة تدريب واحد على الأقل');
     for (final e in exercises) {
-      final name = e['exercise_name']?.toString() ?? 'تدريب';
-      if (e['exercise_review_status'] != 'coach_approved') {
-        issues.add('التدريب «$name» لم يعد معتمدًا من المدرب');
-      }
       if (e['objective_link']?.toString().trim().isNotEmpty != true) issues.add('حدد ارتباط تدريب «$name» بهدف الوحدة');
       if (e['wrestling_situation']?.toString().trim().isNotEmpty != true) issues.add('حدد الموقف المصارعي لتدريب «$name»');
       if (e['technical_focus']?.toString().trim().isNotEmpty != true) issues.add('حدد التركيز الفني لتدريب «$name»');
@@ -3245,21 +3229,8 @@ class AppDatabase {
     }
     final result = await db.transaction((txn) async {
       final rows = await txn.query('training_sessions',
-        columns: ['program_id','review_status'],
-        where: 'id = ?', whereArgs: [id], limit: 1);
+        columns: ['id'], where: 'id = ?', whereArgs: [id], limit: 1);
       if (rows.isEmpty) throw StateError('الوحدة التدريبية غير موجودة');
-      final programId = rows.first['program_id'] as int;
-      final program = await txn.query('training_programs',
-        columns: ['review_status'],
-        where: 'id = ?', whereArgs: [programId], limit: 1);
-      if (program.isEmpty || program.first['review_status'] != 'approved' ||
-          rows.first['review_status'] != 'approved') {
-        throw StateError('لا يمكن تسجيل تنفيذ الوحدة قبل اعتماد البرنامج والوحدة من المدرب');
-      }
-      if (!await _approvalSnapshotsMatch(txn, programId, id)) {
-        await _invalidateSessionReview(txn, id);
-        return -1;
-      }
       return txn.update('training_sessions', {'completed': 1},
         where: 'id = ?', whereArgs: [id]);
     });
@@ -3385,15 +3356,8 @@ class AppDatabase {
       if ((session['athlete_is_rostered'] as int? ?? 0) != 1) {
         throw StateError('هذا المصارع غير مسجل ضمن قائمة مصارعي البرنامج المرتبط بهذه الوحدة');
       }
-      if (session['program_status'] != 'approved' || session['session_status'] != 'approved') {
-        throw StateError('لا يمكن تسجيل الحمل قبل اعتماد البرنامج والوحدة من المدرب');
-      }
       if ((session['completed'] as int? ?? 0) != 1) {
         throw StateError('يجب تسجيل الوحدة كمكتملة بعد تنفيذها قبل إدخال الحمل التدريبي');
-      }
-      if (!await _approvalSnapshotsMatch(txn, session['program_id'] as int, sessionId)) {
-        await _invalidateSessionReview(txn, sessionId);
-        return -1;
       }
       return txn.insert('training_load_records', {
         'session_id': sessionId,

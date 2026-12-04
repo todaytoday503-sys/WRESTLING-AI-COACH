@@ -21,7 +21,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach.db');
     _database = await openDatabase(
       dbPath,
-      version: 30,
+      version: 31,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -37,6 +37,7 @@ class AppDatabase {
         await _ensureSessionReviewColumns(db);
         await _ensureProgramReviewColumns(db);
         await _ensureSessionTimingColumns(db);
+        await _ensureSessionExecutionColumns(db);
         await _ensureReferenceFileColumns(db);
         await _ensureApprovalSnapshotColumns(db);
         await _ensureApprovalHistoryTable(db);
@@ -215,6 +216,7 @@ class AppDatabase {
     ''');
 
     await _ensureApprovalHistoryTable(db);
+    await _ensureSessionExecutionColumns(db);
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS training_methodology_templates(
@@ -723,6 +725,23 @@ class AppDatabase {
       'warmup_minutes': 'INTEGER',
       'main_minutes': 'INTEGER',
       'cooldown_minutes': 'INTEGER',
+    };
+    for (final entry in additions.entries) {
+      if (!columns.contains(entry.key)) {
+        await db.execute('ALTER TABLE training_sessions ADD COLUMN ${entry.key} ${entry.value}');
+      }
+    }
+  }
+
+  Future<void> _ensureSessionExecutionColumns(DatabaseExecutor db) async {
+    final rows = await db.rawQuery('PRAGMA table_info(training_sessions)');
+    final columns = rows.map((row) => row['name'] as String).toSet();
+    const additions = <String, String>{
+      'actual_intensity': 'TEXT',
+      'actual_duration_minutes': 'INTEGER',
+      'execution_notes': 'TEXT',
+      'next_session_recommendation': 'TEXT',
+      'execution_recorded_at': 'TEXT',
     };
     for (final entry in additions.entries) {
       if (!columns.contains(entry.key)) {
@@ -3278,6 +3297,42 @@ class AppDatabase {
       return txn.update('training_sessions', {'completed': 1},
         where: 'id = ?', whereArgs: [id]);
     });
+  }
+
+  /// Saves the post-session execution review directly on its training unit.
+  /// RPE × actual duration remains the session-load calculation used by WAC.
+  Future<int> saveTrainingSessionExecution({
+    required int sessionId,
+    required bool completed,
+    String? actualIntensity,
+    double? actualRpe,
+    int? actualDurationMinutes,
+    String? executionNotes,
+    String? nextSessionRecommendation,
+  }) async {
+    if (completed && (actualRpe == null || actualRpe < 1 || actualRpe > 10)) {
+      throw ArgumentError('أدخل الجهد المدرك من 1 إلى 10 للوحدة المنفذة');
+    }
+    if (completed && (actualDurationMinutes == null || actualDurationMinutes <= 0)) {
+      throw ArgumentError('أدخل مدة التنفيذ الفعلية بالدقائق');
+    }
+    if (actualRpe != null && (actualRpe < 0 || actualRpe > 10)) {
+      throw ArgumentError('قيمة الجهد المدرك يجب أن تكون بين 0 و10');
+    }
+    if (actualDurationMinutes != null && actualDurationMinutes <= 0) {
+      throw ArgumentError('مدة التنفيذ الفعلية يجب أن تكون أكبر من صفر');
+    }
+    final db = await database;
+    final result = await db.update('training_sessions', {
+      'actual_intensity': completed ? actualIntensity : null,
+      'actual_rpe': completed ? actualRpe : null,
+      'actual_duration_minutes': completed ? actualDurationMinutes : null,
+      'execution_notes': executionNotes?.trim(),
+      'next_session_recommendation': nextSessionRecommendation?.trim(),
+      'execution_recorded_at': DateTime.now().toIso8601String(),
+    }, where: 'id = ?', whereArgs: [sessionId]);
+    if (result == 0) throw StateError('الوحدة التدريبية غير موجودة');
+    return result;
   }
 
   Future<int> deleteTrainingSession(int id) async {

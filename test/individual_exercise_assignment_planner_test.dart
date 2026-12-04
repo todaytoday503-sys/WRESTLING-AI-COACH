@@ -61,7 +61,7 @@ void main() {
     test('does not reassign an exercise already selected as shared', () {
       final result = IndividualExerciseAssignmentPlanner.plan(
         targetsByAthlete: {101: ['التحمل الخاص']},
-        approvedExercises: library,
+        availableExercises: library,
         allowedCategories: ['قدرات بدنية خاصة'],
         excludedExerciseIds: {10},
       );
@@ -72,7 +72,7 @@ void main() {
     test('groups athletes using the same approved exercise', () {
       final result = IndividualExerciseAssignmentPlanner.plan(
         targetsByAthlete: {101: ['التحمل الخاص'], 202: ['التحمل الخاص']},
-        approvedExercises: library,
+        availableExercises: library,
         allowedCategories: ['قدرات بدنية خاصة'],
         excludedExerciseIds: {},
       );
@@ -84,7 +84,7 @@ void main() {
     test('limits each athlete to one individual exercise in a unit', () {
       final result = IndividualExerciseAssignmentPlanner.plan(
         targetsByAthlete: {101: ['غير متاح', 'التحمل الخاص', 'القوة المميزة بالسرعة']},
-        approvedExercises: library,
+        availableExercises: library,
         allowedCategories: ['قدرات بدنية خاصة'],
         excludedExerciseIds: {},
       );

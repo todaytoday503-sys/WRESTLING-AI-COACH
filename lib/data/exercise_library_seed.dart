@@ -1,6 +1,7 @@
 import 'strength_exercise_seed.dart';
 import 'wrestling_exercise_batch_one_seed.dart';
 import 'wrestling_research_exercise_seed.dart';
+import 'wrestling_research_exercise_batch_two_seed.dart';
 
 /// The single source of truth for built-in exercise-library entries.
 ///
@@ -13,6 +14,7 @@ final List<Map<String, Object?>> exerciseLibrarySeed =
   ...strengthExerciseSeed,
   ...wrestlingExerciseBatchOneSeed,
   ...wrestlingResearchExerciseSeed,
+  ...wrestlingResearchExerciseBatchTwo,
 ]);
 
 /// Returns a stable comparison key for reviewing possible duplicate names.

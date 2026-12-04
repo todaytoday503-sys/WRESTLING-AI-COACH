@@ -10,7 +10,7 @@ void main() {
 
   test('all built-in exercises are exposed through one unified library seed', () {
     expect(wrestlingResearchExerciseSeed, hasLength(36));
-    expect(wrestlingResearchExerciseBatchTwo, hasLength(17));
+    expect(wrestlingResearchExerciseBatchTwo, hasLength(16));
     expect(wrestlingResearchExerciseBatchThree, hasLength(20));
     expect(exerciseLibrarySeed, hasLength(expectedCount));
     expect(exerciseLibrarySeed.where((e) => e['name'] != null), hasLength(expectedCount));

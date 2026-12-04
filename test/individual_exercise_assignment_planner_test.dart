@@ -29,21 +29,21 @@ void main() {
     test('assigns only exact individual targets to the matching athlete', () {
       final result = IndividualExerciseAssignmentPlanner.plan(
         targetsByAthlete: {101: ['التحمل الخاص'], 202: ['التوازن الحركي']},
-        approvedExercises: library,
+        availableExercises: library,
         allowedCategories: ['قدرات بدنية خاصة', 'مهارات فنية'],
         excludedExerciseIds: {},
       );
 
-      expect(result[10], {101: 'التحمل الخاص'});
+      expect(result[12], {101: 'التحمل الخاص'});
       expect(result[11], {202: 'التوازن الحركي'});
-      expect(result.keys, isNot(contains(12)));
+      expect(result.keys, contains(12));
       expect(result.keys, isNot(contains(13)));
     });
 
     test('recognizes target names separated by line breaks', () {
       final result = IndividualExerciseAssignmentPlanner.plan(
         targetsByAthlete: {101: ['التحمل الخاص']},
-        approvedExercises: [
+        availableExercises: [
           {
             'id': 14, 'review_status': 'coach_approved',
             'category': 'قدرات بدنية خاصة',

@@ -9,7 +9,7 @@ Map<String, Object?> _researchEntry2({
   required String regression, required String contra, required String equipment,
   required String dosage, required String sourceTitle, required String sourceAuthor,
   required int sourceYear, required String sourceUrl, String age = 'ناشئون وشباب؛ يكيف حسب النضج والخبرة',
-  String style = 'رومانية', String coachNotes = 'تدريب مقترح مكيّف من موضوع الدراسة؛ الجرعة هنا إرشادية وليست بروتوكولاً منشوراً ما لم يذكر خلاف ذلك.',
+  String style = 'رومانية', String coachNotes = 'مقترح تدريبي مكيّف من موضوع الدراسة؛ الجرعة هنا إرشادية وليست بروتوكولاً منشوراً ما لم يذكر خلاف ذلك.',
 }) => {
   'name': name, 'category': category, 'description': description, 'steps': steps,
   'targets': targets, 'situation': situation, 'focus': focus, 'errors': errors,

@@ -6,6 +6,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../models/athlete.dart';
 import '../data/exercise_library_seed.dart';
+import '../data/wrestling_research_reference_seed.dart';
 import '../services/training_compatibility_engine.dart';
 
 class AppDatabase {
@@ -46,6 +47,7 @@ class AppDatabase {
     await ensureTrainingCapacityDefaults();
     await ensureDemoDataset();
     await ensureReferenceCatalogEntries();
+    await ensureResearchReferenceDefaults();
     await ensureStrengthExerciseDefaults();
     return _database!;
   }
@@ -1710,11 +1712,53 @@ class AppDatabase {
           'authors': source['authors'] ?? 'بيانات المؤلف تحتاج تحققًا من المصدر',
           'reference_type': source['type'],
           'topic': source['topic'],
+          'publication_year': int.tryParse(source['year'] ?? ''),
+          'doi': source['doi'],
+          'source_url': source['url'],
           'file_name': fileName,
           'processing_status': 'metadata_only',
           'extracted_character_count': 0,
           'review_status': 'pending_review',
           'quality_notes': source['qualityNotes'] ?? 'سجل فهرسة أولي. لم يتم إرفاق محتوى الملف أو استخراج صفحاته أو التحقق من بيانات النشر. لا يستخدم كدليل معتمد.',
+          'created_at': now,
+          'updated_at': now,
+        });
+      }
+    });
+  }
+
+
+  /// Adds DOI-deduplicated research references from the literature review.
+  /// All imported records remain pending_review until checked in the app.
+  Future<void> ensureResearchReferenceDefaults() async {
+    final db = _database!;
+    final now = DateTime.now().toIso8601String();
+    await db.transaction((txn) async {
+      for (final source in wrestlingResearchReferenceSeed) {
+        final doi = source['doi']?.toString();
+        final title = source['title']!.toString();
+        final topic = source['topic']!.toString();
+        final existing = await txn.query('scientific_references',
+          columns: ['id'],
+          where: doi != null && doi.isNotEmpty
+              ? 'doi = ?'
+              : 'title = ? AND topic = ?',
+          whereArgs: doi != null && doi.isNotEmpty ? [doi] : [title, topic],
+          limit: 1);
+        if (existing.isNotEmpty) continue;
+        await txn.insert('scientific_references', {
+          'title': title,
+          'authors': source['authors'] ?? 'بيانات المؤلفين تحتاج استكمالاً من الناشر',
+          'publication_year': source['year'],
+          'reference_type': source['type'] ?? 'بحث محكم',
+          'topic': topic,
+          'doi': doi,
+          'source_url': doi == null ? null : 'https://doi.org/$doi',
+          'wrestling_relevance': topic,
+          'quality_notes': source['qualityNotes'],
+          'processing_status': 'metadata_only',
+          'extracted_character_count': 0,
+          'review_status': 'pending_review',
           'created_at': now,
           'updated_at': now,
         });

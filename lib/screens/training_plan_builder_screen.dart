@@ -911,6 +911,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                 ' — أسلوب المصارعة: ${exercise['wrestling_style'] ?? 'غير محدد'}'
                 ' — الموقف المصارعي: ${exercise['wrestling_situation'] ?? ''}'
                 ' — التركيز الفني: ${exercise['technical_focus'] ?? ''}'
+                '${exercise['_target_match_status'] == 'category_only_coach_review' ? ' — تنبيه: اختيار حسب تصنيف الجزء فقط؛ يلزم من المدرب التحقق من ارتباطه بهدف التطوير قبل الاعتماد.' : ''}'
                 ' — الأدوات: ${exercise['equipment'] ?? ''}'
                 ' — الجرعة المقترحة: ${exercise['dosage_notes'] ?? 'غير محددة؛ يحددها المدرب'}'
                 ' — الأخطاء الشائعة: ${exercise['common_errors'] ?? ''}'
@@ -958,7 +959,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             warmupMinutes: timeDistribution?['warmup'],
             mainMinutes: timeDistribution?['main'],
             cooldownMinutes: timeDistribution?['cooldown'],
-            notes: 'مسودة مولدة تنظيميًا. $methodologyNote $weeklyMethodologyNote $timingNote $unitMethodologyNote ${weekFocus.isNotEmpty ? 'تركيز الأسبوع ${week + 1}: $weekFocus. ' : ''}الشدة والجرعات يحددها المدرب بعد مراجعة المصارعين ومحتوى الوحدة. راجع نتائج المصارعين المختارين في وصف البرنامج قبل تحديد الجرعات.\n$ruleNotes',
+            notes: 'مسودة مولدة تنظيميًا. ' + (timeDistributionIsProvisional ? 'التوزيع الزمني افتراضي مبدئي بنسبة 15% إحماء و75% رئيسي و10% تهدئة لعدم وجود نموذج معتمد مطابق للمدة؛ يجب على المدرب مراجعته وتعديله قبل التطبيق. ' : '') + '$methodologyNote $weeklyMethodologyNote $timingNote $unitMethodologyNote ${weekFocus.isNotEmpty ? 'تركيز الأسبوع ${week + 1}: $weekFocus. ' : ''}الشدة والجرعات يحددها المدرب بعد مراجعة المصارعين ومحتوى الوحدة. راجع نتائج المصارعين المختارين في وصف البرنامج قبل تحديد الجرعات.\n$ruleNotes',
           );
           createdUnits++;
           for (var i = 0; i < chosen.length; i++) {

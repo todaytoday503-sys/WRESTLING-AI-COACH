@@ -69,7 +69,7 @@ void main() {
       expect(result, {12: {101: 'التحمل الخاص'}});
     });
 
-    test('groups athletes using the same approved exercise', () {
+    test('rotates eligible exercises while keeping one individual addition per athlete', () {
       final result = IndividualExerciseAssignmentPlanner.plan(
         targetsByAthlete: {101: ['التحمل الخاص'], 202: ['التحمل الخاص']},
         availableExercises: library,
@@ -78,8 +78,11 @@ void main() {
       );
 
       expect(result.keys.toSet(), {10, 12});
-      expect(result[10], {101: 'التحمل الخاص', 202: 'التحمل الخاص'});
-      expect(result[12], {101: 'التحمل الخاص', 202: 'التحمل الخاص'});
+      expect(result[12], {101: 'التحمل الخاص'});
+      expect(result[10], {202: 'التحمل الخاص'});
+      final assignedAthletes = result.values.expand((items) => items.keys).toList();
+      expect(assignedAthletes.toSet(), {101, 202});
+      expect(assignedAthletes, hasLength(2));
     });
 
     test('limits each athlete to one individual exercise in a unit', () {

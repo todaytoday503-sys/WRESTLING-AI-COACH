@@ -219,6 +219,46 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
     return targets.any(declared.contains);
   }
 
+  /// Bridges existing catalogue labels to the stable unit-template taxonomy.
+  Set<String> _categoryAliases(String category) {
+    switch (category.trim()) {
+      case 'مهارات فنية':
+        return {'مهارات فنية', 'تدريبات مهارية'};
+      case 'تدريبات تكتيكية':
+        return {'تدريبات تكتيكية', 'تدريبات خططية', 'تدريبات موقفية'};
+      case 'تدريبات وظيفية':
+        return {'تدريبات وظيفية', 'توافق ورشاقة', 'تدريبات مركبة'};
+      case 'استشفاء ووقاية':
+        return {'استشفاء ووقاية'};
+      case 'قدرات بدنية عامة':
+        return {'قدرات بدنية عامة'};
+      case 'قدرات بدنية خاصة':
+        return {'قدرات بدنية خاصة'};
+      default:
+        return {category.trim()};
+    }
+  }
+
+  List<Map<String, Object?>> _exercisesForBlock(
+    List<Map<String, Object?>> library,
+    String category,
+  ) {
+    final aliases = _categoryAliases(category);
+    return library.where((exercise) =>
+      aliases.contains(exercise['category']?.toString().trim())
+    ).toList();
+  }
+
+  /// Provisional timing only; coaches must review it before applying the unit.
+  Map<String, int> _draftTimeDistribution(int durationMinutes) {
+    final warmup = (durationMinutes * 0.15).round()
+        .clamp(1, durationMinutes - 2).toInt();
+    final cooldown = (durationMinutes * 0.10).round()
+        .clamp(1, durationMinutes - warmup - 1).toInt();
+    final main = durationMinutes - warmup - cooldown;
+    return {'warmup': warmup, 'main': main, 'cooldown': cooldown};
+  }
+
 
   Future<Map<int, List<String>>?> _chooseIndividualTargets(
     List<Athlete> athletes,
@@ -538,9 +578,12 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
         (t) => t['status'] == 'approved' && _approvedTimeDistribution([t], minutes) != null,
         orElse: () => <String, Object?>{},
       );
-      final timeDistribution = timeTemplate.isEmpty
+      final approvedTimeDistribution = timeTemplate.isEmpty
           ? null
           : _approvedTimeDistribution([timeTemplate], minutes);
+      final timeDistribution = approvedTimeDistribution ??
+          _draftTimeDistribution(minutes);
+      final timeDistributionIsProvisional = approvedTimeDistribution == null;
       final selectedAthletes = _athletes
           .where((a) => a.id != null && _selectedAthleteIds.contains(a.id))
           .toList();
@@ -776,18 +819,22 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             final block = unitBlocks[blockIndex];
             final category = block['category']!;
             final purpose = block['purpose'] ?? '';
-            final candidates = suitableExercises.where((e) => e['category'] == category).toList();
-            // Skill matching remains explicit; a block purpose is shown to the coach,
-            // not treated as proof that an exercise is suitable.
+            final candidates = _exercisesForBlock(suitableExercises, category);
+            // Prefer exact target matches. If none exist, use a category-compatible
+            // exercise and flag it for coach review instead of silently leaving a block empty.
             final priorityCandidates = candidates.where((exercise) {
               return _exerciseMatchesTargets(exercise, selectedDevelopmentTargets);
             }).toList();
-            final candidatePool = priorityCandidates;
+            final hasExactTargetMatch = priorityCandidates.isNotEmpty;
+            final candidatePool = hasExactTargetMatch ? priorityCandidates : candidates;
             if (candidatePool.isNotEmpty) {
               final index = (sessionNumber + blockIndex) % candidatePool.length;
               final candidate = Map<String, Object?>.from(candidatePool[index])
                 ..['_unit_block_category'] = category
-                ..['_unit_block_purpose'] = purpose;
+                ..['_unit_block_purpose'] = purpose
+                ..['_target_match_status'] = hasExactTargetMatch
+                    ? 'exact'
+                    : 'category_only_coach_review';
               if (!chosen.any((x) => x['id'] == candidate['id'])) chosen.add(candidate);
             }
           }

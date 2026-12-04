@@ -3,6 +3,7 @@ import 'package:wrestling_ai_coach/data/exercise_library_seed.dart';
 import 'package:wrestling_ai_coach/data/wrestling_research_exercise_seed.dart';
 import 'package:wrestling_ai_coach/data/wrestling_research_exercise_batch_two_seed.dart';
 import 'package:wrestling_ai_coach/data/wrestling_research_exercise_batch_three_seed.dart';
+import 'package:wrestling_ai_coach/data/wrestling_research_reference_seed.dart';
 
 void main() {
   final expectedCount = 120 + wrestlingResearchExerciseSeed.length + wrestlingResearchExerciseBatchTwo.length + wrestlingResearchExerciseBatchThree.length;
@@ -29,6 +30,19 @@ void main() {
       expect(entry['source_year'], isA<int>());
       expect(entry['source_url'], startsWith('https://'));
       expect(entry['coach_notes'].toString().trim(), isNotEmpty);
+    }
+  });
+
+  test('all reviewed literature references are seeded with unique identifiers', () {
+    expect(wrestlingResearchReferenceSeed, hasLength(54));
+    final dois = wrestlingResearchReferenceSeed.map((e) => e['doi']).whereType<String>().toList();
+    expect(dois.toSet(), hasLength(dois.length));
+    for (final reference in wrestlingResearchReferenceSeed) {
+      expect(reference['title'], isA<String>());
+      expect(reference['authors'], isA<String>());
+      expect(reference['year'], isA<int>());
+      expect(reference['topic'], isA<String>());
+      expect(reference['qualityNotes'], isA<String>());
     }
   });
 

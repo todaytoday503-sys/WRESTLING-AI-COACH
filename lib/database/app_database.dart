@@ -3227,17 +3227,13 @@ class AppDatabase {
       return db.update('training_sessions', {'completed': 0},
         where: 'id = ?', whereArgs: [id]);
     }
-    final result = await db.transaction((txn) async {
+    return db.transaction((txn) async {
       final rows = await txn.query('training_sessions',
         columns: ['id'], where: 'id = ?', whereArgs: [id], limit: 1);
       if (rows.isEmpty) throw StateError('الوحدة التدريبية غير موجودة');
       return txn.update('training_sessions', {'completed': 1},
         where: 'id = ?', whereArgs: [id]);
     });
-    if (result == -1) {
-      throw StateError('تغير محتوى البرنامج أو الوحدة بعد المراجعة؛ أُلغي الاعتماد ويلزم إعادة مراجعة المدرب.');
-    }
-    return result;
   }
 
   Future<int> deleteTrainingSession(int id) async {
@@ -3337,12 +3333,10 @@ class AppDatabase {
     if (actualDurationMinutes <= 0) throw ArgumentError('مدة الوحدة الفعلية يجب أن تكون أكبر من صفر');
     final db = await database;
     final now = DateTime.now().toIso8601String();
-    final result = await db.transaction((txn) async {
+    return db.transaction((txn) async {
       final sessions = await txn.rawQuery('''
-        SELECT s.review_status AS session_status,
-               s.completed AS completed,
+        SELECT s.completed AS completed,
                s.program_id AS program_id,
-               p.review_status AS program_status,
                EXISTS(
                  SELECT 1 FROM training_program_athletes pa
                  WHERE pa.program_id = s.program_id AND pa.athlete_id = ?
@@ -3369,10 +3363,6 @@ class AppDatabase {
         'recorded_at': now,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
     });
-    if (result == -1) {
-      throw StateError('محتوى البرنامج أو الوحدة تغير بعد الاعتماد؛ أُلغي الاعتماد ويلزم إعادة المراجعة قبل تسجيل الحمل.');
-    }
-    return result;
   }
 
   Future<List<Map<String, Object?>>> getAthleteTrainingLoads(int athleteId, {int limit = 30}) async {

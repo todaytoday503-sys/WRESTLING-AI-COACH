@@ -6,6 +6,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../models/athlete.dart';
 import '../data/strength_exercise_seed.dart';
+import '../data/wrestling_exercise_batch_one_seed.dart';
 import '../services/training_compatibility_engine.dart';
 
 class AppDatabase {
@@ -2214,41 +2215,45 @@ class AppDatabase {
         where: 'rule_id = ?', whereArgs: [ruleId],
         orderBy: 'created_at DESC, id DESC');
 
-  /// Idempotently adds the initial 20 user-supplied strength drills.
-  /// They remain drafts because the supplied material is not a verifiable
-  /// publication; the AI may retrieve them as proposals, never as validated norms.
+  /// Idempotently adds the initial strength seed and the user's 100-drill batch.
+  /// User-provided doses remain proposals, never validated norms.
   Future<void> ensureStrengthExerciseDefaults() async {
     final db = _database!;
     final now = DateTime.now().toIso8601String();
     await db.transaction((txn) async {
-      for (final item in strengthExerciseSeed) {
+      final allSeeds = <Map<String, Object?>>[
+        ...strengthExerciseSeed,
+        ...wrestlingExerciseBatchOneSeed,
+      ];
+      for (final item in allSeeds) {
         final name = item['name']!.toString();
+        final sourceTitle = item['source_title']?.toString() ?? strengthExerciseSeedSource;
         final existing = await txn.query(
           'exercise_library',
           columns: ['id'],
           where: 'exercise_name = ? AND source_title = ?',
-          whereArgs: [name, strengthExerciseSeedSource],
+          whereArgs: [name, sourceTitle],
           limit: 1,
         );
         if (existing.isNotEmpty) continue;
         await txn.insert('exercise_library', {
           'exercise_name': name,
-          'category': 'قدرات بدنية عامة',
+          'category': item['category']?.toString() ?? 'قدرات بدنية عامة',
           'description': item['description'],
           'execution_steps': item['steps'],
           'target_capacities': item['targets'],
-          'age_group': item['age'],
-          'wrestling_style': 'كلاهما',
+          'age_group': item['age'] ?? 'براعم وناشئون',
+          'wrestling_style': item['style'] ?? 'كلاهما',
           'equipment': item['equipment'],
           'dosage_notes': item['dosage'],
           'safety_notes': item['safety'],
-          'source_title': strengthExerciseSeedSource,
-          'source_author': 'محتوى مقدم من المستخدم',
-          'source_year': null,
-          'source_page': 'غير منطبق — مادة محادثة وليست منشورًا',
-          'source_url': null,
+          'source_title': sourceTitle,
+          'source_author': item['source_author'] ?? 'محتوى مقدم من المستخدم',
+          'source_year': item['source_year'],
+          'source_page': item['source_page'] ?? 'غير منطبق — مادة مقدمة من المستخدم',
+          'source_url': item['source_url'],
           'review_status': 'needs_review',
-          'coach_notes': 'جرعات أولية واردة في المادة المقدمة؛ لم يتم التحقق من مرجع منشور أو تقنين الجرعة. تستخدم كاقتراحات قابلة للتعديل وليست معايير إلزامية.',
+          'coach_notes': item['coach_notes'] ?? 'جرعات أولية واردة في المادة المقدمة؛ لم يتم التحقق من مرجع منشور أو تقنين الجرعة. تستخدم كاقتراحات قابلة للتعديل وليست معايير إلزامية.',
           'wrestling_situation': item['situation'],
           'technical_focus': item['focus'],
           'common_errors': item['errors'],
@@ -3115,9 +3120,9 @@ class AppDatabase {
     ''', [sessionId]);
     if (exercises.isEmpty) issues.add('يجب إضافة تدريب واحد على الأقل');
     for (final e in exercises) {
-      if (e['objective_link']?.toString().trim().isNotEmpty != true) issues.add('حدد ارتباط تدريب «$name» بهدف الوحدة');
-      if (e['wrestling_situation']?.toString().trim().isNotEmpty != true) issues.add('حدد الموقف المصارعي لتدريب «$name»');
-      if (e['technical_focus']?.toString().trim().isNotEmpty != true) issues.add('حدد التركيز الفني لتدريب «$name»');
+      if (e['objective_link']?.toString().trim().isNotEmpty != true) issues.add('حدد ارتباط تدريب «${e['exercise_name'] ?? 'تدريب'}» بهدف الوحدة');
+      if (e['wrestling_situation']?.toString().trim().isNotEmpty != true) issues.add('حدد الموقف المصارعي لتدريب «${e['exercise_name'] ?? 'تدريب'}»');
+      if (e['technical_focus']?.toString().trim().isNotEmpty != true) issues.add('حدد التركيز الفني لتدريب «${e['exercise_name'] ?? 'تدريب'}»');
     }
     final assignments = await txn.rawQuery('''
       SELECT sea.athlete_id, sea.objective_name, a.name AS athlete_name

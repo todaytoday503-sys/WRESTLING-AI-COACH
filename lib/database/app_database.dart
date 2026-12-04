@@ -1935,10 +1935,6 @@ class AppDatabase {
     String? coachNote,
   }) async {
     final db = await database;
-    final exercises = await db.query('exercise_library',
-      columns: ['id'], where: "id = ? AND review_status = 'coach_approved'",
-      whereArgs: [exerciseId], limit: 1);
-    if (exercises.isEmpty) throw StateError('يجب اعتماد التدريب من المدرب أولاً');
     final rules = await db.query('knowledge_rules',
       columns: ['id'], where: "id = ? AND review_status = 'approved'",
       whereArgs: [ruleId], limit: 1);

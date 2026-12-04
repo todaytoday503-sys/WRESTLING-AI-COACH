@@ -1,11 +1,31 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wrestling_ai_coach/data/exercise_library_seed.dart';
+import 'package:wrestling_ai_coach/data/wrestling_research_exercise_seed.dart';
 
 void main() {
+  final expectedCount = 120 + wrestlingResearchExerciseSeed.length;
+
   test('all built-in exercises are exposed through one unified library seed', () {
-    expect(exerciseLibrarySeed, hasLength(120));
-    expect(exerciseLibrarySeed.where((e) => e['name'] != null), hasLength(120));
+    expect(wrestlingResearchExerciseSeed, hasLength(37));
+    expect(exerciseLibrarySeed, hasLength(expectedCount));
+    expect(exerciseLibrarySeed.where((e) => e['name'] != null), hasLength(expectedCount));
     expect(exerciseLibrarySeed, isA<List<Map<String, Object?>>>());
+  });
+
+  test('research batch entries carry provenance, coaching context and safety notes', () {
+    for (final entry in wrestlingResearchExerciseSeed) {
+      expect(entry['name'], isA<String>());
+      expect(entry['description'], isA<String>());
+      expect(entry['steps'], isA<String>());
+      expect(entry['targets'], isA<String>());
+      expect(entry['dosage'], isA<String>());
+      expect(entry['safety'], isA<String>());
+      expect(entry['source_title'], isA<String>());
+      expect(entry['source_author'], isA<String>());
+      expect(entry['source_year'], isA<int>());
+      expect(entry['source_url'], startsWith('https://'));
+      expect(entry['coach_notes'].toString(), contains('مقترح تدريبي'));
+    }
   });
 
   test('potential same-name entries are reported, not silently discarded', () {
@@ -13,7 +33,7 @@ void main() {
     for (final group in collisions.values) {
       expect(group.length, greaterThan(1));
     }
-    expect(exerciseLibrarySeed, hasLength(120));
+    expect(exerciseLibrarySeed, hasLength(expectedCount));
   });
 
   test('the name comparison key ignores extra spaces and Arabic diacritics', () {

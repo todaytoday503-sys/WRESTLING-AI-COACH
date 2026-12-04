@@ -288,7 +288,9 @@ class _TrainingSessionExecutionPanelState
   }
 
   Widget _nextSessionPanel() {
-    if (!_completed || !_executionSaved) {
+    // Show guidance as soon as a completed unit has an RPE value; saving
+    // persists it, but should not hide a useful live recommendation meanwhile.
+    if (!_completed || !_rpeRecorded) {
       return const SizedBox.shrink();
     }
     return FutureBuilder<List<Map<String, Object?>>>(
@@ -332,18 +334,47 @@ class _TrainingSessionExecutionPanelState
               children: [
                 Text('الوحدات المتبقية في البرنامج: $remaining من ${sessions.length}',
                     style: const TextStyle(fontWeight: FontWeight.bold)),
+                Text(_executionSaved
+                    ? 'حالة التوصية: محفوظة'
+                    : 'حالة التوصية: معاينة مباشرة — اضغط حفظ لتسجيلها',
+                    style: const TextStyle(fontSize: 11, color: Colors.blueGrey)),
                 if (next != null) ...[
                   const SizedBox(height: 8),
                   const Text('الوحدة التالية في البرنامج',
                       style: TextStyle(fontWeight: FontWeight.bold)),
                   Text(
-                    (DateTime.tryParse(next['session_date']?.toString() ?? '') == null
-                        ? 'موعد غير محدد'
-                        : _formatSessionDate(next['session_date'].toString())) +
+                    _formatSessionDate(next['session_date']?.toString() ?? '') +
                     ' — ' + (next['objective']?.toString() ?? 'دون هدف محدد') +
                     '\nالزمن: ' + (next['duration_minutes']?.toString() ?? '—') +
-                    ' دقيقة • الشدة المسجلة: ' + (next['intensity']?.toString() ?? 'غير محددة'),
+                    ' دقيقة • الشدة المخططة: ' + (next['intensity']?.toString() ?? 'غير محددة'),
                   ),
+                  const SizedBox(height: 8),
+                  const Text('جميع الوحدات المتبقية',
+                      style: TextStyle(fontWeight: FontWeight.bold)),
+                  ...sessions.skip(currentIndex + 1).toList().asMap().entries.map((entry) {
+                    final index = entry.key;
+                    final unit = entry.value;
+                    final done = (unit['completed'] as int? ?? 0) == 1;
+                    return ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: CircleAvatar(
+                        radius: 13,
+                        child: Text('${index + 2}'),
+                      ),
+                      title: Text(unit['objective']?.toString() ?? 'وحدة دون هدف'),
+                      subtitle: Text(
+                        '${_formatSessionDate(unit['session_date']?.toString() ?? '')} • '
+                        '${unit['duration_minutes'] ?? '—'} دقيقة • '
+                        '${unit['intensity'] ?? 'شدة غير محددة'}',
+                      ),
+                      trailing: Text(done ? 'نُفذت' : 'لم تنفذ',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: done ? Colors.green : Colors.orange,
+                          )),
+                    );
+                  }),
                 ] else ...[
                   const SizedBox(height: 6),
                   const Text('لا توجد وحدة تالية مضافة إلى هذا البرنامج بعد.'),

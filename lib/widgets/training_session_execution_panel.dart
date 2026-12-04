@@ -29,6 +29,8 @@ class _TrainingSessionExecutionPanelState
   late final TextEditingController _recommendation;
   bool _manualRecommendation = false;
   bool _saving = false;
+  bool _creatingNext = false;
+  late Future<List<Map<String, Object?>>> _programSessions;
 
   bool get _completed => (widget.session['completed'] as int? ?? 0) == 1;
 
@@ -48,6 +50,9 @@ class _TrainingSessionExecutionPanelState
     _recommendation = TextEditingController(
       text: widget.session['next_session_recommendation']?.toString() ?? '',
     );
+    _programSessions = AppDatabase.instance.getTrainingSessions(
+      widget.session['program_id'] as int,
+    );
   }
 
   @override
@@ -63,6 +68,9 @@ class _TrainingSessionExecutionPanelState
       _recommendation.text =
           widget.session['next_session_recommendation']?.toString() ?? '';
       _manualRecommendation = false;
+      _programSessions = AppDatabase.instance.getTrainingSessions(
+        widget.session['program_id'] as int,
+      );
     }
   }
 
@@ -107,6 +115,9 @@ class _TrainingSessionExecutionPanelState
       );
       return;
     }
+    if (_recommendation.text.trim().isEmpty) {
+      _recommendation.text = _suggestion();
+    }
     setState(() => _saving = true);
     try {
       await AppDatabase.instance.saveTrainingSessionExecution(
@@ -121,9 +132,14 @@ class _TrainingSessionExecutionPanelState
             : _recommendation.text.trim(),
       );
       if (!mounted) return;
-      setState(() => _saving = false);
+      setState(() {
+        _saving = false;
+        _programSessions = AppDatabase.instance.getTrainingSessions(
+          widget.session['program_id'] as int,
+        );
+      });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تم حفظ بيانات تنفيذ الوحدة والتوصية للوحدة التالية')),
+        const SnackBar(content: Text('تم حفظ التنفيذ والتوصية. راجع قسم الوحدة التالية أسفل هذه البطاقة.')),
       );
       widget.onSaved();
     } catch (e) {
@@ -134,6 +150,195 @@ class _TrainingSessionExecutionPanelState
         );
       }
     }
+  }
+
+
+  Future<void> _createNextSession() async {
+    final recommendation = _recommendation.text.trim().isNotEmpty
+        ? _recommendation.text.trim()
+        : (widget.session['next_session_recommendation']?.toString() ?? _suggestion());
+    final objective = TextEditingController(
+      text: 'الوحدة التالية بعد: ' + (widget.session['objective']?.toString() ?? ''),
+    );
+    final main = TextEditingController();
+    final duration = TextEditingController(
+      text: widget.session['duration_minutes']?.toString() ?? '60',
+    );
+    final notes = TextEditingController(text: 'توجيه الوحدة السابقة: ' + recommendation);
+    final warmup = TextEditingController(text: 'إحماء عام وخاص مناسب لهدف الوحدة');
+    final cooldown = TextEditingController(text: 'تهدئة واستشفاء');
+    DateTime date = (DateTime.tryParse(
+      widget.session['session_date']?.toString() ?? '',
+    ) ?? DateTime.now()).add(const Duration(days: 1));
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialog) => AlertDialog(
+          title: const Text('إنشاء الوحدة التدريبية التالية'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('التوجيه الناتج عن الوحدة السابقة:',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+                Text(recommendation),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('موعد الوحدة التالية'),
+                  subtitle: Text(date.day.toString() + '/' + date.month.toString() + '/' + date.year.toString()),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.calendar_month),
+                    onPressed: () async {
+                      final selected = await showDatePicker(
+                        context: dialogContext,
+                        initialDate: date,
+                        firstDate: DateTime(2000),
+                        lastDate: DateTime(2100),
+                      );
+                      if (selected != null) setDialog(() => date = selected);
+                    },
+                  ),
+                ),
+                TextField(controller: objective,
+                    decoration: const InputDecoration(labelText: 'هدف الوحدة التالية *')),
+                TextField(controller: duration, keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'الزمن المخطط بالدقائق *')),
+                TextField(controller: warmup, maxLines: 2,
+                    decoration: const InputDecoration(labelText: 'الإحماء')),
+                TextField(controller: main, maxLines: 4,
+                    decoration: const InputDecoration(labelText: 'الجزء الرئيسي والتدريبات *')),
+                TextField(controller: cooldown, maxLines: 2,
+                    decoration: const InputDecoration(labelText: 'التهدئة')),
+                TextField(controller: notes, maxLines: 3,
+                    decoration: const InputDecoration(labelText: 'ملاحظات وتوجيهات الوحدة السابقة')),
+                const Text('يحدد المدرب التدريبات والجرعات والشدة المناسبة قبل الحفظ؛ لا ينشئ التطبيق حملًا تلقائيًا.',
+                    style: TextStyle(fontSize: 11, color: Colors.blueGrey)),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('إلغاء')),
+            FilledButton(
+              onPressed: objective.text.trim().isNotEmpty &&
+                      main.text.trim().isNotEmpty &&
+                      (int.tryParse(duration.text.trim()) ?? 0) > 0
+                  ? () => Navigator.pop(dialogContext, true)
+                  : null,
+              child: const Text('حفظ الوحدة التالية'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (ok == true) {
+      setState(() => _creatingNext = true);
+      try {
+        await AppDatabase.instance.addTrainingSession(
+          programId: widget.session['program_id'] as int,
+          sessionDate: date.toIso8601String(),
+          phase: widget.session['phase']?.toString() ?? 'الإعداد العام',
+          objective: objective.text,
+          durationMinutes: int.parse(duration.text.trim()),
+          intensity: widget.session['intensity']?.toString() ?? 'متوسطة',
+          warmup: warmup.text,
+          mainContent: main.text,
+          cooldown: cooldown.text,
+          notes: notes.text,
+        );
+        if (!mounted) return;
+        setState(() {
+          _creatingNext = false;
+          _programSessions = AppDatabase.instance.getTrainingSessions(
+            widget.session['program_id'] as int,
+          );
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تم إنشاء الوحدة التالية وإضافتها إلى البرنامج.')),
+        );
+        widget.onSaved();
+      } catch (e) {
+        if (mounted) {
+          setState(() => _creatingNext = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('تعذر إنشاء الوحدة التالية: ' + e.toString())),
+          );
+        }
+      }
+    }
+    objective.dispose();
+    main.dispose();
+    duration.dispose();
+    notes.dispose();
+    warmup.dispose();
+    cooldown.dispose();
+  }
+
+  Widget _nextSessionPanel() {
+    if (!_completed || widget.session['execution_recorded_at'] == null) {
+      return const SizedBox.shrink();
+    }
+    return FutureBuilder<List<Map<String, Object?>>>(
+      future: _programSessions,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Padding(
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: LinearProgressIndicator(),
+          );
+        }
+        if (snapshot.hasError) {
+          return Text('تعذر تحديد الوحدة التالية: ' + snapshot.error.toString());
+        }
+        final sessions = snapshot.data ?? const <Map<String, Object?>>[];
+        final currentIndex = sessions.indexWhere(
+          (row) => row['id'] == widget.session['id'],
+        );
+        final next = currentIndex >= 0 && currentIndex + 1 < sessions.length
+            ? sessions[currentIndex + 1]
+            : null;
+        if (next != null) {
+          final date = DateTime.tryParse(next['session_date']?.toString() ?? '');
+          return Card(
+            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+            child: ListTile(
+              leading: const Icon(Icons.skip_next),
+              title: const Text('الوحدة التالية في البرنامج',
+                  style: TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: Text(
+                (date == null ? 'موعد غير محدد' : date.day.toString() + '/' + date.month.toString() + '/' + date.year.toString()) +
+                ' — ' + (next['objective']?.toString() ?? 'دون هدف محدد') +
+                '\\nالزمن: ' + (next['duration_minutes']?.toString() ?? '—') +
+                ' دقيقة • الشدة: ' + (next['intensity']?.toString() ?? '—'),
+              ),
+            ),
+          );
+        }
+        return Card(
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('لا توجد وحدة تالية مضافة إلى هذا البرنامج بعد.',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 4),
+                const Text('يمكنك إنشاء الوحدة التالية الآن؛ سينتقل توجيه RPE إليها كملاحظة، ويظل تحديد التدريبات والجرعات بيد المدرب.'),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: _creatingNext ? null : _createNextSession,
+                  icon: const Icon(Icons.add_circle_outline),
+                  label: Text(_creatingNext ? 'جارٍ إنشاء الوحدة...' : 'إنشاء الوحدة التدريبية التالية'),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
   @override
@@ -246,6 +451,24 @@ class _TrainingSessionExecutionPanelState
               icon: const Icon(Icons.save_outlined),
               label: Text(_saving ? 'جارٍ الحفظ...' : 'حفظ بيانات الوحدة والتوصية'),
             ),
+            if (_completed && _rpeRecorded && _recommendation.text.trim().isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Card(
+                color: Theme.of(context).colorScheme.secondaryContainer,
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text('التوجيه المحفوظ للوحدة التالية',
+                          style: TextStyle(fontWeight: FontWeight.bold)),
+                      Text(_recommendation.text),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+            _nextSessionPanel(),
             const Text(
               'التوصية مساعدة تنظيمية وليست قرارًا آليًا لتعديل الحمل. يراجع المدرب الاستشفاء والألم وجودة الأداء قبل اعتماد الوحدة التالية.',
               style: TextStyle(fontSize: 11, color: Colors.blueGrey),

@@ -1,19 +1,21 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wrestling_ai_coach/data/exercise_library_seed.dart';
 import 'package:wrestling_ai_coach/data/wrestling_research_exercise_seed.dart';
+import 'package:wrestling_ai_coach/data/wrestling_research_exercise_batch_two_seed.dart';
 
 void main() {
-  final expectedCount = 120 + wrestlingResearchExerciseSeed.length;
+  final expectedCount = 120 + wrestlingResearchExerciseSeed.length + wrestlingResearchExerciseBatchTwo.length;
 
   test('all built-in exercises are exposed through one unified library seed', () {
     expect(wrestlingResearchExerciseSeed, hasLength(37));
+    expect(wrestlingResearchExerciseBatchTwo, hasLength(17));
     expect(exerciseLibrarySeed, hasLength(expectedCount));
     expect(exerciseLibrarySeed.where((e) => e['name'] != null), hasLength(expectedCount));
     expect(exerciseLibrarySeed, isA<List<Map<String, Object?>>>());
   });
 
   test('research batch entries carry provenance, coaching context and safety notes', () {
-    for (final entry in wrestlingResearchExerciseSeed) {
+    for (final entry in [...wrestlingResearchExerciseSeed, ...wrestlingResearchExerciseBatchTwo]) {
       expect(entry['name'], isA<String>());
       expect(entry['description'], isA<String>());
       expect(entry['steps'], isA<String>());

@@ -985,7 +985,7 @@ class AppDatabase {
         'is_active':active ? 1 : 0,'updated_at':DateTime.now().toIso8601String(),
       }, where:'id = ?', whereArgs:[id]);
 
-  /// Test-to-capacity links remain descriptive until a reviewer verifies the
+  /// Test-to-capacity links remain descriptive until their evidence is verified.
   /// protocol, age/style fit, evidence source, and interpretation method.
   Future<int> addTestCapacityMapping({
     required String testName,
@@ -2496,7 +2496,7 @@ class AppDatabase {
         ORDER BY se.order_index ASC, se.id ASC
       ''', [sessionId]);
 
-  /// Assigns an already approved unit exercise to specific athletes using
+  /// Assigns a library exercise to specific athletes using
   /// their coach-selected individual objectives in the same program.
   /// Passing an empty map clears all individual assignments and makes the
   /// exercise shared again.

@@ -793,7 +793,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           }
           final individualPlans = IndividualExerciseAssignmentPlanner.plan(
             targetsByAthlete: individualDevelopmentTargets,
-            approvedExercises: suitableExercises,
+            availableExercises: suitableExercises,
             allowedCategories: unitBlocks.map((block) => block['category']!).toList(),
             excludedExerciseIds: chosen.map((exercise) => exercise['id'] as int).toSet(),
             rotationOffset: sessionNumber,

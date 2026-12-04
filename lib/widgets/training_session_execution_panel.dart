@@ -24,6 +24,7 @@ class _TrainingSessionExecutionPanelState
   late String _intensity;
   late double _rpe;
   bool _rpeRecorded = false;
+  bool _executionSaved = false;
   late final TextEditingController _duration;
   late final TextEditingController _notes;
   late final TextEditingController _recommendation;
@@ -40,7 +41,8 @@ class _TrainingSessionExecutionPanelState
     _intensity = widget.session['actual_intensity']?.toString() ??
         widget.session['intensity']?.toString() ?? 'متوسطة';
     _rpeRecorded = widget.session['actual_rpe'] != null;
-    _rpe = (widget.session['actual_rpe'] as num?)?.toDouble() ?? 6;
+    _executionSaved = widget.session['execution_recorded_at'] != null;
+    _rpe = (widget.session['actual_rpe'] as num?)?.toDouble() ?? 1;
     _duration = TextEditingController(
       text: widget.session['actual_duration_minutes']?.toString() ?? '',
     );
@@ -62,7 +64,8 @@ class _TrainingSessionExecutionPanelState
       _intensity = widget.session['actual_intensity']?.toString() ??
           widget.session['intensity']?.toString() ?? 'متوسطة';
       _rpeRecorded = widget.session['actual_rpe'] != null;
-      _rpe = (widget.session['actual_rpe'] as num?)?.toDouble() ?? 6;
+      _executionSaved = widget.session['execution_recorded_at'] != null;
+      _rpe = (widget.session['actual_rpe'] as num?)?.toDouble() ?? 1;
       _duration.text = widget.session['actual_duration_minutes']?.toString() ?? '';
       _notes.text = widget.session['execution_notes']?.toString() ?? '';
       _recommendation.text =
@@ -134,6 +137,7 @@ class _TrainingSessionExecutionPanelState
       if (!mounted) return;
       setState(() {
         _saving = false;
+        _executionSaved = true;
         _programSessions = AppDatabase.instance.getTrainingSessions(
           widget.session['program_id'] as int,
         );
@@ -277,8 +281,14 @@ class _TrainingSessionExecutionPanelState
     cooldown.dispose();
   }
 
+  String _formatSessionDate(String value) {
+    final date = DateTime.tryParse(value);
+    if (date == null) return 'موعد غير محدد';
+    return '${date.day}/${date.month}/${date.year}';
+  }
+
   Widget _nextSessionPanel() {
-    if (!_completed || widget.session['execution_recorded_at'] == null) {
+    if (!_completed || !_executionSaved) {
       return const SizedBox.shrink();
     }
     return FutureBuilder<List<Map<String, Object?>>>(
@@ -300,23 +310,62 @@ class _TrainingSessionExecutionPanelState
         final next = currentIndex >= 0 && currentIndex + 1 < sessions.length
             ? sessions[currentIndex + 1]
             : null;
-        if (next != null) {
-          final date = DateTime.tryParse(next['session_date']?.toString() ?? '');
-          return Card(
-            color: Theme.of(context).colorScheme.surfaceContainerHighest,
-            child: ListTile(
-              leading: const Icon(Icons.skip_next),
-              title: const Text('الوحدة التالية في البرنامج',
-                  style: TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: Text(
-                (date == null ? 'موعد غير محدد' : date.day.toString() + '/' + date.month.toString() + '/' + date.year.toString()) +
-                ' — ' + (next['objective']?.toString() ?? 'دون هدف محدد') +
-                '\nالزمن: ' + (next['duration_minutes']?.toString() ?? '—') +
-                ' دقيقة • الشدة: ' + (next['intensity']?.toString() ?? '—'),
-              ),
+        final remaining = currentIndex >= 0
+            ? sessions.length - currentIndex - 1
+            : sessions.length;
+        final suggestedIntensity = _rpe >= 9
+            ? 'منخفضة إلى متوسطة — بعد مراجعة الاستشفاء'
+            : _rpe >= 7
+                ? 'متوسطة — دون زيادة تلقائية'
+                : 'الشدة المخططة بعد مراجعة استجابة المصارع';
+        final suggestedRpe = _rpe >= 9
+            ? '4–6 من 10 مبدئيًا، مع خفض الحمل عند استمرار الإجهاد'
+            : _rpe >= 7
+                ? '5–7 من 10 مبدئيًا، مع تثبيت الحمل ومراجعة الاستشفاء'
+                : '5–7 من 10 مبدئيًا، دون زيادة الحمل اعتمادًا على RPE وحده';
+        return Card(
+          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('الوحدات المتبقية في البرنامج: $remaining من ${sessions.length}',
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
+                if (next != null) ...[
+                  const SizedBox(height: 8),
+                  const Text('الوحدة التالية في البرنامج',
+                      style: TextStyle(fontWeight: FontWeight.bold)),
+                  Text(
+                    (DateTime.tryParse(next['session_date']?.toString() ?? '') == null
+                        ? 'موعد غير محدد'
+                        : _formatSessionDate(next['session_date'].toString())) +
+                    ' — ' + (next['objective']?.toString() ?? 'دون هدف محدد') +
+                    '\nالزمن: ' + (next['duration_minutes']?.toString() ?? '—') +
+                    ' دقيقة • الشدة المسجلة: ' + (next['intensity']?.toString() ?? 'غير محددة'),
+                  ),
+                ] else ...[
+                  const SizedBox(height: 6),
+                  const Text('لا توجد وحدة تالية مضافة إلى هذا البرنامج بعد.'),
+                  OutlinedButton.icon(
+                    onPressed: _creatingNext ? null : _createNextSession,
+                    icon: const Icon(Icons.add_circle_outline),
+                    label: Text(_creatingNext ? 'جارٍ إنشاء الوحدة...' : 'إنشاء الوحدة التدريبية التالية'),
+                  ),
+                ],
+                const Divider(),
+                const Text('اقتراح مبدئي للوحدة التالية — يراجعه المدرب',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+                Text('الشدة المقترحة: $suggestedIntensity'),
+                Text('الجهد المدرك المستهدف مبدئيًا: $suggestedRpe'),
+                const Text(
+                  'هذا اقتراح إرشادي مبني على RPE للوحدة السابقة فقط، وليس وصفة حمل آلية. راجع العمر والحالة التدريبية والهدف والمرحلة والاستشفاء والألم وجودة الأداء قبل اعتماد الشدة والجرعة.',
+                  style: TextStyle(fontSize: 11, color: Colors.blueGrey),
+                ),
+              ],
             ),
-          );
-        }
+          ),
+        );
         return Card(
           child: Padding(
             padding: const EdgeInsets.all(10),
@@ -383,9 +432,12 @@ class _TrainingSessionExecutionPanelState
               onChanged: (v) => setState(() => _intensity = v ?? _intensity),
             ),
             const SizedBox(height: 8),
-            Text('الجهد المدرك للوحدة (RPE): ${_rpeRecorded ? _rpe.toStringAsFixed(1) : 'لم يسجل بعد'} / 10'),
+            Text('الجهد المدرك للوحدة (RPE): ${_rpeRecorded ? _rpe.toStringAsFixed(1) : 'لم يُحدد بعد'} / 10'),
+            if (!_rpeRecorded)
+              const Text('حرّك المؤشر لتحديد الجهد الفعلي، ثم اضغط «حفظ بيانات الوحدة والتوصية».',
+                  style: TextStyle(fontSize: 11, color: Colors.deepOrange)),
             Slider(
-              value: _rpe,
+              value: _rpe.clamp(1.0, 10.0),
               min: 1,
               max: 10,
               divisions: 18,

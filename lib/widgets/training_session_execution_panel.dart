@@ -311,7 +311,7 @@ class _TrainingSessionExecutionPanelState
               subtitle: Text(
                 (date == null ? 'موعد غير محدد' : date.day.toString() + '/' + date.month.toString() + '/' + date.year.toString()) +
                 ' — ' + (next['objective']?.toString() ?? 'دون هدف محدد') +
-                '\\nالزمن: ' + (next['duration_minutes']?.toString() ?? '—') +
+                '\nالزمن: ' + (next['duration_minutes']?.toString() ?? '—') +
                 ' دقيقة • الشدة: ' + (next['intensity']?.toString() ?? '—'),
               ),
             ),

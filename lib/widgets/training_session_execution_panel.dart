@@ -183,10 +183,23 @@ class _TrainingSessionExecutionPanelState
             TextField(
               controller: _duration,
               keyboardType: TextInputType.number,
+              onChanged: (_) => setState(() {}),
               decoration: const InputDecoration(
                 labelText: 'مدة التنفيذ الفعلية بالدقائق',
               ),
             ),
+            Builder(builder: (context) {
+              final minutes = int.tryParse(_duration.text.trim());
+              final load = _completed && minutes != null && minutes > 0
+                  ? _rpe * minutes
+                  : null;
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Text(load == null
+                    ? 'الحمل الداخلي sRPE: يظهر بعد تسجيل التنفيذ والمدة'
+                    : 'الحمل الداخلي sRPE التقريبي: ${load.toStringAsFixed(1)} وحدة اعتباطية'),
+              );
+            }),
             TextField(
               controller: _notes,
               maxLines: 2,

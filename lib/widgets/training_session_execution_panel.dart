@@ -23,6 +23,7 @@ class _TrainingSessionExecutionPanelState
     extends State<TrainingSessionExecutionPanel> {
   late String _intensity;
   late double _rpe;
+  bool _rpeRecorded = false;
   late final TextEditingController _duration;
   late final TextEditingController _notes;
   late final TextEditingController _recommendation;
@@ -36,10 +37,10 @@ class _TrainingSessionExecutionPanelState
     super.initState();
     _intensity = widget.session['actual_intensity']?.toString() ??
         widget.session['intensity']?.toString() ?? 'متوسطة';
+    _rpeRecorded = widget.session['actual_rpe'] != null;
     _rpe = (widget.session['actual_rpe'] as num?)?.toDouble() ?? 6;
     _duration = TextEditingController(
-      text: widget.session['actual_duration_minutes']?.toString() ??
-          widget.session['duration_minutes']?.toString() ?? '',
+      text: widget.session['actual_duration_minutes']?.toString() ?? '',
     );
     _notes = TextEditingController(
       text: widget.session['execution_notes']?.toString() ?? '',
@@ -55,9 +56,9 @@ class _TrainingSessionExecutionPanelState
     if (oldWidget.session['id'] != widget.session['id']) {
       _intensity = widget.session['actual_intensity']?.toString() ??
           widget.session['intensity']?.toString() ?? 'متوسطة';
+      _rpeRecorded = widget.session['actual_rpe'] != null;
       _rpe = (widget.session['actual_rpe'] as num?)?.toDouble() ?? 6;
-      _duration.text = widget.session['actual_duration_minutes']?.toString() ??
-          widget.session['duration_minutes']?.toString() ?? '';
+      _duration.text = widget.session['actual_duration_minutes']?.toString() ?? '';
       _notes.text = widget.session['execution_notes']?.toString() ?? '';
       _recommendation.text =
           widget.session['next_session_recommendation']?.toString() ?? '';
@@ -77,6 +78,9 @@ class _TrainingSessionExecutionPanelState
     if (!_completed) {
       return 'لم تنفذ هذه الوحدة. راجع سبب عدم التنفيذ، ثم أعد تنظيم موعد الوحدة أو محتواها قبل الانتقال إلى الحمل التالي.';
     }
+    if (!_rpeRecorded) {
+      return 'سجّل الجهد المدرك الفعلي أولاً حتى يمكن صياغة توصية مرتبطة باستجابة الوحدة.';
+    }
     if (_rpe >= 9) {
       return 'كان الجهد المدرك مرتفعًا جدًا. راجع الاستشفاء والألم وجودة الأداء قبل الوحدة التالية، وفكّر في خفض حجمها أو شدتها إذا استمرت مؤشرات الإجهاد. لا ترفع الحمل.';
     }
@@ -91,6 +95,12 @@ class _TrainingSessionExecutionPanelState
 
   Future<void> _save() async {
     final minutes = int.tryParse(_duration.text.trim());
+    if (_completed && !_rpeRecorded) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('حدد الجهد المدرك الفعلي من 1 إلى 10')),
+      );
+      return;
+    }
     if (_completed && (minutes == null || minutes <= 0)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('أدخل مدة التنفيذ الفعلية بالدقائق')),
@@ -168,7 +178,7 @@ class _TrainingSessionExecutionPanelState
               onChanged: (v) => setState(() => _intensity = v ?? _intensity),
             ),
             const SizedBox(height: 8),
-            Text('الجهد المدرك للوحدة (RPE): ${_rpe.toStringAsFixed(1)} / 10'),
+            Text('الجهد المدرك للوحدة (RPE): ${_rpeRecorded ? _rpe.toStringAsFixed(1) : 'لم يسجل بعد'} / 10'),
             Slider(
               value: _rpe,
               min: 1,
@@ -177,6 +187,7 @@ class _TrainingSessionExecutionPanelState
               label: _rpe.toStringAsFixed(1),
               onChanged: (v) => setState(() {
                 _rpe = v;
+                _rpeRecorded = true;
                 if (!_manualRecommendation) _recommendation.text = _suggestion();
               }),
             ),
@@ -190,7 +201,7 @@ class _TrainingSessionExecutionPanelState
             ),
             Builder(builder: (context) {
               final minutes = int.tryParse(_duration.text.trim());
-              final load = _completed && minutes != null && minutes > 0
+              final load = _completed && _rpeRecorded && minutes != null && minutes > 0
                   ? _rpe * minutes
                   : null;
               return Padding(

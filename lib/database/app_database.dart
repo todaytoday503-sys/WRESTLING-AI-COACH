@@ -3294,6 +3294,7 @@ class AppDatabase {
         'actual_rpe': null,
         'actual_duration_minutes': null,
         'actual_session_load': null,
+        'execution_recorded_at': null,
       }, where: 'id = ?', whereArgs: [id]);
     }
     return db.transaction((txn) async {
@@ -3330,6 +3331,7 @@ class AppDatabase {
     }
     final db = await database;
     final result = await db.update('training_sessions', {
+      'completed': completed ? 1 : 0,
       'actual_intensity': completed ? actualIntensity : null,
       'actual_rpe': completed ? actualRpe : null,
       'actual_duration_minutes': completed ? actualDurationMinutes : null,

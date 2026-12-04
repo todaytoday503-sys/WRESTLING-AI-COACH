@@ -360,7 +360,7 @@ class _TrainingSessionExecutionPanelState
                       contentPadding: EdgeInsets.zero,
                       leading: CircleAvatar(
                         radius: 13,
-                        child: Text('${index + 2}'),
+                        child: Text('${currentIndex + index + 2}'),
                       ),
                       title: Text(unit['objective']?.toString() ?? 'وحدة دون هدف'),
                       subtitle: Text(
@@ -397,26 +397,7 @@ class _TrainingSessionExecutionPanelState
             ),
           ),
         );
-        return Card(
-          child: Padding(
-            padding: const EdgeInsets.all(10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text('لا توجد وحدة تالية مضافة إلى هذا البرنامج بعد.',
-                    style: TextStyle(fontWeight: FontWeight.bold)),
-                const SizedBox(height: 4),
-                const Text('يمكنك إنشاء الوحدة التالية الآن؛ سينتقل توجيه RPE إليها كملاحظة، ويظل تحديد التدريبات والجرعات بيد المدرب.'),
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: _creatingNext ? null : _createNextSession,
-                  icon: const Icon(Icons.add_circle_outline),
-                  label: Text(_creatingNext ? 'جارٍ إنشاء الوحدة...' : 'إنشاء الوحدة التدريبية التالية'),
-                ),
-              ],
-            ),
-          ),
-        );
+
       },
     );
   }

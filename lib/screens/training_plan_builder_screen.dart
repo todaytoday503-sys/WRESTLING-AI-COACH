@@ -851,15 +851,17 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                   }).join('، ')
                 : '';
             final reviewStatus = exercise['review_status']?.toString() ?? 'needs_review';
-            final evidenceLabel = reviewStatus == 'coach_approved'
-                ? 'حالة المكتبة: اعتماد المدرب'
-                : 'حالة المكتبة: مقترح أولي غير معتمد علميًا';
+            final evidenceLabel = reviewStatus == 'coach_approved' || reviewStatus == 'source_verified'
+                ? 'حالة التوثيق: تمت مراجعة بيانات المصدر'
+                : 'حالة التوثيق: مقترح أولي يحتاج استكمال البيانات';
             return '• ${exercise['exercise_name'] ?? 'تدريب'} — جزء الوحدة: $blockCategory'
                 '${blockPurpose.isNotEmpty ? ' — غرض الجزء: $blockPurpose' : ''}'
                 '${individualText.isNotEmpty ? ' — تخصيص فردي: $individualText' : ''}'
                 ' — الوصف: ${exercise['description'] ?? ''}'
                 ' — خطوات الأداء: ${exercise['execution_steps'] ?? ''}'
                 ' — المستهدف: ${exercise['target_capacities'] ?? 'غير محدد'}'
+                ' — الفئة العمرية: ${exercise['age_group'] ?? 'غير محددة'}'
+                ' — أسلوب المصارعة: ${exercise['wrestling_style'] ?? 'غير محدد'}'
                 ' — الموقف المصارعي: ${exercise['wrestling_situation'] ?? ''}'
                 ' — التركيز الفني: ${exercise['technical_focus'] ?? ''}'
                 ' — الأدوات: ${exercise['equipment'] ?? ''}'
@@ -869,8 +871,13 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                 ' — التبسيط: ${exercise['regression'] ?? ''}'
                 ' — موانع/قيود: ${exercise['contraindications'] ?? ''}'
                 ' — السلامة: ${exercise['safety_notes'] ?? ''}'
+                ' — ملاحظات المكتبة: ${exercise['coach_notes'] ?? ''}'
                 ' — $evidenceLabel'
-                ' — المصدر: ${exercise['source_title'] ?? 'لا يوجد مرجع منشور موثق'}';
+                ' — المصدر: ${exercise['source_title'] ?? 'لا يوجد مرجع منشور موثق'}'
+                ' — المؤلف/الجهة: ${exercise['source_author'] ?? 'غير مسجل'}'
+                ' — سنة النشر: ${exercise['source_year'] ?? 'غير مسجلة'}'
+                ' — الصفحة/القسم: ${exercise['source_page'] ?? 'غير محدد'}'
+                ' — رابط المصدر: ${exercise['source_url'] ?? 'غير مسجل'}';
           }).join('\\n');
           final templateMain = (unitTemplate?['main_content'] ?? unitTemplate?['main'] ?? '').toString().trim();
           final templateWarmup = (unitTemplate?['warmup_content'] ?? unitTemplate?['warmup'] ?? '').toString().trim();
@@ -881,10 +888,10 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             if (chosen.isNotEmpty) 'التدريبات المختارة من مكتبة التدريبات لهذه المسودة:\n$chosenSummary',
             if (chosen.isEmpty) 'مسودة محتوى: اختر تدريبات مناسبة من مكتبة التدريبات، ثم راجع الجرعات والتدرج والسلامة قبل التطبيق.',
             if (missingBlocks.isNotEmpty) 'أجزاء لم تجد تدريبًا مطابقًا في مكتبة التدريبات: ${missingBlocks.map((block) => '${block['category']}${(block['purpose'] ?? '').isNotEmpty ? ' — ${block['purpose']}' : ''}').join('، ')}. يلزم استكمال المكتبة أو اختيار التدريب يدويًا.',
-            if (chosenPrioritySkills.isNotEmpty) 'ارتباط أولي بأولويات مشتركة في التقييم: ${chosenPrioritySkills.join('، ')}. تحقق من ملاءمة هذا الارتباط قبل الاعتماد.',
-            if (individualDevelopmentTargets.isNotEmpty) 'التدريبات الفردية المخصصة في هذه الوحدة تظهر بأسماء المصارعين وأهدافهم؛ راجع التخصيص قبل الاعتماد.',
+            if (chosenPrioritySkills.isNotEmpty) 'ارتباط نصي أولي بأولويات مشتركة في التقييم: ${chosenPrioritySkills.join('، ')}. تحقق من ملاءمة هذا الارتباط قبل الاعتماد.',
+            if (individualDevelopmentTargets.isNotEmpty) 'التدريبات الفردية المخصصة في هذه الوحدة تظهر بأسماء المصارعين وأهدافهم؛ راجع التخصيص قبل التطبيق.',
             if (missingIndividualTargets.isNotEmpty) 'لم يتوفر تدريب مطابق في المكتبة للأهداف الفردية التالية: ${missingIndividualTargets.join('، ')}. لم يُنشأ بديل غير موثق؛ استكمل المكتبة أو اختر تدريبًا يدويًا.',
-            'راجع ترتيب التدريبات والجرعات والأحمال قبل الاعتماد.',
+            'راجع ترتيب التدريبات والجرعات والأحمال وملاءمتها للاعب قبل التطبيق؛ مسؤولية القرار على المدرب.',
           ].join('\n\n');
           final ruleNotes = rules.take(2).map((r) => '• ${r['title']}: ${r['rule_text']}').join('\n');
           final sessionId = await db.addTrainingSession(
@@ -922,7 +929,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                 exercise['technical_focus']?.toString() ?? '',
               ].where((value) => value.trim().isNotEmpty).join(' • '),
               coachNotes: [
-                'اختيار أولي من المكتبة المعتمدة؛ يراجع المدرب توافق التدريب مع هدف الوحدة وغرض الجزء والموقف المصارعي.',
+                'اختيار أولي من مكتبة التدريبات؛ يتحقق المدرب من توافق التدريب مع هدف الوحدة وغرض الجزء والموقف المصارعي قبل التطبيق.',
                 if (chosenPrioritySkills.isNotEmpty)
                   'تطابق نصي صريح مع مهارة مشتركة تحتاج متابعة: ${chosenPrioritySkills.join('، ')}. هذه قرينة تنظيمية أولية وليست إثباتًا لفاعلية التدريب.',
                 if (exercise['_individual_objectives_by_athlete'] is Map)

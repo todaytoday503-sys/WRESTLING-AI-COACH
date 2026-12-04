@@ -19,7 +19,7 @@ String exerciseLibraryNameKey(Object? value) {
   return value
       .toString()
       .trim()
-      .replaceAll(RegExp(r'\\s+'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
       .replaceAll(RegExp(r'[ًٌٍَُِّْـ]'), '')
       .toLowerCase();
 }

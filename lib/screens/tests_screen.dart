@@ -335,6 +335,11 @@ class _TestsScreenState extends State<TestsScreen> {
                       'اختر المرحلة والاختبار، ثم سجل المحاولات. تحفظ النتائج بتاريخ القياس داخل سجل المصارع.',
                       style: TextStyle(color: Colors.blueGrey),
                     ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'تنبيه مسؤولية: اختيار الاختبار وطريقة تطبيقه وملاءمته لعمر اللاعب وحالته وخبرته، وتجهيز أدواته والإشراف على تنفيذه وتفسير نتائجه، مسؤولية المدرب. وجود الاختبار في التطبيق لا يعني تقنينه أو ملاءمته تلقائيًا لكل لاعب.',
+                      style: TextStyle(color: Colors.deepOrange),
+                    ),
                     const SizedBox(height: 16),
                     DropdownButtonFormField<Athlete>(
                       value: _selected,

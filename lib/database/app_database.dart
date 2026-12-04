@@ -5,8 +5,7 @@ import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../models/athlete.dart';
-import '../data/strength_exercise_seed.dart';
-import '../data/wrestling_exercise_batch_one_seed.dart';
+import '../data/exercise_library_seed.dart';
 import '../services/training_compatibility_engine.dart';
 
 class AppDatabase {
@@ -2221,11 +2220,7 @@ class AppDatabase {
     final db = _database!;
     final now = DateTime.now().toIso8601String();
     await db.transaction((txn) async {
-      final allSeeds = <Map<String, Object?>>[
-        ...strengthExerciseSeed,
-        ...wrestlingExerciseBatchOneSeed,
-      ];
-      for (final item in allSeeds) {
+      for (final item in exerciseLibrarySeed) {
         final name = item['name']!.toString();
         final sourceTitle = item['source_title']?.toString() ?? strengthExerciseSeedSource;
         final existing = await txn.query(

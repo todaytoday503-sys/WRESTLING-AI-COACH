@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../database/app_database.dart';
 import 'training_plan_builder_screen.dart';
 import '../widgets/training_compatibility_panel.dart';
+import '../widgets/training_session_execution_panel.dart';
 import 'program_objective_coverage_screen.dart';
 import 'demo_training_models_screen.dart';
 
@@ -790,6 +791,11 @@ class _TrainingScreenState extends State<TrainingScreen> {
                   ]),
                 ),
                 _unitReviewPanel(u),
+                TrainingSessionExecutionPanel(
+                  key: ValueKey('execution-${u['id']}'),
+                  session: u,
+                  onSaved: () { if (mounted) setState(_load); },
+                ),
                 FutureBuilder<List<Map<String,Object?>>>(future:AppDatabase.instance.getSessionExercises(u['id'] as int),builder:(context, exSnap) {
                   if (exSnap.connectionState != ConnectionState.done) return const LinearProgressIndicator();
                   if (exSnap.hasError) return Text('تعذر تحميل تدريبات الوحدة: ${exSnap.error}');

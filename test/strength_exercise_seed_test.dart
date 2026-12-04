@@ -33,9 +33,10 @@ void main() {
       expect(exercise['description']?.toString().trim().isNotEmpty, isTrue);
       expect(exercise['steps']?.toString().trim().isNotEmpty, isTrue);
       expect(exercise['equipment']?.toString().trim().isNotEmpty, isTrue);
-      expect(exercise['dosage']?.toString().contains('مبتدئ'), isTrue);
-      expect(exercise['dosage']?.toString().contains('متقدم'), isTrue);
+      expect(exercise['dosage']?.toString().trim().isNotEmpty, isTrue);
       expect(exercise['source_title'], wrestlingExerciseBatchOneSource);
+      expect(exercise['coach_notes']?.toString(), contains('مبتدئ'));
+      expect(exercise['coach_notes']?.toString(), contains('متقدم'));
       expect(exercise['review_status'], isNull);
     }
   });

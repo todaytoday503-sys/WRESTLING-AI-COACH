@@ -25,8 +25,6 @@ void main() {
     expect(strengthExerciseSeedSource, contains('مقدمة من المستخدم'));
     expect(strengthExerciseSeedSource, contains('لا تمثل مرجعًا علميًا منشورًا'));
   });
-}
-
 
   test('first wrestler batch contains 100 structured entries from the supplied file', () {
     expect(wrestlingExerciseBatchOneSeed, hasLength(100));
@@ -41,3 +39,4 @@ void main() {
       expect(exercise['review_status'], isNull);
     }
   });
+}

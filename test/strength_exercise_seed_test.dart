@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wrestling_ai_coach/data/strength_exercise_seed.dart';
+import 'package:wrestling_ai_coach/data/wrestling_exercise_batch_one_seed.dart';
 
 void main() {
   test('strength exercise seed contains 20 complete, structured entries', () {
@@ -25,3 +26,18 @@ void main() {
     expect(strengthExerciseSeedSource, contains('لا تمثل مرجعًا علميًا منشورًا'));
   });
 }
+
+
+  test('first wrestler batch contains 100 structured entries from the supplied file', () {
+    expect(wrestlingExerciseBatchOneSeed, hasLength(100));
+    expect(wrestlingExerciseBatchOneSeed.map((e) => e['name']).toSet(), hasLength(100));
+    for (final exercise in wrestlingExerciseBatchOneSeed) {
+      expect(exercise['description']?.toString().trim().isNotEmpty, isTrue);
+      expect(exercise['steps']?.toString().trim().isNotEmpty, isTrue);
+      expect(exercise['equipment']?.toString().trim().isNotEmpty, isTrue);
+      expect(exercise['dosage']?.toString().contains('مبتدئ'), isTrue);
+      expect(exercise['dosage']?.toString().contains('متقدم'), isTrue);
+      expect(exercise['source_title'], wrestlingExerciseBatchOneSource);
+      expect(exercise['review_status'], isNull);
+    }
+  });

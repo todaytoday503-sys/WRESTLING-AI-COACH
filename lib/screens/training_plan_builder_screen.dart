@@ -878,12 +878,12 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           final content = [
             if (weekFocus.isNotEmpty) 'تركيز الأسبوع ${week + 1}: $weekFocus',
             if (templateMain.isNotEmpty) 'محتوى الجزء الرئيسي وفق نموذج الوحدة المعتمد:\n$templateMain',
-            if (chosen.isNotEmpty) 'التدريبات المختارة من المكتبة المعتمدة لهذه المسودة:\n$chosenSummary',
-            if (chosen.isEmpty) 'مسودة محتوى: حدد المدرب التدريبات من مكتبة المصارعة المعتمدة، ثم راجع الجرعات والتدرج قبل اعتماد الوحدة.',
-            if (missingBlocks.isNotEmpty) 'أجزاء لم تجد تدريبًا مطابقًا في المكتبة المعتمدة: ${missingBlocks.map((block) => '${block['category']}${(block['purpose'] ?? '').isNotEmpty ? ' — ${block['purpose']}' : ''}').join('، ')}. يلزم استكمال المكتبة أو اختيار التدريب يدويًا.',
+            if (chosen.isNotEmpty) 'التدريبات المختارة من مكتبة التدريبات لهذه المسودة:\n$chosenSummary',
+            if (chosen.isEmpty) 'مسودة محتوى: اختر تدريبات مناسبة من مكتبة التدريبات، ثم راجع الجرعات والتدرج والسلامة قبل التطبيق.',
+            if (missingBlocks.isNotEmpty) 'أجزاء لم تجد تدريبًا مطابقًا في مكتبة التدريبات: ${missingBlocks.map((block) => '${block['category']}${(block['purpose'] ?? '').isNotEmpty ? ' — ${block['purpose']}' : ''}').join('، ')}. يلزم استكمال المكتبة أو اختيار التدريب يدويًا.',
             if (chosenPrioritySkills.isNotEmpty) 'ارتباط أولي بأولويات مشتركة في التقييم: ${chosenPrioritySkills.join('، ')}. تحقق من ملاءمة هذا الارتباط قبل الاعتماد.',
             if (individualDevelopmentTargets.isNotEmpty) 'التدريبات الفردية المخصصة في هذه الوحدة تظهر بأسماء المصارعين وأهدافهم؛ راجع التخصيص قبل الاعتماد.',
-            if (missingIndividualTargets.isNotEmpty) 'لم يتوفر تدريب معتمد مطابق للأهداف الفردية التالية: ${missingIndividualTargets.join('، ')}. لم يُنشأ بديل غير موثق؛ استكمل المكتبة أو اختر تدريبًا يدويًا.',
+            if (missingIndividualTargets.isNotEmpty) 'لم يتوفر تدريب مطابق في المكتبة للأهداف الفردية التالية: ${missingIndividualTargets.join('، ')}. لم يُنشأ بديل غير موثق؛ استكمل المكتبة أو اختر تدريبًا يدويًا.',
             'راجع ترتيب التدريبات والجرعات والأحمال قبل الاعتماد.',
           ].join('\n\n');
           final ruleNotes = rules.take(2).map((r) => '• ${r['title']}: ${r['rule_text']}').join('\n');

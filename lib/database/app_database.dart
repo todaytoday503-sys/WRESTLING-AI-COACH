@@ -2222,7 +2222,7 @@ class AppDatabase {
     await db.transaction((txn) async {
       for (final item in exerciseLibrarySeed) {
         final name = item['name']!.toString();
-        final sourceTitle = item['source_title']?.toString() ?? strengthExerciseSeedSource;
+        final sourceTitle = item['source_title']?.toString() ?? 'مكتبة تدريبات القوة والمصارعة';
         final existing = await txn.query(
           'exercise_library',
           columns: ['id'],

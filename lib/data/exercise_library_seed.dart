@@ -3,6 +3,7 @@ import 'wrestling_exercise_batch_one_seed.dart';
 import 'wrestling_research_exercise_seed.dart';
 import 'wrestling_research_exercise_batch_two_seed.dart';
 import 'wrestling_research_exercise_batch_three_seed.dart';
+import 'wrestling_research_exercise_batch_four_seed.dart';
 
 /// The single source of truth for built-in exercise-library entries.
 ///
@@ -17,6 +18,7 @@ final List<Map<String, Object?>> exerciseLibrarySeed =
   ...wrestlingResearchExerciseSeed,
   ...wrestlingResearchExerciseBatchTwo,
   ...wrestlingResearchExerciseBatchThree,
+  ...wrestlingResearchExerciseBatchFour,
 ]);
 
 /// Returns a stable comparison key for reviewing possible duplicate names.

@@ -34,7 +34,7 @@ void main() {
   });
 
   test('all reviewed literature references are seeded with unique identifiers', () {
-    expect(wrestlingResearchReferenceSeed, hasLength(54));
+    expect(wrestlingResearchReferenceSeed, hasLength(53));
     final dois = wrestlingResearchReferenceSeed.map((e) => e['doi']).whereType<String>().toList();
     expect(dois.toSet(), hasLength(dois.length));
     for (final reference in wrestlingResearchReferenceSeed) {

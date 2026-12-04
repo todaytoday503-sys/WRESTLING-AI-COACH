@@ -739,6 +739,7 @@ class AppDatabase {
     const additions = <String, String>{
       'actual_intensity': 'TEXT',
       'actual_duration_minutes': 'INTEGER',
+      'actual_session_load': 'REAL',
       'execution_notes': 'TEXT',
       'next_session_recommendation': 'TEXT',
       'execution_recorded_at': 'TEXT',
@@ -3287,8 +3288,13 @@ class AppDatabase {
   Future<int> updateTrainingSessionStatus(int id, {required bool completed}) async {
     final db = await database;
     if (!completed) {
-      return db.update('training_sessions', {'completed': 0},
-        where: 'id = ?', whereArgs: [id]);
+      return db.update('training_sessions', {
+        'completed': 0,
+        'actual_intensity': null,
+        'actual_rpe': null,
+        'actual_duration_minutes': null,
+        'actual_session_load': null,
+      }, where: 'id = ?', whereArgs: [id]);
     }
     return db.transaction((txn) async {
       final rows = await txn.query('training_sessions',
@@ -3327,6 +3333,7 @@ class AppDatabase {
       'actual_intensity': completed ? actualIntensity : null,
       'actual_rpe': completed ? actualRpe : null,
       'actual_duration_minutes': completed ? actualDurationMinutes : null,
+      'actual_session_load': completed ? actualRpe! * actualDurationMinutes! : null,
       'execution_notes': executionNotes?.trim(),
       'next_session_recommendation': nextSessionRecommendation?.trim(),
       'execution_recorded_at': DateTime.now().toIso8601String(),

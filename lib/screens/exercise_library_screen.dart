@@ -182,7 +182,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
   Future<void> manageKnowledgeLinks(Map<String, Object?> item) async {
     final exerciseId = item['id'] as int;
     if (item['review_status'] != 'coach_approved') {
-      message('اعتمد التدريب من المدرب أولاً قبل ربطه بالقواعد العلمية');
+      message('يلزم استكمال توثيق التدريب ومراجعته قبل ربطه بقاعدة علمية معتمدة؛ ويمكن أن يظهر كمقترح أولي في مولد البرامج');
       return;
     }
     final rules = await AppDatabase.instance.getKnowledgeRules(reviewStatus: 'approved');
@@ -385,12 +385,12 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
           Expanded(child: DropdownButtonFormField<String>(value: reviewStatus, isExpanded: true, decoration: const InputDecoration(labelText: 'حالة الاعتماد'), items: const ['الكل','يحتاج إلى مراجعة','تم التحقق من المصدر','اعتماد المدرب'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(), onChanged: (v) => setState(() { reviewStatus = v ?? 'الكل'; load(); }))),
         ]),
       ])),
-      const Padding(padding: EdgeInsets.symmetric(horizontal: 14, vertical: 4), child: Text('مكتبة مرجعية قابلة للمراجعة. لا تستخدم التدريبات أو الجرعات في بناء البرامج قبل التحقق العلمي واعتماد المدرب.', style: TextStyle(color: Colors.blueGrey))),
+      const Padding(padding: EdgeInsets.symmetric(horizontal: 14, vertical: 4), child: Text('تضم المكتبة تدريبات موثقة ومقترحات أولية. يمكن لمولد البرامج الاستفادة من بياناتها، ويتحمل المدرب مسؤولية اختيار التدريب وملاءمته للاعب وتعديل الجرعة ومراعاة العمر والحالة البدنية والسلامة. ظهور التدريب في المكتبة لا يعني تقنينه علميًا.', style: TextStyle(color: Colors.blueGrey))),
       Expanded(child: FutureBuilder<List<Map<String, Object?>>>(future: entries, builder: (context, snap) {
         if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
         if (snap.hasError) return Center(child: Text('تعذر تحميل المكتبة: ' + snap.error.toString()));
         final rows = snap.data ?? [];
-        if (rows.isEmpty) return const Center(child: Text('المكتبة فارغة حاليًا. ستضاف التدريبات بعد التحقق من مصادرها.'));
+        if (rows.isEmpty) return const Center(child: Text('لا توجد تدريبات مسجلة في المكتبة حاليًا.'));
         return ListView.builder(padding: const EdgeInsets.fromLTRB(12,4,12,90), itemCount: rows.length, itemBuilder: (context, i) {
           final e = rows[i];
           return Card(child: ExpansionTile(
@@ -414,7 +414,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
               knowledgeLinks(e),
               Row(children: [
                 TextButton.icon(onPressed: () => editEntry(e), icon: const Icon(Icons.edit_outlined), label: const Text('تعديل')),
-                TextButton.icon(onPressed: () => review(e), icon: const Icon(Icons.fact_check), label: const Text('مراجعة / اعتماد')),
+                TextButton.icon(onPressed: () => review(e), icon: const Icon(Icons.fact_check), label: const Text('مراجعة بيانات التدريب')),
                 const Spacer(),
                 IconButton(onPressed: () async {
                   final yes = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(title: const Text('حذف التدريب'), content: const Text('هل تريد حذف هذا المدخل؟'), actions: [

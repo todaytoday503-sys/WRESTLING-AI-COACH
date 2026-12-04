@@ -476,6 +476,7 @@ class _TrainingSessionExecutionPanelState
               onChanged: (v) => setState(() {
                 _rpe = v;
                 _rpeRecorded = true;
+                _executionSaved = false;
                 if (!_manualRecommendation) _recommendation.text = _suggestion();
               }),
             ),

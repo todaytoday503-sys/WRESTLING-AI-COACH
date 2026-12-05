@@ -104,9 +104,9 @@ class WrestlingExerciseSelectionEngine {
   }) {
     final indexed = candidates.asMap().entries.toList();
     indexed.sort((a, b) {
-      final scoreB = intensitySuitabilityScore(b.value, intensity: intensity) * 10 +
+      final scoreB = intensitySuitabilityScore(b.value, intensity: intensity) * 5 +
           methodSuitabilityScore(b.value, trainingMethod: trainingMethod);
-      final scoreA = intensitySuitabilityScore(a.value, intensity: intensity) * 10 +
+      final scoreA = intensitySuitabilityScore(a.value, intensity: intensity) * 5 +
           methodSuitabilityScore(a.value, trainingMethod: trainingMethod);
       final byScore = scoreB.compareTo(scoreA);
       return byScore != 0 ? byScore : a.key.compareTo(b.key);

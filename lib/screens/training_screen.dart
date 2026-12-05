@@ -714,7 +714,53 @@ class _TrainingScreenState extends State<TrainingScreen> {
     notes.dispose();
   }
 
-  Widget _unitExecutionPanel(Map<String, Object?> unit) {
+  Future<void> _applyLoadRecommendation(
+    Map<String, Object?> completedUnit,
+    Map<String, Object?> nextUnit,
+    double averageRpe,
+  ) async {
+    final options = averageRpe >= 8 ? const ['متوسطة', 'منخفضة'] : const ['عالية', 'قصوى'];
+    String selected = options.first;
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
+        title: const Text('اعتماد توصية شدة الوحدة التالية'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('متوسط الجهد المدرك بعد الوحدة: ${averageRpe.toStringAsFixed(1)} / 10'),
+          const SizedBox(height: 8),
+          const Text('لن تتغير الشدة إلا بعد اختيار المدرب وتأكيده.'),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            value: selected,
+            decoration: const InputDecoration(labelText: 'الشدة التي يعتمدها المدرب'),
+            items: options.map((value) => DropdownMenuItem(value: value, child: Text(value))).toList(),
+            onChanged: (value) => setDialog(() => selected = value ?? selected),
+          ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('رفض')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('اعتماد التعديل')),
+        ],
+      )),
+    );
+    if (accepted != true) {
+      _message('لم يتم تغيير شدة الوحدة التالية.');
+      return;
+    }
+    try {
+      await AppDatabase.instance.updateTrainingSessionIntensity(
+        id: nextUnit['id'] as int,
+        intensity: selected,
+        coachNote: 'اعتماد المدرب لتوصية بعد الوحدة ${completedUnit['id']}؛ متوسط RPE للاعبين ${averageRpe.toStringAsFixed(1)}/10.',
+      );
+      _message('تم تسجيل اختيار المدرب. يلزم إعادة مراجعة واعتماد الوحدة التالية بعد تعديل شدتها.');
+      if (mounted) setState(_load);
+    } catch (e) {
+      _message('تعذر حفظ قرار المدرب: $e');
+    }
+  }
+
+  Widget _unitExecutionPanel(Map<String, Object?> unit, Map<String, Object?>? nextUnit) {
     if ((unit['completed'] as int? ?? 0) != 1) {
       return const Padding(
         padding: EdgeInsets.fromLTRB(12, 0, 12, 10),
@@ -796,6 +842,37 @@ class _TrainingScreenState extends State<TrainingScreen> {
                         ),
                       );
                     }),
+                    if (nextUnit != null && loads.isNotEmpty) ...[
+                      const Divider(),
+                      Builder(builder: (context) {
+                        final rpeValues = loads.values.map((row) => (row['rpe'] as num).toDouble()).toList();
+                        final averageRpe = rpeValues.reduce((a,b) => a+b) / rpeValues.length;
+                        final highEffort = averageRpe >= 8;
+                        final lowEffort = averageRpe >= 2 && averageRpe <= 4;
+                        final recommendation = highEffort ? 'متوسطة أو منخفضة' : lowEffort ? 'عالية أو قصوى' : 'الإبقاء على الشدة الأصلية ومراجعة الاستجابة';
+                        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                          const Text('توصية شدة حمل الوحدة التالية', style: TextStyle(fontWeight: FontWeight.bold)),
+                          Text('متوسط RPE المسجل: ${averageRpe.toStringAsFixed(1)} / 10 من ${rpeValues.length} مصارع'),
+                          Text('الشدة الأصلية للوحدة التالية: ${nextUnit['intensity']}'),
+                          Text('التوصية المساعدة: ${recommendation}'),
+                          if (highEffort || lowEffort)
+                            Wrap(spacing: 8, runSpacing: 4, children: [
+                              FilledButton.tonalIcon(
+                                onPressed: () => _applyLoadRecommendation(unit, nextUnit, averageRpe),
+                                icon: const Icon(Icons.check),
+                                label: const Text('مراجعة وقبول التوصية'),
+                              ),
+                              TextButton(
+                                onPressed: () => _message('تم رفض التوصية؛ ستظل شدة الوحدة التالية كما وُلّدت.'),
+                                child: const Text('رفض التوصية'),
+                              ),
+                            ])
+                          else
+                            const Text('لا يقترح النظام تغيير الشدة في هذا النطاق؛ القرار للمدرب.',
+                              style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
+                        ]);
+                      }),
+                    ],
                     const Divider(),
                     const Text(
                       'الحمل الداخلي = RPE الفعلي × مدة الوحدة الفعلية بالدقائق. '
@@ -1025,10 +1102,19 @@ class _TrainingScreenState extends State<TrainingScreen> {
               if(units.connectionState!=ConnectionState.done)return const LinearProgressIndicator();
               final list=units.data ?? [];
               if(list.isEmpty)return const Padding(padding:EdgeInsets.all(8),child:Text('لم تتم إضافة وحدات لهذا البرنامج بعد'));
-              return Column(children:list.map((u)=>Card(child:Column(children:[
+              return Column(children:list.asMap().entries.map((unitEntry){
+                 final unitIndex = unitEntry.key;
+                 final u = unitEntry.value;
+                 final nextUnit = unitIndex + 1 < list.length ? list[unitIndex + 1] : null;
+                 return Card(child:ExpansionTile(
+                   key:PageStorageKey('unit-card-${u['id']}'),
+                   leading:CircleAvatar(child:Text('${unitIndex + 1}')),
+                   title:Text('الوحدة التدريبية رقم ${unitIndex + 1}',style:const TextStyle(fontWeight:FontWeight.bold)),
+                   subtitle:Text(_date(DateTime.parse(u['session_date'] as String).toLocal()) + ' • ' + (u['phase'] as String) + ' • الشدة: ' + (u['intensity'] as String)),
+                   children:[Column(children:[
                 ListTile(
                   isThreeLine:true,
-                  leading:Checkbox(value:(u['completed'] as int? ?? 0)==1,onChanged:(v)=>_toggle(u,v ?? false)),
+                  leading:Icon((u['completed'] as int? ?? 0)==1 ? Icons.check_circle : Icons.radio_button_unchecked,color:(u['completed'] as int? ?? 0)==1 ? Colors.green : Colors.blueGrey),
                   title:Text(_date(DateTime.parse(u['session_date'] as String).toLocal()) + ' — ' + (u['phase'] as String)),
                   subtitle:Text((u['objective'] as String) + '\n' + u['duration_minutes'].toString() + ' دقيقة • شدة ' + (u['intensity'] as String) + '\n' + ((u['warmup_minutes'] != null && u['main_minutes'] != null && u['cooldown_minutes'] != null) ? 'الإحماء ${u['warmup_minutes']} د • الرئيسي ${u['main_minutes']} د • التهدئة ${u['cooldown_minutes']} د\n' : '') + (u['main_content'] as String)),
                   trailing:Wrap(children:[
@@ -1037,7 +1123,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                   ]),
                 ),
                 _unitReviewPanel(u),
-                _unitExecutionPanel(u),
+                _unitExecutionPanel(u, nextUnit),
                 FutureBuilder<List<Map<String,Object?>>>(future:AppDatabase.instance.getSessionExercises(u['id'] as int),builder:(context, exSnap) {
                   if (exSnap.connectionState != ConnectionState.done) return const LinearProgressIndicator();
                   if (exSnap.hasError) return Text('تعذر تحميل تدريبات الوحدة: ${exSnap.error}');
@@ -1088,7 +1174,18 @@ class _TrainingScreenState extends State<TrainingScreen> {
                     Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()=>_addExerciseToSession(u),icon:const Icon(Icons.add),label:const Text('إضافة تدريب من المكتبة المعتمدة'))),
                   ]));
                 }),
-              ]))).toList());
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: (u['completed'] as int? ?? 0) == 1 ? null : () => _toggle(u, true),
+                      icon: Icon((u['completed'] as int? ?? 0) == 1 ? Icons.check_circle : Icons.play_arrow),
+                      label: Text((u['completed'] as int? ?? 0) == 1 ? 'تم تنفيذ الوحدة' : 'هل تم تنفيذ الوحدة؟ — نعم، تسجيل التنفيذ'),
+                    ),
+                  ),
+                ),
+              ])]));}).toList());
             }),
           ],
         ))),

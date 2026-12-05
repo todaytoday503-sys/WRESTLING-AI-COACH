@@ -19,7 +19,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach.db');
     _database = await openDatabase(
       dbPath,
-      version: 29,
+      version: 30,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -159,6 +159,7 @@ class AppDatabase {
         objective TEXT NOT NULL,
         duration_minutes INTEGER NOT NULL,
         intensity TEXT NOT NULL,
+        target_rpe REAL CHECK(target_rpe IS NULL OR (target_rpe >= 0 AND target_rpe <= 10)),
         warmup TEXT,
         main_content TEXT NOT NULL,
         cooldown TEXT,
@@ -698,6 +699,7 @@ class AppDatabase {
       'warmup_minutes': 'INTEGER',
       'main_minutes': 'INTEGER',
       'cooldown_minutes': 'INTEGER',
+      'target_rpe': 'REAL',
     };
     for (final entry in additions.entries) {
       if (!columns.contains(entry.key)) {
@@ -2941,13 +2943,17 @@ class AppDatabase {
     required String objective, required int durationMinutes, required String intensity,
     String? warmup, required String mainContent, String? cooldown, String? notes,
     int? warmupMinutes, int? mainMinutes, int? cooldownMinutes,
+    double? targetRpe,
   }) async {
+    if (targetRpe != null && (targetRpe < 0 || targetRpe > 10)) {
+      throw ArgumentError('RPE المستهدف يجب أن يكون بين 0 و10');
+    }
     final db = await database;
     return db.transaction((txn) async {
       final id = await txn.insert('training_sessions', {
         'program_id': programId, 'session_date': sessionDate, 'phase': phase,
         'objective': objective.trim(), 'duration_minutes': durationMinutes,
-        'intensity': intensity, 'warmup': warmup, 'main_content': mainContent.trim(),
+        'intensity': intensity, 'target_rpe': targetRpe, 'warmup': warmup, 'main_content': mainContent.trim(),
         'cooldown': cooldown, 'warmup_minutes': warmupMinutes,
         'main_minutes': mainMinutes, 'cooldown_minutes': cooldownMinutes,
         'notes': notes, 'created_at': DateTime.now().toIso8601String(),
@@ -2972,7 +2978,11 @@ class AppDatabase {
     int? warmupMinutes,
     int? mainMinutes,
     int? cooldownMinutes,
+    double? targetRpe,
   }) async {
+    if (targetRpe != null && (targetRpe < 0 || targetRpe > 10)) {
+      throw ArgumentError('RPE المستهدف يجب أن يكون بين 0 و10');
+    }
     if (objective.trim().isEmpty || mainContent.trim().isEmpty || durationMinutes <= 0) {
       throw ArgumentError('الهدف والمحتوى الرئيسي والزمن الصحيح للوحدة مطلوبون');
     }
@@ -2984,6 +2994,7 @@ class AppDatabase {
         'objective': objective.trim(),
         'duration_minutes': durationMinutes,
         'intensity': intensity,
+        'target_rpe': targetRpe,
         'warmup': warmup?.trim(),
         'main_content': mainContent.trim(),
         'cooldown': cooldown?.trim(),

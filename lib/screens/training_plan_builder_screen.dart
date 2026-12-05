@@ -24,6 +24,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
   DateTime _start = DateTime.now();
   String _ageGroup = 'ناشئين';
   String _style = 'حرة';
+  String _unitIntensity = 'متوسطة';
   bool _busy = false;
   bool _athletesLoading = true;
   List<Athlete> _athletes = <Athlete>[];
@@ -775,19 +776,16 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             final category = block['category']!;
             final purpose = block['purpose'] ?? '';
             final categoryCandidates = suitableExercises.where((e) => e['category'] == category).toList();
-            // If the library's category labels differ from a unit template, retain
-            // relevant library choices instead of silently producing an empty unit.
-            final candidates = categoryCandidates.isNotEmpty
-                ? categoryCandidates
-                : suitableExercises;
-            final priorityCandidates = candidates.where((exercise) {
-              return _exerciseMatchesTargets(exercise, selectedDevelopmentTargets);
-            }).toList();
-            final candidatePool = priorityCandidates.isNotEmpty
-                ? priorityCandidates
-                : candidates;
-            if (candidatePool.isNotEmpty) {
-              final index = (sessionNumber + blockIndex) % candidatePool.length;
+            // Select a small, rotating group of distinct library exercises for each block.
+            // Target matches are preferred; category fallback prevents an empty unit when
+            // the coach-selected target has no exact library tag.
+            final candidates = categoryCandidates.isNotEmpty ? categoryCandidates : suitableExercises;
+            final priorityCandidates = candidates.where((exercise) =>
+              _exerciseMatchesTargets(exercise, selectedDevelopmentTargets)).toList();
+            final candidatePool = priorityCandidates.isNotEmpty ? priorityCandidates : candidates;
+            final desiredPerBlock = minutes >= 75 ? 3 : minutes >= 45 ? 2 : 1;
+            for (var offset = 0; offset < desiredPerBlock && candidatePool.isNotEmpty; offset++) {
+              final index = (sessionNumber * desiredPerBlock + blockIndex + offset) % candidatePool.length;
               final candidate = Map<String, Object?>.from(candidatePool[index])
                 ..['_unit_block_category'] = category
                 ..['_unit_block_purpose'] = purpose;
@@ -893,7 +891,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             warmupMinutes: timeDistribution?['warmup'],
             mainMinutes: timeDistribution?['main'],
             cooldownMinutes: timeDistribution?['cooldown'],
-            notes: 'مسودة مولدة تنظيميًا. $methodologyNote $weeklyMethodologyNote $timingNote $unitMethodologyNote ${weekFocus.isNotEmpty ? 'تركيز الأسبوع ${week + 1}: $weekFocus. ' : ''}الشدة والجرعات يحددها المدرب بعد مراجعة المصارعين ومحتوى الوحدة. راجع نتائج المصارعين المختارين في وصف البرنامج قبل تحديد الجرعات.\n$ruleNotes',
+            notes: 'مسودة مولدة تنظيميًا. $methodologyNote $weeklyMethodologyNote $timingNote $unitMethodologyNote ${weekFocus.isNotEmpty ? 'تركيز الأسبوع ${week + 1}: $weekFocus. ' : ''}شدة الوحدة الأساسية اختارها المدرب: $_unitIntensity. الجرعات غير المنشورة لا تُخترع ويستكملها المدرب بعد مراجعة المصارعين ومحتوى الوحدة. راجع نتائج المصارعين المختارين في وصف البرنامج قبل تحديد الجرعات.\n$ruleNotes',
           );
           createdUnits++;
           for (var i = 0; i < chosen.length; i++) {
@@ -994,7 +992,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             child: Padding(
               padding: EdgeInsets.all(12),
               child: Text(
-                'حدد عناصر التخطيط التي يقررها المدرب. ينشئ WAC برنامجًا ووحدات كمسودات، ويستخدم التدريبات والقواعد المعتمدة فقط. لا يحدد جرعات نهائية ولا يعتمد أي محتوى تلقائيًا.',
+                'حدد عناصر التخطيط التي يقررها المدرب. يختار WAC تدريبات من المكتبة وفق الفئة والأسلوب وأهداف التطوير، ويعرض مستوى الدليل. الجرعات غير المنشورة لا تُخترع، وتظل مسؤولية المدرب مراجعة ملاءمة الاختيار والجرعة والسلامة.',
               ),
             ),
           ),

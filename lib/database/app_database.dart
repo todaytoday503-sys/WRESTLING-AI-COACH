@@ -5,6 +5,7 @@ import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../models/athlete.dart';
+import '../data/wrestling_exercise_seed.dart';
 import '../services/training_compatibility_engine.dart';
 
 class AppDatabase {
@@ -19,7 +20,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach.db');
     _database = await openDatabase(
       dbPath,
-      version: 34,
+      version: 35,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -46,6 +47,7 @@ class AppDatabase {
     await ensureTrainingCapacityDefaults();
     await ensureDemoDataset();
     await ensureReferenceCatalogEntries();
+    await ensureWrestlingExerciseSeed();
     return _database!;
   }
 
@@ -277,6 +279,10 @@ class AppDatabase {
         progression TEXT,
         regression TEXT,
         contraindications TEXT,
+        catalog_key TEXT,
+        evidence_class TEXT NOT NULL DEFAULT 'coach_adaptation',
+        evidence_note TEXT,
+        dose_basis TEXT NOT NULL DEFAULT 'not_reported',
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       )
@@ -666,6 +672,10 @@ class AppDatabase {
       'recommended_work_seconds': 'INTEGER',
       'recommended_rest_seconds': 'INTEGER',
       'recommended_intensity': 'TEXT',
+      'catalog_key': 'TEXT',
+      'evidence_class': "TEXT NOT NULL DEFAULT 'coach_adaptation'",
+      'evidence_note': 'TEXT',
+      'dose_basis': "TEXT NOT NULL DEFAULT 'not_reported'",
     };
     for (final entry in additions.entries) {
       if (!columns.contains(entry.key)) {
@@ -2234,6 +2244,36 @@ class AppDatabase {
       (await database).query('knowledge_rule_reviews',
         where: 'rule_id = ?', whereArgs: [ruleId],
         orderBy: 'created_at DESC, id DESC');
+
+  /// Imports the built-in evidence-labelled catalog exactly once per catalog key.
+  /// Existing user entries and edits are preserved; missing seed entries are added idempotently.
+  Future<int> ensureWrestlingExerciseSeed() async {
+    final db = await database;
+    await db.execute(
+      'CREATE UNIQUE INDEX IF NOT EXISTS idx_exercise_library_catalog_key '
+      'ON exercise_library(catalog_key) WHERE catalog_key IS NOT NULL',
+    );
+    var inserted = 0;
+    final now = DateTime.now().toIso8601String();
+    await db.transaction((txn) async {
+      for (final entry in WrestlingExerciseSeed.entries) {
+        final key = entry['catalog_key']?.toString();
+        if (key == null || key.isEmpty) continue;
+        final existing = await txn.query(
+          'exercise_library', columns: ['id'],
+          where: 'catalog_key = ?', whereArgs: [key], limit: 1,
+        );
+        if (existing.isNotEmpty) continue;
+        await txn.insert('exercise_library', {
+          ...entry,
+          'created_at': now,
+          'updated_at': now,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+        inserted++;
+      }
+    });
+    return inserted;
+  }
 
   /// New entries remain unreviewed until a coach verifies the source and content.
   void _validateRecommendedExerciseDose({

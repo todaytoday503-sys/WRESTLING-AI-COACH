@@ -340,6 +340,15 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
     );
   }
 
+  String evidenceText(String? value) {
+    switch (value) {
+      case 'source_extracted': return 'مستخرج من بروتوكول منشور';
+      case 'evidence_informed_coach_adaptation': return 'تكييف تدريبي مستند إلى مبادئ بحثية';
+      case 'coach_adaptation': return 'تدريب مقترح/تكييف مدرب';
+      default: return 'مستوى الدليل غير محدد';
+    }
+  }
+
   String statusText(String? s) {
     if (s == 'source_verified') return 'تم التحقق من المصدر';
     if (s == 'coach_approved') return 'اعتماد المدرب';
@@ -437,7 +446,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
           Expanded(child: DropdownButtonFormField<String>(value: reviewStatus, isExpanded: true, decoration: const InputDecoration(labelText: 'حالة الاعتماد'), items: const ['الكل','يحتاج إلى مراجعة','تم التحقق من المصدر','اعتماد المدرب'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(), onChanged: (v) => setState(() { reviewStatus = v ?? 'الكل'; load(); }))),
         ]),
       ])),
-      const Padding(padding: EdgeInsets.symmetric(horizontal: 14, vertical: 4), child: Text('مكتبة مرجعية قابلة للمراجعة. لا تستخدم التدريبات أو الجرعات في بناء البرامج قبل التحقق العلمي واعتماد المدرب.', style: TextStyle(color: Colors.blueGrey))),
+      const Padding(padding: EdgeInsets.symmetric(horizontal: 14, vertical: 4), child: Text('تضم المكتبة بروتوكولات مستخرجة من دراسات وتكييفات تدريبية موضحة بمستوى دليلها. الجرعة غير المنشورة لا تُنسب إلى المرجع، ويحدد المدرب ملاءمتها.', style: TextStyle(color: Colors.blueGrey))),
       Expanded(child: FutureBuilder<List<Map<String, Object?>>>(future: entries, builder: (context, snap) {
         if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
         if (snap.hasError) return Center(child: Text('تعذر تحميل المكتبة: ' + snap.error.toString()));
@@ -448,10 +457,12 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
           return Card(child: ExpansionTile(
             leading: const Icon(Icons.fitness_center),
             title: Text(e['exercise_name'] as String, style: const TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: Text((e['category'] as String) + ' • ' + (e['wrestling_style'] as String) + ' • ' + statusText(e['review_status'] as String?)),
+            subtitle: Text((e['category'] as String) + ' • ' + (e['wrestling_style'] as String) + ' • ' + evidenceText(e['evidence_class']?.toString()) + ' • ' + statusText(e['review_status'] as String?)),
             childrenPadding: const EdgeInsets.fromLTRB(14,0,14,12),
             children: [
               if ((e['description'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text(e['description'] as String)),
+              if ((e['evidence_note'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('حدود الدليل: ' + (e['evidence_note'] as String))),
+              if ((e['dosage_notes'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('الجرعة: ' + (e['dosage_notes'] as String))),
               if ((e['target_capacities'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('المستهدف: ' + (e['target_capacities'] as String))),
               if ((e['wrestling_situation'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('الموقف المصارعي: ' + (e['wrestling_situation'] as String))),
               if ((e['technical_focus'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('التركيز الفني: ' + (e['technical_focus'] as String))),

@@ -41,7 +41,8 @@ class ProgramAssessmentPdf {
             } else if (delta == 0) {
               status = 'ثبات';
             } else {
-              final improved = direction == 'higher' ? delta > 0 : delta < 0;
+              final change = delta ?? 0;
+              final improved = direction == 'higher' ? change > 0 : change < 0;
               status = improved ? 'تحسن' : 'تراجع';
             }
           }

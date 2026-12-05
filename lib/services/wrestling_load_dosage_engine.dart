@@ -81,7 +81,7 @@ class WrestlingLoadDosageEngine {
     if (isBeginners || (averageExperienceYears != null && averageExperienceYears < 1)) {
       sets = sets.clamp(1, 2).toInt();
       if (isSpeedPower) {
-        work = work.clamp(6, 10);
+        work = work.clamp(6, 10).toInt();
         rest = rest < 60 ? 60 : rest;
       }
       if (intensity.contains('قصوى') &&

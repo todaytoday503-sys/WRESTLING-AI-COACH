@@ -240,13 +240,13 @@ class _AthleteAssessmentScreenState extends State<AthleteAssessmentScreen> {
                       Builder(builder: (context) {
                         final profile = SkillAssessmentAnalysis.latestCriterionProfile(skills);
                         final profileMean = profile.isEmpty
-                            ? null
+                            ? 0.0
                             : profile.values.reduce((a, b) => a + b) / profile.length;
-                        final relativelyHigher = profileMean == null
+                        final relativelyHigher = profile.isEmpty
                             ? <MapEntry<String, double>>[]
                             : profile.entries.where((e) => e.value > profileMean).toList()
                               ..sort((a, b) => b.value.compareTo(a.value));
-                        final relativelyLower = profileMean == null
+                        final relativelyLower = profile.isEmpty
                             ? <MapEntry<String, double>>[]
                             : profile.entries.where((e) => e.value < profileMean).toList()
                               ..sort((a, b) => a.value.compareTo(b.value));

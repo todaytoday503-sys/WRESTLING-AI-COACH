@@ -1,6 +1,6 @@
-/// Generates transparent, non-reference exercise-dose proposals.
-/// Every returned value is explicitly labelled as an AI-generated proposal,
-/// not as a published or validated scientific prescription.
+/// Generates transparent, rule-based exercise-dose proposals.
+/// The proposal is not a published or scientifically validated prescription.
+/// Every dose exactly consumes its allocated section time through work and rest.
 class WrestlingLoadDosageEngine {
   static Map<String, Object?>? generate({
     required Map<String, Object?> exercise,
@@ -12,36 +12,7 @@ class WrestlingLoadDosageEngine {
     double? averageExperienceYears,
     bool hasAssessmentData = false,
   }) {
-    if (timeBudgetSeconds < 20) return null;
-
-    // Warm-up and cool-down receive light, low-fatigue activity proposals.
-    // Allocated schedule time is a ceiling, not a target dose.
-    if (section == 'الإحماء' || section == 'التهدئة') {
-      final isWarmup = section == 'الإحماء';
-      final cap = isWarmup ? 60 : 40;
-      final work = timeBudgetSeconds < cap ? timeBudgetSeconds : cap;
-      return <String, Object?>{
-        'sets': 1,
-        'reps': isWarmup
-            ? 'حركة مستمرة تدريجية ومريحة دون إجهاد'
-            : 'حركة استشفائية هادئة مع تنفس منتظم',
-        'work_seconds': work,
-        'rest_seconds': 0,
-        'intensity': isWarmup
-            ? 'منخفضة إلى منخفضة-متوسطة؛ تدرج إحمائي'
-            : 'منخفضة جدًا؛ استشفاء وعودة تدريجية للهدوء',
-        'density': 'نشاط مستمر خفيف دون راحة بين المجموعات',
-        'total_seconds': work,
-        'dose_basis': 'rule_based_generated_proposal',
-        'dose_label': 'مقترح آلي أولي منخفض الشدة؛ غير مستند إلى جرعة منشورة',
-        'section': section,
-        'training_level_context': trainingLevel,
-        'average_experience_years': averageExperienceYears,
-        'assessment_context': 'لم تُستخدم القياسات لتحديد جرعة الإحماء أو التهدئة؛ يراجع المدرب استجابة المصارع.',
-        'time_budget_seconds': timeBudgetSeconds,
-        'remaining_schedule_seconds': timeBudgetSeconds - work,
-      };
-    }
+    if (timeBudgetSeconds < 8) return null;
 
     final category = exercise['category']?.toString() ?? '';
     final target = exercise['target_capacities']?.toString() ?? '';
@@ -59,44 +30,40 @@ class WrestlingLoadDosageEngine {
     final isAgility = text.contains('رشاقة') || text.contains('توافق') ||
         text.contains('اتزان') || text.contains('مرونة');
 
-    var sets = 3;
-    var reps = '6–8 تكرارات';
-    var work = 25;
-    var rest = 60;
+    var preferredSets = 3;
+    var preferredReps = 6;
+    var preferredRest = 60;
+    var intensity = unitIntensity;
     if (isSkill || isTactical) {
-      sets = 3;
-      reps = isTactical ? '3–4 مواقف تكتيكية' : '4–6 محاولات فنية';
-      work = isTactical ? 25 : 20;
-      rest = 40;
+      preferredSets = 3;
+      preferredReps = isTactical ? 4 : 5;
+      preferredRest = 40;
     } else if (isSpeedPower) {
-      sets = 3;
-      reps = '3–5 تكرارات عالية الجودة';
-      work = 10;
-      rest = 70;
+      preferredSets = 3;
+      preferredReps = 4;
+      preferredRest = 70;
     } else if (isStrength) {
-      sets = 3;
-      reps = '6–8 تكرارات';
-      work = 25;
-      rest = 75;
+      preferredSets = 3;
+      preferredReps = 6;
+      preferredRest = 75;
     } else if (isEndurance) {
-      sets = 3;
-      reps = '20–30 ثانية عمل متصل';
-      work = 30;
-      rest = 45;
+      preferredSets = 3;
+      preferredReps = 6;
+      preferredRest = 45;
     } else if (isAgility) {
-      sets = 3;
-      reps = '4–6 محاولات';
-      work = 18;
-      rest = 45;
-    } else {
-      sets = 2;
-      reps = '6–8 تكرارات/محاولات';
-      work = 20;
-      rest = 45;
+      preferredSets = 3;
+      preferredReps = 5;
+      preferredRest = 45;
     }
 
-    var intensity = unitIntensity;
-    if (unitIntensity == 'قصوى') {
+    if (isBeginners || (averageExperienceYears != null && averageExperienceYears < 1)) {
+      preferredSets = preferredSets.clamp(1, 2).toInt();
+      if (isSpeedPower) preferredRest = preferredRest < 60 ? 60 : preferredRest;
+    }
+    if (unitIntensity == 'قصوى' && isYouth &&
+        (averageExperienceYears == null || averageExperienceYears < 3)) {
+      intensity = 'مرتفعة (خفض تلقائي لعدم كفاية بيانات الخبرة/الجاهزية)';
+    } else if (unitIntensity == 'قصوى') {
       intensity = isYouth ? 'مرتفعة (مقيدة للفئة السنية)' : 'قصوى مقترحة';
     } else if (unitIntensity == 'مرتفعة') {
       intensity = isYouth ? 'متوسطة إلى مرتفعة' : 'مرتفعة مقترحة';
@@ -106,52 +73,72 @@ class WrestlingLoadDosageEngine {
       intensity = 'منخفضة مقترحة';
     }
 
-    // Younger athletes receive a conservative ceiling; the coach remains
-    // responsible for technique, readiness, supervision and final approval.
-    if (isBeginners || (averageExperienceYears != null && averageExperienceYears < 1)) {
-      sets = sets.clamp(1, 2).toInt();
-      if (isSpeedPower) {
-        work = work.clamp(6, 10).toInt();
-        rest = rest < 60 ? 60 : rest;
-      }
-      if (intensity.contains('قصوى') &&
-          (isBeginners || averageExperienceYears == null || averageExperienceYears < 3)) {
-        intensity = 'مرتفعة (خفض تلقائي لعدم كفاية بيانات الخبرة/الجاهزية)';
-      }
-    } else if (isYouth && intensity.contains('قصوى') &&
-        (averageExperienceYears == null || averageExperienceYears < 3)) {
-      intensity = 'مرتفعة (خفض تلقائي لعدم كفاية بيانات الخبرة/الجاهزية)';
+    final isWarmup = section == 'الإحماء';
+    final isCooldown = section == 'التهدئة';
+    if (isWarmup) {
+      preferredSets = 2;
+      preferredReps = 6;
+      preferredRest = 15;
+      intensity = 'منخفضة إلى منخفضة-متوسطة؛ تدرج إحمائي';
+    } else if (isCooldown) {
+      preferredSets = 1;
+      preferredReps = 6;
+      preferredRest = 0;
+      intensity = 'منخفضة جدًا؛ استشفاء وعودة تدريجية للهدوء';
     }
 
-    // Fit each exercise into its allocated share of the unit. Reduce sets
-    // first, then work time; never silently exceed the available time.
-    for (var candidateSets = sets; candidateSets >= 1; candidateSets--) {
-      final candidateRest = candidateSets == 1 ? 0 : rest;
-      final availableWork = (timeBudgetSeconds -
-              ((candidateSets - 1) * candidateRest)) ~/
-          candidateSets;
-      final candidateWork = availableWork < work ? availableWork : work;
-      if (candidateWork >= 8) {
-        final total = candidateSets * candidateWork +
-            (candidateSets - 1) * candidateRest;
-        if (total <= timeBudgetSeconds) {
+    // Find an exact integer-second prescription. Rest between sets is counted
+    // only between sets (sets - 1). Inter-repetition rest is explicitly zero
+    // in this proposal; it is not silently omitted from the arithmetic.
+    final restOptions = isCooldown
+        ? <int>[0]
+        : isWarmup
+            ? <int>[preferredRest, 10, 5, 0]
+            : <int>[preferredRest, 60, 45, 30, 20, 10, 0];
+    for (var sets = preferredSets; sets >= 1; sets--) {
+      final rests = sets == 1 ? <int>[0] : restOptions;
+      for (final restBetweenSets in rests.toSet()) {
+        final activeBudget = timeBudgetSeconds -
+            ((sets - 1) * restBetweenSets);
+        if (activeBudget <= 0 || activeBudget % sets != 0) continue;
+        final workPerSet = activeBudget ~/ sets;
+        if (workPerSet < 8) continue;
+
+        final repOptions = <int>[
+          preferredReps, 6, 5, 4, 3, 2, 1,
+        ].toSet().toList();
+        for (final repsCount in repOptions) {
+          if (repsCount < 1 || workPerSet % repsCount != 0) continue;
+          final repWorkSeconds = workPerSet ~/ repsCount;
+          if (repWorkSeconds < 2) continue;
+          final total = sets * workPerSet +
+              (sets - 1) * restBetweenSets;
+          if (total != timeBudgetSeconds) continue;
+
+          final repsLabel = '$repsCount تكرارات × $repWorkSeconds ثانية'
+              ' (راحة بين التكرارات: 0 ثانية)';
           return <String, Object?>{
-            'sets': candidateSets,
-            'reps': reps,
-            'work_seconds': candidateWork,
-            'rest_seconds': candidateRest,
+            'sets': sets,
+            'reps': repsLabel,
+            'reps_count': repsCount,
+            'rep_work_seconds': repWorkSeconds,
+            'work_seconds': workPerSet,
+            'rest_seconds': restBetweenSets,
+            'rest_between_sets_seconds': restBetweenSets,
+            'rest_between_reps_seconds': 0,
             'intensity': intensity,
-            'density': candidateRest == 0 ? 'عمل مستمر دون راحة بين المجموعات' : 'عمل $candidateWork ثانية مقابل راحة $candidateRest ثانية',
+            'density': 'عمل $workPerSet ثانية لكل مجموعة مقابل راحة $restBetweenSets ثانية بين المجموعات',
             'total_seconds': total,
             'dose_basis': 'rule_based_generated_proposal',
             'dose_label': 'مقترح آلي قائم على قواعد تصنيفية؛ غير مستند إلى جرعة منشورة',
+            'section': section,
             'training_level_context': trainingLevel,
             'average_experience_years': averageExperienceYears,
             'assessment_context': hasAssessmentData
                 ? 'توجد بيانات تقييم مسجلة؛ لم تُستخدم كمعيار رقمي لغياب ربط معياري معتمد مطابق لهذا التدريب.'
                 : 'لا توجد بيانات تقييم كافية لتخصيص الجرعة رقميًا.',
             'time_budget_seconds': timeBudgetSeconds,
-            'remaining_schedule_seconds': timeBudgetSeconds - total,
+            'remaining_schedule_seconds': 0,
           };
         }
       }
@@ -162,7 +149,8 @@ class WrestlingLoadDosageEngine {
   static int totalSeconds(Map<String, Object?> dose) {
     final sets = (dose['sets'] as num?)?.toInt() ?? 0;
     final work = (dose['work_seconds'] as num?)?.toInt() ?? 0;
-    final rest = (dose['rest_seconds'] as num?)?.toInt() ?? 0;
+    final rest = (dose['rest_between_sets_seconds'] as num?)?.toInt() ??
+        (dose['rest_seconds'] as num?)?.toInt() ?? 0;
     if (sets < 1 || work < 1 || rest < 0) return 0;
     return sets * work + (sets - 1) * rest;
   }

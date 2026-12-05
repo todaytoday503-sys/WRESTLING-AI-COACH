@@ -19,7 +19,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach.db');
     _database = await openDatabase(
       dbPath,
-      version: 33,
+      version: 34,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -258,6 +258,11 @@ class AppDatabase {
         wrestling_style TEXT NOT NULL DEFAULT 'كلاهما',
         equipment TEXT,
         dosage_notes TEXT,
+        recommended_sets INTEGER,
+        recommended_reps TEXT,
+        recommended_work_seconds INTEGER,
+        recommended_rest_seconds INTEGER,
+        recommended_intensity TEXT,
         safety_notes TEXT,
         source_title TEXT,
         source_author TEXT,
@@ -656,6 +661,11 @@ class AppDatabase {
       'progression': 'TEXT',
       'regression': 'TEXT',
       'contraindications': 'TEXT',
+      'recommended_sets': 'INTEGER',
+      'recommended_reps': 'TEXT',
+      'recommended_work_seconds': 'INTEGER',
+      'recommended_rest_seconds': 'INTEGER',
+      'recommended_intensity': 'TEXT',
     };
     for (final entry in additions.entries) {
       if (!columns.contains(entry.key)) {
@@ -2226,6 +2236,19 @@ class AppDatabase {
         orderBy: 'created_at DESC, id DESC');
 
   /// New entries remain unreviewed until a coach verifies the source and content.
+  void _validateRecommendedExerciseDose({
+    int? sets, String? reps, int? workSeconds, int? restSeconds, String? intensity,
+  }) {
+    final values = [sets, reps?.trim().isNotEmpty == true, workSeconds, restSeconds, intensity?.trim().isNotEmpty == true];
+    final hasAny = values.any((value) => value != null && value != false);
+    if (!hasAny) return;
+    if (sets == null || sets < 1 || reps?.trim().isNotEmpty != true ||
+        workSeconds == null || workSeconds < 1 || restSeconds == null || restSeconds < 0 ||
+        !{'منخفضة','متوسطة','مرتفعة','قصوى'}.contains(intensity)) {
+      throw ArgumentError('الجرعة المقترحة يجب أن تشمل المجموعات والتكرارات وزمن العمل والراحة والشدة معًا');
+    }
+  }
+
   Future<int> addExerciseLibraryEntry({
     required String exerciseName, required String category,
     String? description, String? executionSteps, String? targetCapacities,
@@ -2235,7 +2258,14 @@ class AppDatabase {
     String? sourcePage, String? sourceUrl, String? coachNotes,
     String? wrestlingSituation, String? technicalFocus, String? commonErrors,
     String? progression, String? regression, String? contraindications,
+    int? recommendedSets, String? recommendedReps, int? recommendedWorkSeconds,
+    int? recommendedRestSeconds, String? recommendedIntensity,
   }) async {
+    _validateRecommendedExerciseDose(
+      sets: recommendedSets, reps: recommendedReps,
+      workSeconds: recommendedWorkSeconds, restSeconds: recommendedRestSeconds,
+      intensity: recommendedIntensity,
+    );
     const categories = {'قدرات بدنية عامة','قدرات بدنية خاصة','تدريبات وظيفية','مهارات فنية','تدريبات تكتيكية','استشفاء ووقاية'};
     if (!categories.contains(category)) throw ArgumentError('تصنيف التدريب غير صحيح');
     if (exerciseName.trim().isEmpty) throw ArgumentError('اسم التدريب مطلوب');
@@ -2245,7 +2275,11 @@ class AppDatabase {
       'description': description, 'execution_steps': executionSteps,
       'target_capacities': targetCapacities, 'age_group': ageGroup,
       'wrestling_style': wrestlingStyle, 'equipment': equipment,
-      'dosage_notes': dosageNotes, 'safety_notes': safetyNotes,
+      'dosage_notes': dosageNotes,
+      'recommended_sets': recommendedSets, 'recommended_reps': recommendedReps?.trim(),
+      'recommended_work_seconds': recommendedWorkSeconds, 'recommended_rest_seconds': recommendedRestSeconds,
+      'recommended_intensity': recommendedIntensity,
+      'safety_notes': safetyNotes,
       'source_title': sourceTitle, 'source_author': sourceAuthor,
       'source_year': sourceYear, 'source_page': sourcePage,
       'source_url': sourceUrl, 'review_status': 'needs_review',
@@ -2386,7 +2420,14 @@ class AppDatabase {
     String? equipment, String? dosageNotes, String? safetyNotes,
     String? sourceTitle, String? sourceAuthor, int? sourceYear,
     String? sourcePage, String? sourceUrl,
+    int? recommendedSets, String? recommendedReps, int? recommendedWorkSeconds,
+    int? recommendedRestSeconds, String? recommendedIntensity,
   }) async {
+    _validateRecommendedExerciseDose(
+      sets: recommendedSets, reps: recommendedReps,
+      workSeconds: recommendedWorkSeconds, restSeconds: recommendedRestSeconds,
+      intensity: recommendedIntensity,
+    );
     if (exerciseName.trim().isEmpty) throw ArgumentError('اسم التدريب مطلوب');
     final allowed = {'قدرات بدنية عامة','قدرات بدنية خاصة','تدريبات وظيفية','مهارات فنية','تدريبات تكتيكية','استشفاء ووقاية'};
     if (!allowed.contains(category)) throw ArgumentError('تصنيف التدريب غير صحيح');
@@ -2400,7 +2441,11 @@ class AppDatabase {
         'wrestling_situation': wrestlingSituation, 'technical_focus': technicalFocus,
         'common_errors': commonErrors, 'progression': progression,
         'regression': regression, 'contraindications': contraindications,
-        'equipment': equipment, 'dosage_notes': dosageNotes, 'safety_notes': safetyNotes,
+        'equipment': equipment, 'dosage_notes': dosageNotes,
+        'recommended_sets': recommendedSets, 'recommended_reps': recommendedReps?.trim(),
+        'recommended_work_seconds': recommendedWorkSeconds, 'recommended_rest_seconds': recommendedRestSeconds,
+        'recommended_intensity': recommendedIntensity,
+        'safety_notes': safetyNotes,
         'source_title': sourceTitle, 'source_author': sourceAuthor,
         'source_year': sourceYear, 'source_page': sourcePage, 'source_url': sourceUrl,
         'review_status': 'needs_review',

@@ -796,7 +796,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
     if (averageRpe <= 4 || belowTarget) {
       return levels[(currentIndex + 1).clamp(0, 2).toInt()];
     }
-    return levels[currentIndex.clamp(0, 2)];
+    return levels[currentIndex.clamp(0, 2).toInt()];
   }
 
   Future<void> _applyLoadRecommendation(

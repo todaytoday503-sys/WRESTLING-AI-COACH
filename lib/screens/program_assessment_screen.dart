@@ -55,7 +55,7 @@ class _ProgramAssessmentScreenState extends State<ProgramAssessmentScreen> {
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
   }
 
-  String _testKey(String value) => value.trim().toLowerCase().replaceAll(RegExp(r'\\s+'), ' ');
+  String _testKey(String value) => value.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
 
   Future<void> _save() async {
     final athleteId = _athleteId;

@@ -256,12 +256,13 @@ class _TrainingScreenState extends State<TrainingScreen> {
     }
     int? selected = available.first['id'] as int;
     final objective = TextEditingController();
-    final sets = TextEditingController();
-    final reps = TextEditingController();
-    final work = TextEditingController();
-    final rest = TextEditingController();
+    final initialExercise = available.first;
+    final sets = TextEditingController(text: initialExercise['recommended_sets']?.toString() ?? '');
+    final reps = TextEditingController(text: initialExercise['recommended_reps']?.toString() ?? '');
+    final work = TextEditingController(text: initialExercise['recommended_work_seconds']?.toString() ?? '');
+    final rest = TextEditingController(text: initialExercise['recommended_rest_seconds']?.toString() ?? '');
     final notes = TextEditingController();
-    String intensity = 'اختر الشدة';
+    String intensity = initialExercise['recommended_intensity']?.toString() ?? 'اختر الشدة';
     String section = 'الجزء الرئيسي';
     final ok = await showDialog<bool>(context: context, builder: (ctx) =>
       StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
@@ -276,7 +277,15 @@ class _TrainingScreenState extends State<TrainingScreen> {
               value: e['id'] as int,
               child: Text(e['exercise_name'] as String, overflow: TextOverflow.ellipsis),
             )).toList(),
-            onChanged: (v) => setDialog(() => selected = v)),
+            onChanged: (v) => setDialog(() {
+              selected = v;
+              final chosenExercise = available.firstWhere((item) => item['id'] == v, orElse: () => available.first);
+              sets.text = chosenExercise['recommended_sets']?.toString() ?? '';
+              reps.text = chosenExercise['recommended_reps']?.toString() ?? '';
+              work.text = chosenExercise['recommended_work_seconds']?.toString() ?? '';
+              rest.text = chosenExercise['recommended_rest_seconds']?.toString() ?? '';
+              intensity = chosenExercise['recommended_intensity']?.toString() ?? 'اختر الشدة';
+            })),
           TextField(controller: objective, decoration: const InputDecoration(labelText: 'ارتباطه بهدف الوحدة / الموقف المصارعي')),
           TextField(controller: sets, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'عدد المجموعات *')),
           TextField(controller: reps, decoration: const InputDecoration(labelText: 'التكرارات / المسافة *')),

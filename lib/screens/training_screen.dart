@@ -615,6 +615,182 @@ class _TrainingScreenState extends State<TrainingScreen> {
     coach.dispose(); notes.dispose();
   }
 
+  Future<void> _recordSessionLoad(
+    Map<String, Object?> unit,
+    Map<String, Object?> athlete,
+  ) async {
+    final rpe = TextEditingController();
+    final duration = TextEditingController(
+      text: (unit['duration_minutes'] ?? 90).toString(),
+    );
+    final notes = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('تسجيل الجهد الفعلي — ${athlete['name']}'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(
+              controller: rpe,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(
+                labelText: 'RPE الفعلي من 0 إلى 10',
+                helperText: 'قيّم الجهد المدرك للمصارع بعد انتهاء الوحدة.',
+              ),
+            ),
+            TextField(
+              controller: duration,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'مدة التنفيذ الفعلية بالدقائق',
+              ),
+            ),
+            TextField(
+              controller: notes,
+              maxLines: 2,
+              decoration: const InputDecoration(labelText: 'ملاحظات المدرب'),
+            ),
+          ]),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final value = double.tryParse(rpe.text.trim());
+              final minutes = int.tryParse(duration.text.trim());
+              Navigator.pop(ctx,
+                value != null && value >= 0 && value <= 10 &&
+                minutes != null && minutes > 0);
+            },
+            child: const Text('حفظ الحمل'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      try {
+        final value = double.parse(rpe.text.trim());
+        final minutes = int.parse(duration.text.trim());
+        await AppDatabase.instance.saveTrainingLoad(
+          sessionId: unit['id'] as int,
+          athleteId: athlete['id'] as int,
+          rpe: value,
+          actualDurationMinutes: minutes,
+          notes: notes.text.trim().isEmpty ? null : notes.text.trim(),
+        );
+        _message(
+          'تم تسجيل الحمل الداخلي للمصارع: ${(value * minutes).toStringAsFixed(1)} وحدة',
+        );
+        if (mounted) setState(_load);
+      } catch (e) {
+        _message('تعذر تسجيل RPE: ${e.toString().replaceFirst('Bad state: ', '')}');
+      }
+    }
+    rpe.dispose();
+    duration.dispose();
+    notes.dispose();
+  }
+
+  Widget _unitExecutionPanel(Map<String, Object?> unit) {
+    if ((unit['completed'] as int? ?? 0) != 1) {
+      return const Padding(
+        padding: EdgeInsets.fromLTRB(12, 0, 12, 10),
+        child: Text(
+          'بعد تنفيذ الوحدة وتسجيلها كمكتملة، يمكنك إدخال RPE والمدة الفعلية لكل مصارع.',
+          style: TextStyle(color: Colors.blueGrey),
+        ),
+      );
+    }
+    final programId = unit['program_id'] as int;
+    final sessionId = unit['id'] as int;
+    return FutureBuilder<List<Map<String, Object?>>>(
+      future: AppDatabase.instance.getTrainingProgramAthletes(programId),
+      builder: (context, athletesSnap) {
+        if (athletesSnap.connectionState != ConnectionState.done) {
+          return const LinearProgressIndicator();
+        }
+        if (athletesSnap.hasError) {
+          return Text('تعذر تحميل مصارعي البرنامج: ${athletesSnap.error}');
+        }
+        final athletes = athletesSnap.data ?? [];
+        if (athletes.isEmpty) {
+          return const Padding(
+            padding: EdgeInsets.all(12),
+            child: Text('لا يوجد مصارعون مرتبطون بهذا البرنامج.'),
+          );
+        }
+        return FutureBuilder<List<Map<String, Object?>>>(
+          future: AppDatabase.instance.getSessionTrainingLoads(sessionId),
+          builder: (context, loadsSnap) {
+            if (loadsSnap.connectionState != ConnectionState.done) {
+              return const LinearProgressIndicator();
+            }
+            if (loadsSnap.hasError) {
+              return Text('تعذر تحميل سجلات الجهد: ${loadsSnap.error}');
+            }
+            final loads = <int, Map<String, Object?>>{
+              for (final row in loadsSnap.data ?? [])
+                row['athlete_id'] as int: row,
+            };
+            return Card(
+              margin: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+              child: Padding(
+                padding: const EdgeInsets.all(10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'تنفيذ الوحدة — RPE والحمل الداخلي لكل مصارع',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 6),
+                    ...athletes.map((athlete) {
+                      final athleteId = athlete['id'] as int;
+                      final load = loads[athleteId];
+                      final recorded = load != null;
+                      final rpeValue = recorded
+                          ? (load['rpe'] as num).toDouble()
+                          : null;
+                      final durationValue = recorded
+                          ? load['actual_duration_minutes'] as int
+                          : null;
+                      return ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(athlete['name']?.toString() ?? 'مصارع'),
+                        subtitle: Text(recorded
+                            ? 'RPE: ${rpeValue!.toStringAsFixed(1)} / 10 • المدة: $durationValue د • الحمل: ${(load['session_load'] as num).toStringAsFixed(1)}'
+                            : 'لم يتم تسجيل RPE لهذه الوحدة بعد'),
+                        trailing: TextButton(
+                          onPressed: () => _recordSessionLoad(unit, athlete),
+                          child: Text(recorded ? 'تعديل' : 'تسجيل RPE'),
+                        ),
+                      );
+                    }),
+                    const Divider(),
+                    const Text(
+                      'الحمل الداخلي = RPE الفعلي × مدة الوحدة الفعلية بالدقائق. '
+                      'تُحفظ الاستجابة منفصلة لكل مصارع.',
+                      style: TextStyle(fontSize: 12, color: Colors.blueGrey),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'توصية شدة الوحدة التالية تحتاج إلى تحديد RPE مستهدف معتمد للوحدة الحالية؛ '
+                      'لن يغيّر التطبيق الشدة تلقائيًا أو يفترض هدفًا غير موثق.',
+                      style: TextStyle(fontSize: 12, color: Colors.deepOrange),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   Widget _unitReviewPanel(Map<String,Object?> unit) {
     final status = unit['review_status']?.toString() ?? 'draft';
     const labels = {'draft':'مسودة — لم تُرسل للمراجعة','pending_review':'قيد مراجعة المدرب','approved':'معتمدة من المدرب','rejected':'مرفوضة — تحتاج إلى تعديل'};
@@ -834,6 +1010,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                   ]),
                 ),
                 _unitReviewPanel(u),
+                _unitExecutionPanel(u),
                 FutureBuilder<List<Map<String,Object?>>>(future:AppDatabase.instance.getSessionExercises(u['id'] as int),builder:(context, exSnap) {
                   if (exSnap.connectionState != ConnectionState.done) return const LinearProgressIndicator();
                   if (exSnap.hasError) return Text('تعذر تحميل تدريبات الوحدة: ${exSnap.error}');

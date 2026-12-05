@@ -4,6 +4,7 @@ import 'training_plan_builder_screen.dart';
 import '../widgets/training_compatibility_panel.dart';
 import 'program_objective_coverage_screen.dart';
 import 'demo_training_models_screen.dart';
+import 'program_assessment_screen.dart';
 
 class TrainingScreen extends StatefulWidget {
   const TrainingScreen({super.key});
@@ -1082,6 +1083,19 @@ class _TrainingScreenState extends State<TrainingScreen> {
           children:[
             if((p['objective'] as String?)?.isNotEmpty==true) Align(alignment:Alignment.centerRight,child:Text('الهدف: ' + (p['objective'] as String))),
             _programReviewPanel(p),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () => Navigator.push(context, MaterialPageRoute(
+                  builder: (_) => ProgramAssessmentScreen(
+                    programId: p['id'] as int,
+                    programName: p['name']?.toString() ?? 'البرنامج التدريبي',
+                  ),
+                )),
+                icon: const Icon(Icons.compare_arrows),
+                label: const Text('القياسات القبلية والبعدية ومقارنة النتائج'),
+              ),
+            ),
             TrainingCompatibilityPanel(programId: p['id'] as int),
             SizedBox(
               width: double.infinity,

@@ -801,11 +801,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                   ]),
                 ),
                 _unitReviewPanel(u),
-                TrainingSessionExecutionPanel(
-                  key: ValueKey('execution-${u['id']}'),
-                  session: u,
-                  onSaved: () { if (mounted) setState(_load); },
-                ),
+
                 FutureBuilder<List<Map<String,Object?>>>(future:AppDatabase.instance.getSessionExercises(u['id'] as int),builder:(context, exSnap) {
                   if (exSnap.connectionState != ConnectionState.done) return const LinearProgressIndicator();
                   if (exSnap.hasError) return Text('تعذر تحميل تدريبات الوحدة: ${exSnap.error}');
@@ -858,6 +854,12 @@ class _TrainingScreenState extends State<TrainingScreen> {
                     Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()=>_addExerciseToSession(u),icon:const Icon(Icons.add),label:const Text('إضافة تدريب من مكتبة التدريبات'))),
                   ]));
                 }),
+                TrainingSessionExecutionPanel(
+                  key: ValueKey('execution-${u['id']}'),
+                  session: u,
+                  onSaved: () { if (mounted) setState(_load); },
+                ),
+
               ])); }),
               ]);
             }),

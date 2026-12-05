@@ -1048,7 +1048,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                       final index = entry.key, e = entry.value;
                       return Card(margin: const EdgeInsets.symmetric(vertical: 3), child: ListTile(
                         dense:true, leading:CircleAvatar(radius:14,child:Text('${index + 1}')),
-                        title:Text(e['exercise_name'] as String),
+                        title:Text('${e['section'] ?? 'الجزء الرئيسي'} — ${e['exercise_name']}'),
                         subtitle:Text(
                           [
                             'جزء الوحدة: ${e['section'] ?? 'الجزء الرئيسي'}',

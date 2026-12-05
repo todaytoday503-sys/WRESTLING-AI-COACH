@@ -820,15 +820,19 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               names.contains(exercise['exercise_name']?.toString())).toList();
             found.sort((a, b) => names.indexOf(a['exercise_name'].toString())
                 .compareTo(names.indexOf(b['exercise_name'].toString())));
-            if (found.length != names.length) {
-              throw StateError('مكتبة الإحماء/التهدئة لا تحتوي كل التدريبات المخصصة المطلوبة؛ لم يتم إنشاء وحدة بزمن غير مكتمل.');
-            }
             return found;
           }
+          final warmupPool = namedPhaseExercises(warmupNames);
+          final cooldownPool = namedPhaseExercises(cooldownNames);
+          if (warmupPool.isEmpty || cooldownPool.isEmpty) {
+            throw StateError('لا تتوفر تدريبات إحماء أو تهدئة مناسبة في المكتبة؛ أضف تدريبًا مناسبًا قبل التوليد.');
+          }
+          // The warm-up contains one or two genuine warm-up drills at most;
+          // the cool-down normally contains one recovery drill.
           final warmupChosen = _allocatePhaseTime(
-            namedPhaseExercises(warmupNames), warmupMinutes * 60);
+            warmupPool.take(2).toList(), warmupMinutes * 60);
           final cooldownChosen = _allocatePhaseTime(
-            namedPhaseExercises(cooldownNames), cooldownMinutes * 60);
+            cooldownPool.take(1).toList(), cooldownMinutes * 60);
           final reservedPhaseIds = <int>{
             ...warmupChosen.map((item) => item['id'] as int),
             ...cooldownChosen.map((item) => item['id'] as int),
@@ -950,13 +954,30 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             );
             if (proposal != null) generatedDoses[exerciseId] = proposal;
           }
+          bool phaseDoseMatchesExactly(List<Map<String, Object?>> exercises) {
+            if (exercises.isEmpty) return false;
+            var prescribedTotal = 0;
+            var allocatedTotal = 0;
+            for (final exercise in exercises) {
+              final dose = generatedDoses[exercise['id']];
+              if (dose == null) return false;
+              prescribedTotal += WrestlingLoadDosageEngine.totalSeconds(dose);
+              allocatedTotal += (exercise['allocated_seconds'] as int?) ?? 0;
+            }
+            return prescribedTotal == allocatedTotal;
+          }
+          if (!phaseDoseMatchesExactly(warmupChosen) ||
+              !phaseDoseMatchesExactly(chosen) ||
+              !phaseDoseMatchesExactly(cooldownChosen)) {
+            throw StateError('تعذر بناء جرعات تستهلك الزمن المحدد بالكامل مع احتساب العمل والراحة بين المجموعات والتكرارات؛ لم تُنشأ الوحدة بجرعات غير مكتملة. راجع عدد التدريبات أو الزمن المتاح.');
+          }
           String phaseDoseSummary(List<Map<String, Object?>> exercises, String section) {
             return exercises.map((exercise) {
               final dose = generatedDoses[exercise['id']];
               final allocated = (exercise['allocated_seconds'] as int?) ?? 0;
               final detail = dose == null
                   ? 'تعذر توليد مقترح جرعة ضمن الزمن المتاح؛ يلزم تعديل التوزيع.'
-                  : '${dose['sets']} مجموعة؛ ${dose['reps']}؛ عمل ${dose['work_seconds']} ث؛ راحة ${dose['rest_seconds']} ث؛ شدة ${dose['intensity']}؛ زمن الجرعة ${dose['total_seconds']} ث؛ متبقٍ للتنظيم/الانتقال ${dose['remaining_schedule_seconds'] ?? allocated - ((dose['total_seconds'] as num?)?.toInt() ?? 0)} ث';
+                  : '${dose['sets']} مجموعة؛ ${dose['reps']}؛ عمل ${dose['work_seconds']} ث؛ راحة ${dose['rest_seconds']} ث؛ شدة ${dose['intensity']}؛ زمن الجرعة ${dose['total_seconds']} ث؛ متبقٍ من الزمن: ${dose['remaining_schedule_seconds'] ?? 0} ث';
               return '• ${exercise['exercise_name']} — ${section}: زمن مخصص ${allocated} ث — ${detail}';
             }).join('\\n');
           }
@@ -976,7 +997,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             final allocatedSeconds = (exercise['allocated_seconds'] as int?) ?? 0;
             final doseText = dose == null
                 ? 'تعذر توليد جرعة ضمن الحصة الزمنية المتاحة؛ يلزم تعديل عدد التدريبات أو الزمن.'
-                : '${dose['sets']} مجموعات × ${dose['reps']}؛ عمل ${dose['work_seconds']} ث؛ راحة ${dose['rest_seconds']} ث؛ شدة ${dose['intensity']}؛ كثافة ${dose['density']}؛ زمن الجرعة الفعلي ${dose['total_seconds']} ث (مولدة بالذكاء الاصطناعي – غير مرجعية)';
+                : '${dose['sets']} مجموعات × ${dose['reps']}؛ عمل ${dose['work_seconds']} ث؛ راحة ${dose['rest_seconds']} ث؛ شدة ${dose['intensity']}؛ كثافة ${dose['density']}؛ زمن الجرعة الفعلي ${dose['total_seconds']} ث (مقترح آلي قائم على قواعد، غير مرجعي)';
             return '• ${exercise['exercise_name'] ?? 'تدريب'} — جزء الوحدة: $blockCategory'
                 '${blockPurpose.isNotEmpty ? ' — غرض الجزء: $blockPurpose' : ''}'
                 '${individualText.isNotEmpty ? ' — تخصيص فردي: $individualText' : ''}'

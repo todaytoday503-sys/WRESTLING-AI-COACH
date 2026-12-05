@@ -808,26 +808,15 @@ class _TrainingScreenState extends State<TrainingScreen> {
                   final attached = exSnap.data ?? [];
                   return Padding(padding:const EdgeInsets.fromLTRB(12,0,12,8),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
                     TrainingUnitReferenceTable(session: u, exercises: attached, unitNumber: unitIndex + 1),
-                    if(attached.isNotEmpty) _unitExerciseSummary(attached),
+
                     if(attached.isNotEmpty) ...attached.asMap().entries.map((entry) {
                       final index = entry.key, e = entry.value;
                       return Card(margin: const EdgeInsets.symmetric(vertical: 3), child: ListTile(
                         dense:true, leading:CircleAvatar(radius:14,child:Text('${index + 1}')),
                         title:Text(e['exercise_name'] as String),
                         subtitle:Text(
-                          [
-                            'التصنيف: ${e['category'] ?? '—'}',
-                            'الموقف المصارعي: ${e['wrestling_situation']?.toString().trim().isNotEmpty == true ? e['wrestling_situation'] : 'غير محدد'}',
-                            'التركيز الفني: ${e['technical_focus']?.toString().trim().isNotEmpty == true ? e['technical_focus'] : 'غير محدد'}',
-                            'الجرعة: ${e['sets'] ?? '—'} مجموعات • ${e['reps'] ?? '—'} تكرارات • عمل ${e['work_seconds'] ?? '—'} ث • راحة ${e['rest_seconds'] ?? '—'} ث • شدة ${e['intensity'] ?? '—'}',
-                            if (e['objective_link']?.toString().trim().isNotEmpty == true) 'الهدف: ${e['objective_link']}',
-                            if (e['individual_athlete_names']?.toString().trim().isNotEmpty == true) 'تدريب فردي للمصارعين: ${e['individual_athlete_names']}' else 'النطاق: تدريب مشترك',
-                            if (e['execution_steps']?.toString().trim().isNotEmpty == true) 'طريقة الأداء: ${e['execution_steps']}',
-                            if (e['dosage_notes']?.toString().trim().isNotEmpty == true) 'ملاحظات الجرعة بالمكتبة: ${e['dosage_notes']}',
-                            if (e['safety_notes']?.toString().trim().isNotEmpty == true) 'السلامة: ${e['safety_notes']}',
-                            if (e['source_title']?.toString().trim().isNotEmpty == true) 'المرجع: ${e['source_title']} — ${e['source_author'] ?? ''} (${e['source_year'] ?? 'د.ت'}) — الصفحة/القسم: ${e['source_page'] ?? 'غير محدد'}',
-                          ].join('\\n'),
-                          maxLines: 9,
+                          'التصنيف: ${e['category'] ?? '—'} • الجرعة المسجلة: ${e['sets'] ?? '—'} مجموعات / ${e['reps'] ?? '—'} تكرارات',
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
                         trailing:PopupMenuButton<String>(onSelected:(action) async {

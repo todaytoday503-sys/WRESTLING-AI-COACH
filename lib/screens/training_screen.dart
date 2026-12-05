@@ -536,16 +536,23 @@ class _TrainingScreenState extends State<TrainingScreen> {
       e['technical_focus']?.toString().trim().isNotEmpty != true).length;
     final hasGaps = missingObjective + missingSituation + missingFocus > 0;
     final durations = exercises.map(_exerciseDurationSeconds).toList();
-    final allDosesComplete = durations.every((value) => value != null) &&
-        exercises.every((e) => (e['reps']?.toString().trim().isNotEmpty ?? false) &&
-          (e['intensity']?.toString().trim().isNotEmpty ?? false));
+    final allocatedDurations = exercises.map((e) => (e['allocated_seconds'] as num?)?.toInt()).toList();
+    final hasAllocatedSchedule = allocatedDurations.every((value) => value != null && value > 0);
+    final allocatedTotal = allocatedDurations.whereType<int>().fold<int>(0, (sum, value) => sum + value);
+    final mainExercises = exercises.where((e) => (e['section']?.toString() ?? 'الجزء الرئيسي') == 'الجزء الرئيسي').toList();
+    final allDosesComplete = mainExercises.isNotEmpty && mainExercises.every((e) =>
+      _exerciseDurationSeconds(e) != null &&
+      (e['reps']?.toString().trim().isNotEmpty ?? false) &&
+      (e['intensity']?.toString().trim().isNotEmpty ?? false));
     final totalSeconds = durations.whereType<int>().fold<int>(0, (sum, value) => sum + value);
     final targetSeconds = ((unit['duration_minutes'] as num?)?.toInt() ?? 0) * 60;
     final sectionSeconds = <String,int>{'الإحماء':0,'الجزء الرئيسي':0,'التهدئة':0};
     final sectionCounts = <String,int>{'الإحماء':0,'الجزء الرئيسي':0,'التهدئة':0};
     for (final exercise in exercises) {
       final section = exercise['section']?.toString() ?? 'الجزء الرئيسي';
-      sectionSeconds[section] = (sectionSeconds[section] ?? 0) + (_exerciseDurationSeconds(exercise) ?? 0);
+      final allocated = (exercise['allocated_seconds'] as num?)?.toInt();
+      sectionSeconds[section] = (sectionSeconds[section] ?? 0) +
+          (allocated ?? _exerciseDurationSeconds(exercise) ?? 0);
       sectionCounts[section] = (sectionCounts[section] ?? 0) + 1;
     }
     final segmentValues = <String,int?>{
@@ -554,7 +561,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
       'التهدئة':(unit['cooldown_minutes'] as num?)?.toInt(),
     };
     final hasAnySegment = segmentValues.values.any((value) => value != null);
-    var effectiveSeconds = totalSeconds;
+    var effectiveSeconds = hasAllocatedSchedule ? allocatedTotal : totalSeconds;
     var sectionTimingMatches = true;
     if (hasAnySegment) {
       if (segmentValues.values.any((value) => value == null || value! <= 0) ||
@@ -566,15 +573,15 @@ class _TrainingScreenState extends State<TrainingScreen> {
           final count = sectionCounts[entry.key] ?? 0;
           if (count > 0) {
             if (sectionSeconds[entry.key] != expected) sectionTimingMatches = false;
-          } else if (entry.key == 'الجزء الرئيسي') {
-            sectionTimingMatches = false;
           } else {
-            effectiveSeconds += expected;
+            sectionTimingMatches = false;
           }
         }
       }
     }
-    final timingMatches = allDosesComplete && sectionTimingMatches && effectiveSeconds == targetSeconds;
+    final timingMatches = hasAllocatedSchedule
+        ? sectionTimingMatches && effectiveSeconds == targetSeconds
+        : allDosesComplete && sectionTimingMatches && effectiveSeconds == targetSeconds;
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 6),
       child: Padding(
@@ -582,10 +589,12 @@ class _TrainingScreenState extends State<TrainingScreen> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text('ملخص الوحدة: ${exercises.length} تدريب',
             style: const TextStyle(fontWeight: FontWeight.bold)),
-          Text('زمن الجرعات المسجل: ${totalSeconds ~/ 60} د و${totalSeconds % 60} ث • الزمن المحتسب للوحدة: ${effectiveSeconds ~/ 60} د و${effectiveSeconds % 60} ث / ${targetSeconds ~/ 60} د'),
-          Text(timingMatches ? 'زمن التدريبات مطابق تمامًا لزمن الوحدة.' :
-            (allDosesComplete ? 'الفرق الزمني: ${(targetSeconds-totalSeconds).abs()} ثانية — يجب ضبط الجرعات.' :
-              'توجد جرعات ناقصة؛ أكمل المجموعات والتكرارات والعمل والراحة والشدة لكل تدريب.'),
+          Text(hasAllocatedSchedule
+            ? 'الزمن المخصص للأجزاء والتدريبات: ${effectiveSeconds ~/ 60} د و${effectiveSeconds % 60} ث / ${targetSeconds ~/ 60} د • زمن العمل والراحة الفعلي المسجل للجزء الرئيسي: ${totalSeconds ~/ 60} د و${totalSeconds % 60} ث'
+            : 'زمن الجرعات المسجل: ${totalSeconds ~/ 60} د و${totalSeconds % 60} ث • الزمن المحتسب للوحدة: ${effectiveSeconds ~/ 60} د و${effectiveSeconds % 60} ث / ${targetSeconds ~/ 60} د'),
+          Text(timingMatches
+            ? (allDosesComplete ? 'التوزيع الزمني مطابق تمامًا، وجرعات الجزء الرئيسي مكتملة.' : 'التوزيع الزمني المخصص مطابق تمامًا؛ ما زالت بعض جرعات الجزء الرئيسي تحتاج مراجعة المدرب.')
+            : (hasAllocatedSchedule ? 'توجد فجوة في الزمن المخصص بين أجزاء الوحدة.' : (allDosesComplete ? 'الفرق الزمني: ${(targetSeconds-totalSeconds).abs()} ثانية — يجب ضبط الجرعات.' : 'توجد جرعات ناقصة؛ أكمل المجموعات والتكرارات والعمل والراحة والشدة للتدريبات الرئيسية.')),
             style: TextStyle(fontWeight: FontWeight.w600,
               color: timingMatches ? Colors.green : Colors.deepOrange)),
           const SizedBox(height: 6),
@@ -1283,7 +1292,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                             'التصنيف: ${e['category'] ?? '—'}',
                             'الموقف المصارعي: ${e['wrestling_situation']?.toString().trim().isNotEmpty == true ? e['wrestling_situation'] : 'غير محدد'}',
                             'التركيز الفني: ${e['technical_focus']?.toString().trim().isNotEmpty == true ? e['technical_focus'] : 'غير محدد'}',
-                            'الجرعة: ${e['sets'] ?? '—'} مجموعات • ${e['reps'] ?? '—'} تكرارات • عمل ${e['work_seconds'] ?? '—'} ث • راحة ${e['rest_seconds'] ?? '—'} ث • نسبة الراحة ${_restPercentage(e)?.toStringAsFixed(1) ?? '—'}% • زمن التدريب ${_exerciseDurationSeconds(e) == null ? 'غير مكتمل' : '${_exerciseDurationSeconds(e)} ثانية'} • شدة ${e['intensity'] ?? '—'}',
+                            'الزمن المخصص: ${e['allocated_seconds'] == null ? 'غير محدد' : '${e['allocated_seconds']} ثانية'} • الجرعة: ${e['sets'] ?? '—'} مجموعات • ${e['reps'] ?? '—'} تكرارات • عمل ${e['work_seconds'] ?? '—'} ث • راحة ${e['rest_seconds'] ?? '—'} ث • نسبة الراحة ${_restPercentage(e)?.toStringAsFixed(1) ?? '—'}% • زمن الجرعة الفعلي ${_exerciseDurationSeconds(e) == null ? 'غير مكتمل' : '${_exerciseDurationSeconds(e)} ثانية'} • شدة ${e['intensity'] ?? '—'}',
                             if (e['objective_link']?.toString().trim().isNotEmpty == true) 'الهدف: ${e['objective_link']}',
                             if (e['individual_athlete_names']?.toString().trim().isNotEmpty == true) 'تدريب فردي للمصارعين: ${e['individual_athlete_names']}' else 'النطاق: تدريب مشترك',
                             if (e['execution_steps']?.toString().trim().isNotEmpty == true) 'طريقة الأداء: ${e['execution_steps']}',

@@ -182,6 +182,20 @@ class _ProgramAssessmentScreenState extends State<ProgramAssessmentScreen> {
               segments: const [ButtonSegment(value: 'pre', label: Text('قياس قبلي')), ButtonSegment(value: 'post', label: Text('قياس بعدي'))],
               selected: {_stage}, onSelectionChanged: (value) => setState(() => _stage = value.first),
             ),
+            if (_stage == 'post' && _athleteRecords.any((r) => r['measurement_stage'] == 'pre')) ...[
+              const SizedBox(height: 10),
+              const Text('اختر اختبارًا من القياسات القبلية المسجلة لتجنب اختلاف الاسم أو الوحدة:'),
+              Wrap(spacing: 6, runSpacing: 4, children: _athleteRecords
+                .where((r) => r['measurement_stage'] == 'pre')
+                .map((r) => ActionChip(
+                  label: Text(r['test_name'].toString()),
+                  onPressed: () => setState(() {
+                    _testName.text = r['test_name'].toString();
+                    _unit.text = r['unit'].toString();
+                    _direction = r['direction'].toString();
+                  }),
+                )).toList()),
+            ],
             const SizedBox(height: 12),
             TextField(controller: _testName, decoration: const InputDecoration(labelText: 'اسم الاختبار', hintText: 'مثال: الوثب العريض من الثبات')),
             const SizedBox(height: 10),

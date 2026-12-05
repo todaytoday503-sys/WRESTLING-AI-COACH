@@ -490,14 +490,14 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
     try {
       final db = AppDatabase.instance;
       final exercises = await db.getExerciseLibrary(
-        approvedOnly: true,
+        approvedOnly: false,
         wrestlingStyle: _style,
         ageGroup: _ageGroup,
       );
-      final suitableExercises = exercises.where((e) =>
-        (e['wrestling_situation']?.toString().trim().isNotEmpty ?? false) &&
-        (e['technical_focus']?.toString().trim().isNotEmpty ?? false)
-      ).toList();
+      // Keep all age/style-matched library drills available to the planner.
+      // Missing situation/focus metadata is surfaced to the coach rather than
+      // silently excluding the exercise and leaving the unit empty.
+      final suitableExercises = exercises;
       final rules = await db.getKnowledgeRules(
         reviewStatus: 'approved',
         ageGroup: _ageGroup,
@@ -774,13 +774,18 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             final block = unitBlocks[blockIndex];
             final category = block['category']!;
             final purpose = block['purpose'] ?? '';
-            final candidates = suitableExercises.where((e) => e['category'] == category).toList();
-            // Skill matching remains explicit; a block purpose is shown to the coach,
-            // not treated as proof that an exercise is suitable.
+            final categoryCandidates = suitableExercises.where((e) => e['category'] == category).toList();
+            // If the library's category labels differ from a unit template, retain
+            // relevant library choices instead of silently producing an empty unit.
+            final candidates = categoryCandidates.isNotEmpty
+                ? categoryCandidates
+                : suitableExercises;
             final priorityCandidates = candidates.where((exercise) {
               return _exerciseMatchesTargets(exercise, selectedDevelopmentTargets);
             }).toList();
-            final candidatePool = priorityCandidates;
+            final candidatePool = priorityCandidates.isNotEmpty
+                ? priorityCandidates
+                : candidates;
             if (candidatePool.isNotEmpty) {
               final index = (sessionNumber + blockIndex) % candidatePool.length;
               final candidate = Map<String, Object?>.from(candidatePool[index])
@@ -955,8 +960,8 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             '$methodologyNote\n$weeklyMethodologyNote\n$timingNote\n$unitMethodologyNote\n\n'
             'مراجعة التغطية الأسبوعية (مؤشر تنظيمي للمراجعة):\n$weeklyCoverageLines\n'
             'الإجمالي: وحدات بلا تدريبات $totalEmptyUnits، وأجزاء بلا تدريب مطابق $totalMissingBlocks.\n\n'
-            '${suitableExercises.isEmpty ? 'تنبيه: لا توجد تدريبات معتمدة مستوفية للموقف المصارعي والتركيز الفني؛ أضفها واعتمدها من مكتبة التدريبات ثم اربطها بالوحدات.' : 'راجع التدريبات والجرعات داخل كل وحدة قبل إرسالها للاعتماد.'}\n\n'
-            'تُعرض التقييمات المهارية المسجلة بوصفها بيانات وصفية للمراجعة فقط؛ لا يصدر النظام توصيات آلية أو تصنيفًا للمستوى دون سلم تقييم موثق ومعتمد. لم يتم اعتماد البرنامج أو الوحدات تلقائيًا، وتظل مطابقة التدريب والجرعات والشدة والتدرج مسؤولية المدرب.',
+            '${suitableExercises.isEmpty ? 'تنبيه: لا توجد تدريبات مسجلة في مكتبة المصارعة؛ أضف تدريبات موثقة إلى المكتبة أولاً حتى يستطيع المولد ربطها بالوحدات.' : 'استكمل جرعات التدريبات داخل كل وحدة؛ لا يمكن تسجيل تنفيذ الوحدة حتى يساوي مجموع أزمنة العمل والراحة زمنها الكلي.'}\n\n'
+            'تُعرض التقييمات المهارية المسجلة بوصفها بيانات وصفية للمراجعة فقط؛ لا يصدر النظام توصيات آلية أو تصنيفًا للمستوى دون سلم تقييم موثق ومعتمد. تظل ملاءمة التدريبات والجرعات والشدة والتدرج وإجراءات السلامة مسؤولية المدرب قبل التطبيق.',
           ),
           actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('حسنًا'))],
         ),

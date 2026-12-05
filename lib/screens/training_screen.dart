@@ -858,8 +858,6 @@ class _TrainingScreenState extends State<TrainingScreen> {
                             if (e['safety_notes']?.toString().trim().isNotEmpty == true) 'السلامة: ${e['safety_notes']}',
                             if (e['source_title']?.toString().trim().isNotEmpty == true) 'المرجع: ${e['source_title']} — ${e['source_author'] ?? ''} (${e['source_year'] ?? 'د.ت'}) — الصفحة/القسم: ${e['source_page'] ?? 'غير محدد'}',
                           ].join('\\n'),
-                          maxLines: 9,
-                          overflow: TextOverflow.ellipsis,
                         ),
                         trailing:PopupMenuButton<String>(onSelected:(action) async {
                           if (action == 'edit') await _editSessionExercise(e);

@@ -42,21 +42,39 @@ class TrainingUnitReferenceTable extends StatelessWidget {
       DataColumn(label: Text('الأدوات')),
       DataColumn(label: Text('الأهداف الإجرائية')),
     ];
-    final rows = exercises.map((exercise) {
-      final sets = _value(exercise['sets']);
-      final reps = _value(exercise['reps']);
-      final dosage = [if (sets.isNotEmpty) '$sets مجموعات', if (reps.isNotEmpty) '$reps تكرار'].join(' × ');
-      return DataRow(cells: [
-        DataCell(Text(_value(exercise['category']))),
-        DataCell(SizedBox(width: 220, child: Text(_value(exercise['exercise_name']), maxLines: 4, overflow: TextOverflow.ellipsis))),
-        DataCell(Text(dosage)),
-        DataCell(Text(_value(exercise['rest_seconds']).isEmpty ? '' : '${exercise['rest_seconds']} ث')),
-        DataCell(Text(_value(exercise['work_seconds']).isEmpty ? '' : '${exercise['work_seconds']} ث')),
+    DataRow phaseRow(String phase, String description, String minutes) => DataRow(
+      color: WidgetStatePropertyAll(Colors.blueGrey.withValues(alpha: 0.08)),
+      cells: [
+        DataCell(Text(phase, style: const TextStyle(fontWeight: FontWeight.bold))),
+        DataCell(SizedBox(width: 220, child: Text(description, maxLines: 4, overflow: TextOverflow.ellipsis))),
         const DataCell(Text('')),
-        DataCell(SizedBox(width: 130, child: Text(_value(exercise['equipment']), maxLines: 3, overflow: TextOverflow.ellipsis))),
-        DataCell(SizedBox(width: 180, child: Text(_value(exercise['objective_link']), maxLines: 4, overflow: TextOverflow.ellipsis))),
-      ]);
-    }).toList();
+        const DataCell(Text('')),
+        const DataCell(Text('')),
+        DataCell(Text(minutes)),
+        const DataCell(Text('')),
+        const DataCell(Text('')),
+      ],
+    );
+    final rows = <DataRow>[
+      phaseRow('المرحلة التحضيرية', _value(session['warmup']), _minutes(warm)),
+      phaseRow('المرحلة الأساسية', _value(session['main_content']), _minutes(main)),
+      ...exercises.map((exercise) {
+        final sets = _value(exercise['sets']);
+        final reps = _value(exercise['reps']);
+        final dosage = [if (sets.isNotEmpty) '$sets مجموعات', if (reps.isNotEmpty) '$reps تكرار'].join(' × ');
+        return DataRow(cells: [
+          DataCell(Text(_value(exercise['category']))),
+          DataCell(SizedBox(width: 220, child: Text(_value(exercise['exercise_name']), maxLines: 4, overflow: TextOverflow.ellipsis))),
+          DataCell(Text(dosage)),
+          DataCell(Text(_value(exercise['rest_seconds']).isEmpty ? '' : '${exercise['rest_seconds']} ث')),
+          DataCell(Text(_value(exercise['work_seconds']).isEmpty ? '' : '${exercise['work_seconds']} ث')),
+          const DataCell(Text('')),
+          DataCell(SizedBox(width: 130, child: Text(_value(exercise['equipment']), maxLines: 3, overflow: TextOverflow.ellipsis))),
+          DataCell(SizedBox(width: 180, child: Text(_value(exercise['objective_link']), maxLines: 4, overflow: TextOverflow.ellipsis))),
+        ]);
+      }),
+      phaseRow('المرحلة الختامية', _value(session['cooldown']), _minutes(cool)),
+    ];
 
     return Card(
       margin: const EdgeInsets.fromLTRB(10, 8, 10, 8),

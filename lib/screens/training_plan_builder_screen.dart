@@ -883,7 +883,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             final dose = generatedDoses[exercise['id']];
             final doseText = dose == null
                 ? 'تعذر توليد جرعة ضمن الحصة الزمنية المتاحة؛ يلزم تعديل عدد التدريبات أو الزمن.'
-                : '${dose['sets']} مجموعات × ${dose['reps']}؛ عمل ${dose['work_seconds']} ث؛ راحة ${dose['rest_seconds']} ث؛ شدة ${dose['intensity']}؛ إجمالي ${dose['total_seconds']} ث (مولدة بالذكاء الاصطناعي – غير مرجعية)';
+                : '${dose['sets']} مجموعات × ${dose['reps']}؛ عمل ${dose['work_seconds']} ث؛ راحة ${dose['rest_seconds']} ث؛ شدة ${dose['intensity']}؛ كثافة ${dose['density']}؛ إجمالي ${dose['total_seconds']} ث (مولدة بالذكاء الاصطناعي – غير مرجعية)';
             return '• ${exercise['exercise_name'] ?? 'تدريب'} — جزء الوحدة: $blockCategory'
                 '${blockPurpose.isNotEmpty ? ' — غرض الجزء: $blockPurpose' : ''}'
                 '${individualText.isNotEmpty ? ' — تخصيص فردي: $individualText' : ''}'
@@ -941,20 +941,15 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                 exercise['wrestling_situation']?.toString() ?? '',
                 exercise['technical_focus']?.toString() ?? '',
               ].where((value) => value.trim().isNotEmpty).join(' • '),
-              sets: (generatedDoses[exercise['id']]?['sets'] as num?)?.toInt()
-                  ?? (exercise['recommended_sets'] as num?)?.toInt(),
-              reps: generatedDoses[exercise['id']]?['reps']?.toString()
-                  ?? exercise['recommended_reps']?.toString(),
-              workSeconds: (generatedDoses[exercise['id']]?['work_seconds'] as num?)?.toInt()
-                  ?? (exercise['recommended_work_seconds'] as num?)?.toInt(),
-              restSeconds: (generatedDoses[exercise['id']]?['rest_seconds'] as num?)?.toInt()
-                  ?? (exercise['recommended_rest_seconds'] as num?)?.toInt(),
-              intensity: generatedDoses[exercise['id']]?['intensity']?.toString()
-                  ?? exercise['recommended_intensity']?.toString() ?? _unitIntensity,
+              sets: (generatedDoses[exercise['id']]?['sets'] as num?)?.toInt(),
+              reps: generatedDoses[exercise['id']]?['reps']?.toString(),
+              workSeconds: (generatedDoses[exercise['id']]?['work_seconds'] as num?)?.toInt(),
+              restSeconds: (generatedDoses[exercise['id']]?['rest_seconds'] as num?)?.toInt(),
+              intensity: generatedDoses[exercise['id']]?['intensity']?.toString() ?? _unitIntensity,
               coachNotes: [
                 'اختيار من مكتبة التدريبات؛ راجع ارتباط التدريب بهدف الوحدة والموقف المصارعي.',
                 if (generatedDoses[exercise['id']] != null)
-                  'جرعة مولدة بالذكاء الاصطناعي داخل التطبيق وليست جرعة منشورة أو مثبتة علميًا. الأساس: ai_generated_proposal. إجمالي الزمن المحسوب: ${generatedDoses[exercise['id']]!['total_seconds']} ثانية. ${generatedDoses[exercise['id']]!['assessment_context']} يعتمد التنفيذ النهائي على مراجعة المدرب.',
+                  'جرعة مولدة بالذكاء الاصطناعي داخل التطبيق وليست جرعة منشورة أو مثبتة علميًا. الأساس: ai_generated_proposal. الكثافة: ${generatedDoses[exercise['id']]!['density']}. إجمالي الزمن المحسوب: ${generatedDoses[exercise['id']]!['total_seconds']} ثانية. ${generatedDoses[exercise['id']]!['assessment_context']} يعتمد التنفيذ النهائي على مراجعة المدرب.',
                 if (generatedDoses[exercise['id']] == null)
                   'لم تتوفر حصة زمنية كافية لتوليد جرعة آلية؛ لا تُستخدم أرقام بديلة تلقائيًا.',
                 if (chosenPrioritySkills.isNotEmpty)

@@ -858,7 +858,8 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                 '${individualText.isNotEmpty ? ' — تخصيص فردي: $individualText' : ''}'
                 ' — الموقف: ${exercise['wrestling_situation']}'
                 ' — التركيز الفني: ${exercise['technical_focus']}'
-                ' — المستهدف: ${exercise['target_capacities'] ?? 'غير محدد'}';
+                ' — المستهدف: ${exercise['target_capacities'] ?? 'غير محدد'}'
+                ' — الجرعة المرجعية: ${exercise['recommended_sets'] ?? 'غير محدد'} مجموعات × ${exercise['recommended_reps'] ?? 'غير محدد'} تكرار؛ عمل ${exercise['recommended_work_seconds'] ?? '—'} ث؛ راحة ${exercise['recommended_rest_seconds'] ?? '—'} ث؛ شدة ${exercise['recommended_intensity'] ?? 'غير محددة'}';
           }).join('\\n');
           final templateMain = (unitTemplate?['main_content'] ?? unitTemplate?['main'] ?? '').toString().trim();
           final templateWarmup = (unitTemplate?['warmup_content'] ?? unitTemplate?['warmup'] ?? '').toString().trim();
@@ -909,13 +910,18 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                 exercise['wrestling_situation']?.toString() ?? '',
                 exercise['technical_focus']?.toString() ?? '',
               ].where((value) => value.trim().isNotEmpty).join(' • '),
-              coachNotes: [
-                'اختيار أولي من المكتبة المعتمدة؛ يراجع المدرب توافق التدريب مع هدف الوحدة وغرض الجزء والموقف المصارعي.',
+              sets: (exercise['recommended_sets'] as num?)?.toInt(),
+               reps: exercise['recommended_reps']?.toString(),
+               workSeconds: (exercise['recommended_work_seconds'] as num?)?.toInt(),
+               restSeconds: (exercise['recommended_rest_seconds'] as num?)?.toInt(),
+               intensity: exercise['recommended_intensity']?.toString(),
+               coachNotes: [
+                'اختيار من مكتبة التدريبات؛ راجع ارتباط التدريب بهدف الوحدة والموقف المصارعي.',
                 if (chosenPrioritySkills.isNotEmpty)
                   'تطابق نصي صريح مع مهارة مشتركة تحتاج متابعة: ${chosenPrioritySkills.join('، ')}. هذه قرينة تنظيمية أولية وليست إثباتًا لفاعلية التدريب.',
                 if (exercise['_individual_objectives_by_athlete'] is Map)
                   'التخصيص الفردي تنظيمي وفق تطابق اسم الهدف مع الهدف المسجل للمصارع؛ يراجع المدرب ملاءمة التدريب ولا يعد ذلك إثباتًا للفاعلية.',
-                'يحدد المدرب المجموعات والتكرارات والعمل والراحة والشدة والتدرج قبل الاعتماد.',
+                'إذا لم توجد جرعة مرجعية منظمة في بطاقة التدريب، تُترك الجرعة فارغة لاستكمالها من المدرب ولا تُخترع قيم رقمية.',
               ].join(' '),
             );
             final individualObjectives = exercise['_individual_objectives_by_athlete'];

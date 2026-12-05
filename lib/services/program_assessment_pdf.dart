@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:pdf_text_shaper/pdf_text_shaper.dart';
@@ -5,7 +7,7 @@ import 'package:pdf_text_shaper/pdf_text_shaper.dart';
 import '../utils/arabic_pdf_text.dart';
 
 class ProgramAssessmentPdf {
-  static Future<List<int>> build({
+  static Future<Uint8List> build({
     required Map<String, Object?> program,
     required List<Map<String, Object?>> athletes,
     required List<Map<String, Object?>> records,

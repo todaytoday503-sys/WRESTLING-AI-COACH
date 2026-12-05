@@ -13,7 +13,7 @@ void main() {
         totalSeconds: 100,
       );
       expect(result.map((item) => item['allocated_seconds']).toList(), [34, 33, 33]);
-      expect(result.fold<int>(0, (sum, item) => sum + item['allocated_seconds'] as int), 100);
+      expect(result.fold<int>(0, (sum, item) => sum + (item['allocated_seconds'] as int)), 100);
     });
 
     test('allows an empty section only when its budget is zero', () {

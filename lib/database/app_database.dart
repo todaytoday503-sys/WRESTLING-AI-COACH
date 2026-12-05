@@ -3292,8 +3292,9 @@ class AppDatabase {
       if (exercises.isEmpty) {
         throw StateError('لا يمكن تسجيل التنفيذ: أضف تدريبات فعلية إلى الوحدة أولاً.');
       }
-      var totalSeconds = 0;
+      var totalExerciseSeconds = 0;
       final sectionSeconds = <String,int>{'الإحماء':0,'الجزء الرئيسي':0,'التهدئة':0};
+      final sectionCounts = <String,int>{'الإحماء':0,'الجزء الرئيسي':0,'التهدئة':0};
       for (final exercise in exercises) {
         final sets = (exercise['sets'] as num?)?.toInt();
         final work = (exercise['work_seconds'] as num?)?.toInt();
@@ -3305,26 +3306,49 @@ class AppDatabase {
           throw StateError('استكمل جرعة كل تدريب: المجموعات والتكرارات وزمن العمل والراحة والشدة.');
         }
         final exerciseSeconds = sets * work + (sets - 1) * rest;
-        totalSeconds += exerciseSeconds;
+        totalExerciseSeconds += exerciseSeconds;
         final section = exercise['section']?.toString() ?? 'الجزء الرئيسي';
         sectionSeconds[section] = (sectionSeconds[section] ?? 0) + exerciseSeconds;
+        sectionCounts[section] = (sectionCounts[section] ?? 0) + 1;
       }
       final targetSeconds = ((unit['duration_minutes'] as num).toInt()) * 60;
-      if (totalSeconds != targetSeconds) {
-        final diff = targetSeconds - totalSeconds;
-        final gap = diff.abs();
-        throw StateError('مجموع زمن التدريبات ${totalSeconds ~/ 60} د و${totalSeconds % 60} ث، بينما زمن الوحدة ${targetSeconds ~/ 60} د. الفرق $gap ثانية. عدّل الجرعات حتى يتطابقا تمامًا.');
-      }
-      const sectionFields = {
+      final segmentFields = <String,String>{
         'الإحماء':'warmup_minutes',
         'الجزء الرئيسي':'main_minutes',
         'التهدئة':'cooldown_minutes',
       };
-      for (final entry in sectionFields.entries) {
-        final expected = unit[entry.value] as num?;
-        if (expected != null && (sectionSeconds[entry.key] ?? 0) != expected.toInt() * 60) {
-          throw StateError('زمن تدريبات ${entry.key} لا يساوي الزمن المحدد لهذا الجزء.');
+      final segmentValues = segmentFields.map((section, field) =>
+        MapEntry(section, (unit[field] as num?)?.toInt()));
+      final hasAnySegment = segmentValues.values.any((value) => value != null);
+      var effectiveSeconds = totalExerciseSeconds;
+      if (hasAnySegment) {
+        if (segmentValues.values.any((value) => value == null || value! <= 0)) {
+          throw StateError('يجب تحديد أزمنة الإحماء والرئيسي والتهدئة جميعًا أو ترك التوزيع الزمني كله فارغًا.');
         }
+        final plannedTotal = segmentValues.values.fold<int>(0, (sum, value) => sum + value! * 60);
+        if (plannedTotal != targetSeconds) {
+          throw StateError('مجموع أزمنة أجزاء الوحدة لا يساوي الزمن الكلي للوحدة.');
+        }
+        for (final entry in segmentValues.entries) {
+          final section = entry.key;
+          final expectedSeconds = entry.value! * 60;
+          final count = sectionCounts[section] ?? 0;
+          if (count > 0) {
+            if (sectionSeconds[section] != expectedSeconds) {
+              throw StateError('زمن تدريبات ${section} لا يساوي الزمن المحدد لهذا الجزء.');
+            }
+          } else if (section == 'الجزء الرئيسي') {
+            throw StateError('أضف تدريبًا واحدًا على الأقل للجزء الرئيسي.');
+          } else {
+            // Warm-up and cool-down may remain as detailed timed prescriptions
+            // in the unit text; their allocated minutes still count toward the unit.
+            effectiveSeconds += expectedSeconds;
+          }
+        }
+      }
+      if (effectiveSeconds != targetSeconds) {
+        final gap = (targetSeconds - effectiveSeconds).abs();
+        throw StateError('الزمن المحسوب للوحدة ${effectiveSeconds ~/ 60} د و${effectiveSeconds % 60} ث، بينما الزمن المطلوب ${targetSeconds ~/ 60} د. الفرق $gap ثانية. عدّل الجرعات حتى يتطابقا تمامًا.');
       }
       return txn.update('training_sessions', {'completed': 1},
         where: 'id = ?', whereArgs: [id]);

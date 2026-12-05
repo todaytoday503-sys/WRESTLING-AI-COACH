@@ -20,7 +20,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach.db');
     _database = await openDatabase(
       dbPath,
-      version: 35,
+      version: 36,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -37,6 +37,7 @@ class AppDatabase {
         await _ensureProgramReviewColumns(db);
         await _ensureSessionTimingColumns(db);
         await _ensureSessionExerciseSectionColumns(db);
+        await _ensureSessionExerciseAllocationColumns(db);
         await _ensureReferenceFileColumns(db);
         await _ensureApprovalSnapshotColumns(db);
         await _ensureApprovalHistoryTable(db);
@@ -321,6 +322,7 @@ class AppDatabase {
         reps TEXT,
         work_seconds INTEGER,
         rest_seconds INTEGER,
+        allocated_seconds INTEGER,
         intensity TEXT,
         coach_notes TEXT,
         created_at TEXT NOT NULL,
@@ -755,6 +757,13 @@ class AppDatabase {
       if (!columns.contains(entry.key)) {
         await db.execute('ALTER TABLE training_sessions ADD COLUMN ${entry.key} ${entry.value}');
       }
+    }
+  }
+
+  Future<void> _ensureSessionExerciseAllocationColumns(DatabaseExecutor db) async {
+    final columns = await db.rawQuery('PRAGMA table_info(session_exercises)');
+    if (!columns.any((column) => column['name'] == 'allocated_seconds')) {
+      await db.execute('ALTER TABLE session_exercises ADD COLUMN allocated_seconds INTEGER');
     }
   }
 
@@ -2638,7 +2647,7 @@ class AppDatabase {
   Future<int> addExerciseToSession({
     required int sessionId, required int exerciseId, required int orderIndex,
     String? objectiveLink, String section = 'الجزء الرئيسي', int? sets, String? reps, int? workSeconds,
-    int? restSeconds, String? intensity, String? coachNotes,
+    int? restSeconds, int? allocatedSeconds, String? intensity, String? coachNotes,
   }) async {
     final db = await database;
     final exercise = await db.query('exercise_library',
@@ -2649,7 +2658,7 @@ class AppDatabase {
         'session_id': sessionId, 'exercise_id': exerciseId, 'order_index': orderIndex,
         'section': section, 'objective_link': objectiveLink, 'sets': sets, 'reps': reps,
         'work_seconds': workSeconds, 'rest_seconds': restSeconds,
-        'intensity': intensity, 'coach_notes': coachNotes,
+        'allocated_seconds': allocatedSeconds, 'intensity': intensity, 'coach_notes': coachNotes,
         'created_at': DateTime.now().toIso8601String(),
       }, conflictAlgorithm: ConflictAlgorithm.replace);
       await _invalidateSessionReview(txn, sessionId);

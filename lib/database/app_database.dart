@@ -3265,6 +3265,17 @@ class AppDatabase {
     return result;
   }
 
+  /// Returns the recorded RPE and internal load for every athlete in one unit.
+  Future<List<Map<String, Object?>>> getSessionTrainingLoads(int sessionId) async {
+    return (await database).rawQuery('''
+      SELECT l.*, a.name AS athlete_name
+      FROM training_load_records l
+      JOIN athletes a ON a.id = l.athlete_id
+      WHERE l.session_id = ?
+      ORDER BY a.name COLLATE NOCASE
+    ''', [sessionId]);
+  }
+
   Future<List<Map<String, Object?>>> getAthleteTrainingLoads(int athleteId, {int limit = 30}) async {
     return (await database).rawQuery('''
       SELECT l.*, s.session_date, s.phase, s.objective, s.program_id, p.name AS program_name

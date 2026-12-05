@@ -2727,7 +2727,7 @@ class AppDatabase {
       ..remove('completed')
       ..remove('actual_rpe');
     final exercises = await txn.rawQuery('''
-      SELECT se.id, se.exercise_id, se.order_index, se.objective_link,
+      SELECT se.id, se.exercise_id, se.order_index, se.section, se.objective_link,
              se.sets, se.reps, se.work_seconds, se.rest_seconds,
              se.intensity, se.coach_notes,
              e.exercise_name, e.category, e.description, e.execution_steps,
@@ -2739,7 +2739,7 @@ class AppDatabase {
       FROM session_exercises se
       JOIN exercise_library e ON e.id = se.exercise_id
       WHERE se.session_id = ?
-      ORDER BY se.order_index ASC, se.id ASC
+      ORDER BY CASE se.section WHEN 'الإحماء' THEN 0 WHEN 'الجزء الرئيسي' THEN 1 WHEN 'التهدئة' THEN 2 ELSE 3 END, se.order_index ASC, se.id ASC
     ''', [sessionId]);
     final individualAssignments = await txn.rawQuery('''
       SELECT sea.id, sea.session_exercise_id, sea.session_id, sea.program_id,

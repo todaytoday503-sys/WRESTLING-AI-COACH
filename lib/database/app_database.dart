@@ -3580,11 +3580,17 @@ class AppDatabase {
       }
       if (measurementStage == 'post') {
         final baseline = await txn.query('program_test_records',
-          columns: ['id'],
+          columns: ['id', 'unit', 'direction'],
           where: 'program_id = ? AND athlete_id = ? AND test_key = ? AND measurement_stage = ?',
           whereArgs: [programId, athleteId, testKey.trim(), 'pre'], limit: 1);
         if (baseline.isEmpty) {
           throw StateError('سجل القياس القبلي لهذا الاختبار داخل البرنامج أولاً');
+        }
+        if (baseline.first['unit']?.toString() != unit.trim()) {
+          throw StateError('يجب أن تتطابق وحدة القياس البعدي مع القياس القبلي');
+        }
+        if (baseline.first['direction']?.toString() != direction) {
+          throw StateError('يجب أن يتطابق اتجاه التحسن مع تعريف الاختبار في القياس القبلي');
         }
       }
       final now = DateTime.now().toIso8601String();

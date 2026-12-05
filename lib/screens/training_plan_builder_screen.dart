@@ -856,6 +856,13 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           for (final exercise in chosen) {
             final exerciseId = exercise['id'];
             if (exerciseId is! int) continue;
+            final experienceValues = selectedAthletes
+                .map((athlete) => athlete.trainingExperienceYears)
+                .whereType<double>()
+                .toList();
+            final averageExperienceYears = experienceValues.isEmpty
+                ? null
+                : experienceValues.reduce((a, b) => a + b) / experienceValues.length;
             final proposal = WrestlingLoadDosageEngine.generate(
               exercise: exercise,
               ageGroup: _ageGroup,
@@ -863,7 +870,8 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               timeBudgetSeconds: perExerciseBudgetSeconds,
               trainingLevel: selectedAthletes.isEmpty
                   ? 'غير محدد'
-                  : 'مستوى اللاعبين المسجلين بالبرنامج؛ يراجع المدرب الفروق الفردية',
+                  : 'خبرة تدريبية مسجلة للاعبين؛ يراجع المدرب الفروق الفردية',
+              averageExperienceYears: averageExperienceYears,
               hasAssessmentData: assessmentLines.isNotEmpty,
             );
             if (proposal != null) generatedDoses[exerciseId] = proposal;

@@ -47,6 +47,7 @@ class AppDatabase {
     await ensureTrainingCapacityDefaults();
     await ensureDemoDataset();
     await ensureReferenceCatalogEntries();
+    await ensureLoadRegulationReferenceEntries();
     await ensureWrestlingExerciseSeed();
     return _database!;
   }
@@ -1751,6 +1752,103 @@ class AppDatabase {
 
   /// Scientific sources are stored separately from exercise entries.
   /// A source is never treated as approved evidence until its metadata is checked.
+
+  /// Adds the curated load-regulation bibliography once.
+  /// Entries remain pending review; they are not automatically approved evidence.
+  Future<void> ensureLoadRegulationReferenceEntries() async {
+    final db = _database!;
+    final now = DateTime.now().toIso8601String();
+    const sources = <Map<String, Object?>>[
+      {
+        'title': 'Youth resistance training: Updated position statement paper from the National Strength and Conditioning Association',
+        'authors': 'Faigenbaum, A. D., Kraemer, W. J., Blimkie, C. J. R., Jeffreys, I., Micheli, L. J., Nitka, M., & Rowland, T. W.',
+        'year': 2009,
+        'publisher': 'Journal of Strength and Conditioning Research, 23(5 Suppl), S60–S79',
+        'doi': '10.1519/JSC.0b013e31819df407',
+        'url': 'https://doi.org/10.1519/JSC.0b013e31819df407',
+        'age': 'الأطفال والناشئون',
+        'relevance': 'مرجع أساسي لتكييف تدريب المقاومة للناشئين، والتدرج، والكفاءة الفنية، والإشراف والسلامة. لا تُنقل جرعاته آليًا دون فحص السياق.',
+        'notes': 'مرجع موقف علمي صادر عن NSCA. بياناته الببليوجرافية متحققة. يُسجل قيد المراجعة حتى فحص النص الكامل والصفحات ذات الصلة قبل استخراج قواعد تقنين محددة.',
+      },
+      {
+        'title': 'American College of Sports Medicine position stand. Progression models in resistance training for healthy adults',
+        'authors': 'Kraemer, W. J., Adams, K., Cafarelli, E., Dudley, G. A., Dooly, C., Feigenbaum, M. S., Fleck, S. J., Franklin, B., Fry, A. C., Hoffman, J. R., Newton, R. U., Potteiger, J., Stone, M. H., Ratamess, N. A., & Triplett-McBride, T.',
+        'year': 2002,
+        'publisher': 'Medicine & Science in Sports & Exercise, 34(2), 364–380',
+        'doi': '10.1097/00005768-200202000-00027',
+        'url': 'https://doi.org/10.1097/00005768-200202000-00027',
+        'age': 'البالغون الأصحاء',
+        'relevance': 'مرجع عام لمبادئ التدرج وتقنين المقاومة؛ يستخدم للمبادئ العامة فقط، ولا تُنقل توصيات جرعات البالغين إلى الناشئين.',
+        'notes': 'مرجع ACSM للفئات البالغة. لا يستخدم بوصفه مصدر جرعات مباشرة لمصارعي الناشئين. يلزم مراجعة النص الكامل وتحديد القواعد القابلة للتعميم بحذر.',
+      },
+      {
+        'title': 'Methods of monitoring internal and external loads and their relationships with physical qualities, injury, or illness in adolescent athletes: A systematic review and best-evidence synthesis',
+        'authors': 'Dudley, C., Johnston, R., Jones, B., Till, K., Westbrook, H., & Weakley, J.',
+        'year': 2023,
+        'publisher': 'Sports Medicine, 53(8), 1559–1593',
+        'doi': '10.1007/s40279-023-01844-x',
+        'url': 'https://doi.org/10.1007/s40279-023-01844-x',
+        'age': 'الرياضيون المراهقون',
+        'relevance': 'مراجعة منهجية لوسائل متابعة الحمل الداخلي والخارجي وعلاقتها بالصفات البدنية والإصابة والمرض لدى الرياضيين المراهقين.',
+        'notes': 'مراجعة منهجية منشورة ومتاحة بنظام الوصول المفتوح. تصلح لتأسيس طبقة متابعة الحمل والاستجابة، ولا تقدم وصفة موحدة لكل تمرين.',
+      },
+      {
+        'title': 'Relationship Between Training Load, Neuromuscular Fatigue, and Daily Well-Being in Elite Young Wrestlers',
+        'authors': 'Yildiz, M., Akyildiz, Z., Gunay, M., & Clemente, F. M.',
+        'year': 2024,
+        'publisher': 'Research Quarterly for Exercise and Sport, 95(2), 303–312',
+        'doi': '10.1080/02701367.2023.2198575',
+        'url': 'https://doi.org/10.1080/02701367.2023.2198575',
+        'age': 'المصارعون الناشئون/الشباب النخبة',
+        'relevance': 'دراسة مباشرة في المصارعة تربط مؤشرات حمل التدريب بالتعب العصبي العضلي والرفاه اليومي.',
+        'notes': 'نُشر إلكترونيًا في 27 يونيو 2023 وصدر ضمن مجلد 2024. بيانات المؤلفين والمجلد والصفحات متحققة. يجب مراجعة المنهج والعينة قبل تحويل النتائج إلى قواعد.',
+      },
+      {
+        'title': 'Weekly Variations in the Workload of Turkish National Youth Wrestlers: A Season of Complete Preparation',
+        'authors': 'Nobari, H., Silva, R., Clemente, F. M., Akyildiz, Z., Ardigò, L. P., & Pérez-Gómez, J.',
+        'year': 2021,
+        'publisher': 'International Journal of Environmental Research and Public Health, 18(7), 3832',
+        'doi': '10.3390/ijerph18073832',
+        'url': 'https://doi.org/10.3390/ijerph18073832',
+        'age': 'مصارعو المنتخب التركي للناشئين تحت 17 سنة',
+        'relevance': 'دراسة طولية مباشرة في المصارعة لمتابعة الحمل الأسبوعي باستخدام الجهد المدرك ومؤشرات الحمل عبر موسم الإعداد.',
+        'notes': 'دراسة مفتوحة النص، تابعت عشرة مصارعين ناشئين على مدى 32 أسبوعًا. بياناتها الببليوجرافية متحققة. يجب عدم تعميم الجرعات أو مؤشرات الحمل خارج سياق العينة دون مراجعة.',
+      },
+    ];
+
+    await db.transaction((txn) async {
+      for (final source in sources) {
+        final doi = source['doi']! as String;
+        final existing = await txn.query(
+          'scientific_references',
+          columns: ['id'],
+          where: 'doi = ?',
+          whereArgs: [doi],
+          limit: 1,
+        );
+        if (existing.isNotEmpty) continue;
+        await txn.insert('scientific_references', {
+          'title': source['title'],
+          'authors': source['authors'],
+          'publication_year': source['year'],
+          'publisher': source['publisher'],
+          'reference_type': 'بحث محكم',
+          'topic': 'تقنين الأحمال',
+          'age_scope': source['age'],
+          'wrestling_relevance': source['relevance'],
+          'doi': doi,
+          'source_url': source['url'],
+          'quality_notes': source['notes'],
+          'processing_status': 'metadata_only',
+          'extracted_character_count': 0,
+          'review_status': 'pending_review',
+          'created_at': now,
+          'updated_at': now,
+        });
+      }
+    });
+  }
+
   Future<int> addScientificReference({
     required String title,
     required String authors,

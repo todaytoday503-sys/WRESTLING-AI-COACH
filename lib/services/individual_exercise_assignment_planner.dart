@@ -1,19 +1,19 @@
-/// Plans one additional approved library exercise per athlete and unit
+/// Plans one additional available library exercise per athlete and unit
 /// when its declared target exactly matches a coach-selected individual goal.
+/// Draft entries are eligible but remain visibly provisional in their source metadata.
 class IndividualExerciseAssignmentPlanner {
   static Map<int, Map<int, String>> plan({
     required Map<int, List<String>> targetsByAthlete,
-    required List<Map<String, Object?>> approvedExercises,
+    required List<Map<String, Object?>> availableExercises,
     required List<String> allowedCategories,
     required Set<int> excludedExerciseIds,
     int rotationOffset = 0,
   }) {
     final categories = allowedCategories.toSet();
-    final eligible = approvedExercises.where((exercise) {
+    final eligible = availableExercises.where((exercise) {
       final id = exercise['id'];
       return id is int &&
           !excludedExerciseIds.contains(id) &&
-          exercise['review_status'] == 'coach_approved' &&
           categories.contains(exercise['category']) &&
           (exercise['wrestling_situation']?.toString().trim().isNotEmpty ?? false) &&
           (exercise['technical_focus']?.toString().trim().isNotEmpty ?? false);

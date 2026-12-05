@@ -59,7 +59,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
           TextField(controller: regression, maxLines: 2, decoration: const InputDecoration(labelText: 'التبسيط / خفض الصعوبة')),
           TextField(controller: contraindications, maxLines: 2, decoration: const InputDecoration(labelText: 'موانع الاستخدام والقيود الخاصة')),
           TextField(controller: equipment, decoration: const InputDecoration(labelText: 'الأدوات المطلوبة')),
-          TextField(controller: dosage, maxLines: 2, decoration: const InputDecoration(labelText: 'ملاحظات الجرعة (تحتاج مراجعة علمية)')),
+          TextField(controller: dosage, maxLines: 2, decoration: const InputDecoration(labelText: 'الجرعة المقترحة (قابلة للتعديل وفق اللاعب)')),
           TextField(controller: safety, maxLines: 2, decoration: const InputDecoration(labelText: 'احتياطات السلامة والقيود')),
           const Divider(),
           const Align(alignment: Alignment.centerRight, child: Text('بيانات المصدر العلمي', style: TextStyle(fontWeight: FontWeight.bold))),
@@ -69,11 +69,11 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
           TextField(controller: page, decoration: const InputDecoration(labelText: 'رقم الصفحة / القسم')),
           TextField(controller: url, decoration: const InputDecoration(labelText: 'رابط المصدر')),
           const SizedBox(height: 8),
-          const Text('سيحفظ التدريب كمسودة تحتاج إلى مراجعة، ولن يعتمد تلقائيًا.', style: TextStyle(color: Colors.deepOrange)),
+          const Text('يمكن استخدام التدريب كمقترح أولي دون اعتماد مسبق. مسؤولية اختيار التدريب والجرعة وملاءمتهما للاعب والسلامة تقع على المدرب.', style: TextStyle(color: Colors.deepOrange)),
         ]))),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, name.text.trim().isNotEmpty), child: const Text('حفظ كمسودة')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, name.text.trim().isNotEmpty), child: const Text('حفظ التدريب')),
         ],
       )),
     );
@@ -91,7 +91,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
           sourceYear: int.tryParse(year.text.trim()), sourcePage: page.text, sourceUrl: url.text,
         );
         if (mounted) setState(load);
-        message('تم الحفظ كمسودة تحتاج إلى مراجعة');
+        message('تم حفظ التدريب في المكتبة. يظل اختيار ملاءمته وجرعته وسلامته مسؤولية المدرب.');
       } catch (e) { message('تعذر الحفظ: ' + e.toString()); }
     }
     for (final c in [name,desc,steps,targets,equipment,dosage,safety,situation,focus,errors,progression,regression,contraindications,source,author,year,page,url]) { c.dispose(); }
@@ -150,7 +150,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
           TextField(controller: controllers['year'], keyboardType:TextInputType.number, decoration: const InputDecoration(labelText:'سنة النشر')),
           TextField(controller: controllers['page'], decoration: const InputDecoration(labelText:'رقم الصفحة / القسم')),
           TextField(controller: controllers['url'], decoration: const InputDecoration(labelText:'رابط المصدر')),
-          const Text('حفظ أي تعديل يعيد حالة التدريب إلى «يحتاج إلى مراجعة» حتى يعاد التحقق والاعتماد.', style:TextStyle(color:Colors.deepOrange)),
+          const Text('حفظ أي تعديل يحدّث بيانات التدريب؛ حالة التوثيق اختيارية ولا تمنع استخدامه كمقترح. مسؤولية التطبيق تقع على المدرب.', style:TextStyle(color:Colors.deepOrange)),
         ]))),
         actions: [
           TextButton(onPressed:()=>Navigator.pop(ctx,false), child:const Text('إلغاء')),
@@ -173,7 +173,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
           sourceYear:int.tryParse(value('year')), sourcePage:value('page'), sourceUrl:value('url'),
         );
         if (mounted) setState(load);
-        message('تم تعديل التدريب وإعادته للمراجعة قبل الاعتماد');
+        message('تم تحديث بيانات التدريب. راجع ملاءمته وجرعته وسلامته قبل التطبيق.');
       } catch (e) { message('تعذر تعديل التدريب: $e'); }
     }
     for (final c in controllers.values) { c.dispose(); }
@@ -181,10 +181,6 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
 
   Future<void> manageKnowledgeLinks(Map<String, Object?> item) async {
     final exerciseId = item['id'] as int;
-    if (item['review_status'] != 'coach_approved') {
-      message('اعتمد التدريب من المدرب أولاً قبل ربطه بالقواعد العلمية');
-      return;
-    }
     final rules = await AppDatabase.instance.getKnowledgeRules(reviewStatus: 'approved');
     if (!mounted) return;
     if (rules.isEmpty) { message('لا توجد قواعد علمية معتمدة يمكن ربطها حاليًا'); return; }
@@ -290,7 +286,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
 
   String statusText(String? s) {
     if (s == 'source_verified') return 'تم التحقق من المصدر';
-    if (s == 'coach_approved') return 'اعتماد المدرب';
+    if (s == 'coach_approved') return 'مراجعة اختيارية من المدرب';
     return 'يحتاج إلى مراجعة';
   }
 
@@ -302,7 +298,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
       StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
         title: Text(item['exercise_name'] as String),
         content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Text('لا تختر «تم التحقق من المصدر» إلا بعد مراجعة المرجع وبياناته. ويُسجل اسم المراجع وتاريخ كل انتقال في حالة الاعتماد.'),
+          const Text('توثيق المصدر وحالة المراجعة بيانات اختيارية لتحسين جودة المكتبة، وليست شرطًا لاستخدام التدريب. لا تسجل مصدرًا على أنه متحقق إلا بعد فحصه فعليًا.'),
           TextField(controller: reviewer, onChanged: (_) => setDialog(() {}), decoration: const InputDecoration(labelText: 'اسم المراجع / المدرب *')),
           DropdownButtonFormField<String>(value: selected, decoration: const InputDecoration(labelText: 'حالة المراجعة'), items: const [
             DropdownMenuItem(value: 'needs_review', child: Text('يحتاج إلى مراجعة')),
@@ -385,12 +381,12 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
           Expanded(child: DropdownButtonFormField<String>(value: reviewStatus, isExpanded: true, decoration: const InputDecoration(labelText: 'حالة الاعتماد'), items: const ['الكل','يحتاج إلى مراجعة','تم التحقق من المصدر','اعتماد المدرب'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(), onChanged: (v) => setState(() { reviewStatus = v ?? 'الكل'; load(); }))),
         ]),
       ])),
-      const Padding(padding: EdgeInsets.symmetric(horizontal: 14, vertical: 4), child: Text('مكتبة مرجعية قابلة للمراجعة. لا تستخدم التدريبات أو الجرعات في بناء البرامج قبل التحقق العلمي واعتماد المدرب.', style: TextStyle(color: Colors.blueGrey))),
+      const Padding(padding: EdgeInsets.symmetric(horizontal: 14, vertical: 4), child: Text('تضم المكتبة تدريبات موثقة ومقترحات أولية. يمكن لمولد البرامج الاستفادة من بياناتها، ويتحمل المدرب مسؤولية اختيار التدريب وملاءمته للاعب وتعديل الجرعة ومراعاة العمر والحالة البدنية والسلامة. ظهور التدريب في المكتبة لا يعني تقنينه علميًا.', style: TextStyle(color: Colors.blueGrey))),
       Expanded(child: FutureBuilder<List<Map<String, Object?>>>(future: entries, builder: (context, snap) {
         if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
         if (snap.hasError) return Center(child: Text('تعذر تحميل المكتبة: ' + snap.error.toString()));
         final rows = snap.data ?? [];
-        if (rows.isEmpty) return const Center(child: Text('المكتبة فارغة حاليًا. ستضاف التدريبات بعد التحقق من مصادرها.'));
+        if (rows.isEmpty) return const Center(child: Text('لا توجد تدريبات مسجلة في المكتبة حاليًا.'));
         return ListView.builder(padding: const EdgeInsets.fromLTRB(12,4,12,90), itemCount: rows.length, itemBuilder: (context, i) {
           final e = rows[i];
           return Card(child: ExpansionTile(
@@ -414,7 +410,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
               knowledgeLinks(e),
               Row(children: [
                 TextButton.icon(onPressed: () => editEntry(e), icon: const Icon(Icons.edit_outlined), label: const Text('تعديل')),
-                TextButton.icon(onPressed: () => review(e), icon: const Icon(Icons.fact_check), label: const Text('مراجعة / اعتماد')),
+                TextButton.icon(onPressed: () => review(e), icon: const Icon(Icons.fact_check), label: const Text('توثيق / مراجعة اختيارية')),
                 const Spacer(),
                 IconButton(onPressed: () async {
                   final yes = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(title: const Text('حذف التدريب'), content: const Text('هل تريد حذف هذا المدخل؟'), actions: [

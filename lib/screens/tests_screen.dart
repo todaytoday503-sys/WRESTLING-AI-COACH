@@ -7,6 +7,15 @@ import '../models/athlete.dart';
 import '../models/physical_capacity_taxonomy.dart';
 import 'test_catalog_screen.dart';
 
+class _SubcategoryOption {
+  final String scope;
+  final String name;
+
+  const _SubcategoryOption(this.scope, this.name);
+
+  String get label => scope.isEmpty ? name : '$name — $scope';
+}
+
 class _TestDefinition {
   final String name;
   final String category;
@@ -38,30 +47,59 @@ class _TestDefinition {
 }
 
 const List<_TestDefinition> _testCatalog = [
-  _TestDefinition(name: 'الوثب العريض من الثبات', category: 'القدرة العضلية العامة', unit: 'سم', lowerIsBetter: false, protocol: 'من خلف خط البداية، الوثب بالقدمين معًا. تقاس المسافة إلى أقرب أثر هبوط خلفي. تستبعد المحاولة التي يصاحبها سقوط للخلف.'),
-  _TestDefinition(name: 'الوثب العمودي', category: 'القدرة العضلية العامة', unit: 'سم', lowerIsBetter: false, protocol: 'يسجل الفرق بين أقصى ارتفاع وصول أثناء الوقوف وأقصى ارتفاع أثناء الوثب. توحد أداة القياس وطريقة استخدام الذراعين.'),
-  _TestDefinition(name: 'رمي الكرة الطبية من الجلوس', category: 'القدرة العضلية العامة', unit: 'م', lowerIsBetter: false, protocol: 'رمي الكرة من وضع جلوس ثابت لتقليل مساهمة الرجلين. يجب تثبيت وزن الكرة وطريقة الرمي في كل القياسات.'),
-  _TestDefinition(name: 'قوة القبضة - اليد اليمنى', category: 'القوة العضلية العامة', unit: 'كجم', lowerIsBetter: false, attempts: 2, protocol: 'باستخدام ديناموميتر معاير، والذراع بجانب الجسم. محاولتان مع راحة مناسبة. تسجل أفضل قراءة.'),
-  _TestDefinition(name: 'قوة القبضة - اليد اليسرى', category: 'القوة العضلية العامة', unit: 'كجم', lowerIsBetter: false, attempts: 2, protocol: 'باستخدام ديناموميتر معاير، والذراع بجانب الجسم. محاولتان مع راحة مناسبة. تسجل أفضل قراءة.'),
-  _TestDefinition(name: 'اختبار الضغط', category: 'تحمل القوة العامة', unit: 'تكرار', lowerIsBetter: false, attempts: 1, protocol: 'يسجل عدد التكرارات الصحيحة وفق مدى حركي ووضع جسم موحدين. توقف المحاولة عند فقدان الأداء الفني.'),
-  _TestDefinition(name: 'الثبات الأمامي Plank', category: 'تحمل القوة العامة', unit: 'ثانية', lowerIsBetter: false, attempts: 1, protocol: 'الحفاظ على استقامة الجسم ووضع صحيح. يوقف الاختبار عند فقدان الوضع أو ظهور ألم.'),
-  _TestDefinition(name: 'الثبات الجانبي - يمين', category: 'تحمل القوة العامة', unit: 'ثانية', lowerIsBetter: false, attempts: 1, protocol: 'الحفاظ على وضع جانبي صحيح. يوقف الاختبار عند فقدان الوضع.'),
-  _TestDefinition(name: 'الثبات الجانبي - يسار', category: 'تحمل القوة العامة', unit: 'ثانية', lowerIsBetter: false, attempts: 1, protocol: 'الحفاظ على وضع جانبي صحيح. يوقف الاختبار عند فقدان الوضع.'),
-  _TestDefinition(name: 'عدو 10 أمتار', category: 'السرعة العامة', unit: 'ثانية', lowerIsBetter: true, protocol: 'انطلاق ثابت خلف خط البداية. يفضل استخدام بوابات توقيت إلكترونية وتسجيل نوع التوقيت المستخدم.'),
-  _TestDefinition(name: 'عدو 20 مترًا', category: 'السرعة العامة', unit: 'ثانية', lowerIsBetter: true, protocol: 'انطلاق ثابت خلف خط البداية. توحد الأرضية والحذاء وطريقة التوقيت.'),
-  _TestDefinition(name: 'عدو 30 مترًا', category: 'السرعة العامة', unit: 'ثانية', lowerIsBetter: true, protocol: 'انطلاق ثابت خلف خط البداية. توحد الأرضية والحذاء وطريقة التوقيت.'),
-  _TestDefinition(name: 'الجري الترددي 4 × 10 أمتار', category: 'الرشاقة العامة', unit: 'ثانية', lowerIsBetter: true, protocol: 'الجري بين خطين تفصل بينهما 10 أمتار وفق بروتوكول ثابت. تسجل الأخطاء وطريقة التوقيت.'),
-  _TestDefinition(name: 'الجلوس والانحناء أمامًا Sit and Reach', category: 'المرونة', unit: 'سم', lowerIsBetter: false, attempts: 2, protocol: 'من وضع الجلوس والركبتين ممدودتين، دفع مؤشر القياس للأمام دون ارتداد. توحد وضعية الجهاز وطريقة التسجيل.'),
-  _TestDefinition(name: 'الوقوف على قدم واحدة', category: 'التوازن والتوافق', unit: 'ثانية', lowerIsBetter: false, attempts: 2, protocol: 'الوقوف على قدم واحدة في ظروف موحدة. تسجل مدة الثبات، ويحدد مسبقًا وضع الذراعين والعينين وسطح الأداء.'),
-  _TestDefinition(name: 'الجري الترددي 20 مترًا', category: 'التحمل الدوري التنفسي', unit: 'مرحلة/مستوى', lowerIsBetter: false, attempts: 1, protocol: 'اختبار متدرج بإشارات صوتية ومسافة 20 مترًا. يطبق ببروتوكول موحد وتحت إشراف، ويوقف عند عدم القدرة أو ظهور أعراض غير طبيعية.'),
-  _TestDefinition(name: 'قوة القبضة الخاصة - اليد اليمنى', category: 'القوة الخاصة بالمصارعة', unit: 'كجم', lowerIsBetter: false, attempts: 2, protocol: 'ديناموميتر قبضة معاير. يسجل وضع الاختبار واليد المسيطرة وتوقيت القياس.'),
-  _TestDefinition(name: 'قوة القبضة الخاصة - اليد اليسرى', category: 'القوة الخاصة بالمصارعة', unit: 'كجم', lowerIsBetter: false, attempts: 2, protocol: 'ديناموميتر قبضة معاير. يسجل وضع الاختبار واليد المسيطرة وتوقيت القياس.'),
-  _TestDefinition(name: 'سرعة الاختراق', category: 'القدرة الخاصة بالمصارعة', unit: 'ثانية', lowerIsBetter: true, protocol: 'من وضع استعداد موحد، تنفيذ اختراق فني إلى هدف محدد. يسجل الزمن وصحة الأداء كلٌّ على حدة.'),
-  _TestDefinition(name: 'تكرار الاختراق الصحيح', category: 'تحمل الأداء الخاص', unit: 'تكرار', lowerIsBetter: false, attempts: 1, protocol: 'تكرار الاختراق وفق زمن يحدده المدرب مسبقًا وبما يناسب المرحلة. لا يحتسب التكرار غير المكتمل فنيًا.'),
-  _TestDefinition(name: 'التحرك في وضع المصارعة - مسار محدد', category: 'السرعة والرشاقة الخاصة', unit: 'ثانية', lowerIsBetter: true, protocol: 'تنفيذ مسار أمامي وخلفي وجانبي مع الحفاظ على وضع المصارعة. يجب تثبيت المسافة وتسلسل الاتجاهات.'),
-  _TestDefinition(name: 'Wrestling Shuttle Test', category: 'التحمل الخاص بالمصارعة', unit: 'متر', lowerIsBetter: false, protocol: 'اختبار متخصص منشور للتحرك في اتجاهات متعددة على البساط. لا تستخدم نسخة معدلة أو مدة مختلفة تحت الاسم الأصلي؛ وثّق إصدار البروتوكول.'),
-  _TestDefinition(name: 'رمي الدمية خلال 30 ثانية', category: 'تحمل الأداء الخاص', unit: 'رميات صحيحة', lowerIsBetter: false, attempts: 1, protocol: 'تثبيت نوع الرمية ووزن الدمية وارتفاعها. يسجل عدد الرميات الصحيحة خلال 30 ثانية. يحتاج تحققًا من الملاءمة والثبات للفئة العمرية.', suitability: 'للناشئين بعد التحقق والإشراف؛ لا يعتمد تلقائيًا للبراعم', juniorsOnly: true),
-  _TestDefinition(name: 'اختبار اللياقة الخاصة SWFT', category: 'التحمل الخاص بالمصارعة', unit: 'مؤشر الاختبار', lowerIsBetter: false, attempts: 1, protocol: 'يطبق وفق البروتوكول العلمي الأصلي دون تغيير. تسجل مكونات المعادلة والبيانات اللازمة، ولا تستخدم نتيجة تقديرية عند غيابها.', suitability: 'للناشئين بعد مراجعة البروتوكول والتحقق من ملاءمته', juniorsOnly: true),
+  // القوة القصوى: 3 اختبارات وفق البطارية المعتمدة.
+  _TestDefinition(name: 'قوة قبضة اليد باستخدام الديناموميتر', category: 'القوة العضلية العامة', unit: 'كجم', lowerIsBetter: false, attempts: 2, protocol: 'يستخدم ديناموميتر قبضة معاير. يجلس المختبر أو يقف وفق وضع موحد، والذراع بجانب الجسم دون ملامسة الجذع. تؤدى محاولتان لكل يد مع راحة كافية، وتسجل أفضل قراءة لكل يد على حدة. توثق اليد المسيطرة وموديل الجهاز.'),
+  _TestDefinition(name: 'أقصى تكرار واحد لضغط الصدر (Bench Press 1RM)', category: 'القوة العضلية العامة', unit: 'كجم', lowerIsBetter: false, attempts: 3, protocol: 'يحدد أقصى حمل يمكن رفعه بتكرار واحد صحيح وفق مدى حركة ومعايير فنية موحدة، مع زيادة الحمل تدريجيًا وفترات راحة كافية. يطبق فقط تحت إشراف متخصص وبعد التأكد من الإعداد والتهيئة والقدرة الفنية. لا يطبق مباشرة على الناشئين غير المهيئين؛ يمكن استخدام بديل تقديري دون أقصى حمل عند الحاجة.'),
+  _TestDefinition(name: 'أقصى تكرار واحد للقرفصاء (Squat 1RM)', category: 'القوة العضلية العامة', unit: 'كجم', lowerIsBetter: false, attempts: 3, protocol: 'يحدد أقصى حمل يمكن أداء تكرار واحد به مع عمق ومدى حركة ووضع جذع وركبتين موحدين. تزداد الأحمال تدريجيًا مع راحة كافية ومراقبة فنية مباشرة. لا يطبق على الناشئين غير المهيئين أو دون إشراف متخصص وتجهيز آمن.'),
+  // القوة المميزة بالسرعة (القدرة العضلية): 4 اختبارات.
+  _TestDefinition(name: 'الوثب العمودي من الثبات (Vertical Jump)', category: 'القدرة العضلية العامة', unit: 'سم', lowerIsBetter: false, protocol: 'من وضع ثبات، ينفذ المختبر وثبة عمودية قصوى. تسجل مسافة الارتفاع وفق أداة وبروتوكول موحدين، مع تثبيت استخدام الذراعين أو منعه في جميع القياسات.'),
+  _TestDefinition(name: 'الوثب العريض من الثبات (Standing Broad Jump)', category: 'القدرة العضلية العامة', unit: 'سم', lowerIsBetter: false, protocol: 'من خلف خط البداية والقدمان متوازيتان، ينفذ المختبر وثبة أفقية بالقدمين معًا. تقاس المسافة من خط البداية إلى أقرب أثر هبوط خلفي، وتلغى المحاولة المصحوبة بسقوط للخلف.'),
+  _TestDefinition(name: 'دفع الكرة الطبية من الصدر (Medicine Ball Chest Pass)', category: 'القدرة العضلية العامة', unit: 'م', lowerIsBetter: false, protocol: 'من وضع ثابت، تدفع الكرة الطبية بكلتا اليدين من أمام الصدر إلى أقصى مسافة. يثبت وزن الكرة ووضع البداية وطريقة القياس، وتسجل المسافة من خط الأداء إلى أول نقطة سقوط.'),
+  _TestDefinition(name: 'رمي الكرة الطبية من الجلوس (Seated Medicine Ball Throw)', category: 'القدرة العضلية العامة', unit: 'م', lowerIsBetter: false, protocol: 'يجلس المختبر مع تثبيت الجذع والظهر وفق البروتوكول، ثم يرمي الكرة الطبية من أمام الصدر إلى أقصى مسافة. يثبت وزن الكرة ووضع الجلوس وطريقة الرمي، وتسجل المسافة إلى أول نقطة سقوط.'),
+  // تحمل القوة: 3 اختبارات.
+  _TestDefinition(name: 'اختبار الضغط خلال 60 ثانية (60-Second Push-up Test)', category: 'تحمل القوة العامة', unit: 'تكرار صحيح', lowerIsBetter: false, attempts: 1, protocol: 'يؤدي المختبر أكبر عدد من تكرارات الضغط الصحيحة خلال 60 ثانية وفق وضع بداية ومدى حركة ومعايير فنية محددة مسبقًا. لا يحتسب التكرار غير المكتمل أو المخالف للمعايير.'),
+  _TestDefinition(name: 'اختبار ثني الجذع خلال 60 ثانية (60-Second Curl-up Test)', category: 'تحمل القوة العامة', unit: 'تكرار صحيح', lowerIsBetter: false, attempts: 1, protocol: 'يؤدي المختبر أكبر عدد من تكرارات ثني الجذع الصحيحة خلال 60 ثانية وفق وضع الركبتين والذراعين ومدى الحركة المحدد في البروتوكول. لا يحتسب التكرار غير الصحيح.'),
+  _TestDefinition(name: 'اختبار العقلة لأقصى عدد (Pull-up Repetition Test)', category: 'تحمل القوة العامة', unit: 'تكرار صحيح', lowerIsBetter: false, attempts: 1, protocol: 'يؤدي المختبر أكبر عدد من تكرارات العقلة الصحيحة دون تأرجح أو مساعدة، وفق قبضة ومدى حركة محددين مسبقًا. ينتهي الاختبار عند العجز عن إتمام تكرار صحيح.'),
+  _TestDefinition(name: 'اختبار كوبر (الجري 12 دقيقة)', category: 'التحمل العام', unit: 'متر', lowerIsBetter: false, attempts: 1, protocol: 'يقطع المختبر أكبر مسافة ممكنة خلال 12 دقيقة على مضمار معلوم القياس. تسجل المسافة الكلية بالمتر مع توحيد الظروف.'),
+  _TestDefinition(name: 'اختبار الجري 1000 متر', category: 'التحمل العام', unit: 'دقيقة وثانية', lowerIsBetter: true, attempts: 1, protocol: 'يقطع المختبر 1000 متر بأسرع زمن ممكن على مسار معلوم القياس. يسجل الزمن بالدقائق والثواني.'),
+  _TestDefinition(name: 'اختبار الجري 2400 متر', category: 'التحمل العام', unit: 'دقيقة وثانية', lowerIsBetter: true, attempts: 1, protocol: 'يقطع المختبر 2400 متر بأسرع زمن ممكن على مسار معلوم القياس. توحد طريقة التوقيت والظروف.'),
+  _TestDefinition(name: 'اختبار الجري المتعرج ذهابًا وإيابًا (Beep Test)', category: 'التحمل العام', unit: 'المستوى وعدد المراحل', lowerIsBetter: false, attempts: 1, protocol: 'يجري المختبر بين خطين تفصل بينهما 20 مترًا وفق تسجيل صوتي متدرج. تسجل آخر مرحلة ومستوى الإيقاع، مع توثيق إصدار التسجيل.'),
+  _TestDefinition(name: 'اختبار المشي/الجري 6 دقائق', category: 'التحمل العام', unit: 'متر', lowerIsBetter: false, attempts: 1, protocol: 'يقطع المختبر أكبر مسافة ممكنة خلال 6 دقائق على مسار معلوم القياس. تسجل المسافة الكلية وفق بروتوكول موحد.'),
+  _TestDefinition(name: 'اختبار اللياقة الخاص بالمصارعة (Wrestling Specific Fitness Test)', category: 'التحمل الخاص بالمصارعة', unit: 'عدد الرميات ومؤشر الاختبار', lowerIsBetter: false, attempts: 1, protocol: 'يطبق وفق البروتوكول الأصلي المنشور فقط، مع تسجيل عدد الرميات ومكونات حساب المؤشر. لا تعدل فترات أو معادلة البروتوكول.', suitability: 'اختبار متخصص؛ تحقق من المصدر والملاءمة العمرية'),
+  _TestDefinition(name: 'اختبار تكرار رميات الشريك خلال 30 ثانية', category: 'التحمل الخاص بالمصارعة', unit: 'عدد الرميات الصحيحة', lowerIsBetter: false, attempts: 1, protocol: 'اختبار مقترح: تثبت نوع الرمية ووزن/حجم الشريك ومعايير نجاح الرمية. تسجل الرميات الصحيحة خلال 30 ثانية فقط. يلزم تقنينه والتحقق من الصدق والثبات.', suitability: 'مقترح غير مقنن؛ يلزم التحقق قبل البحث'),
+  _TestDefinition(name: 'اختبار أداء الكوبري المتكرر', category: 'التحمل الخاص بالمصارعة', unit: 'عدد التكرارات', lowerIsBetter: false, attempts: 1, protocol: 'اختبار مقترح: تكرار الكوبري وفق مدى ومعيار فني محددين، مع الإيقاف عند الألم أو فقدان الوضع الآمن. يتطلب تقييم سلامة الرقبة وإشرافًا مباشرًا.', suitability: 'مقترح يتطلب تقييم سلامة الرقبة وإشرافًا متخصصًا'),
+  _TestDefinition(name: 'اختبار التحرك في وضع المصارعة لمدة 60 ثانية', category: 'التحمل الخاص بالمصارعة', unit: 'عدد الدورات أو المسافة', lowerIsBetter: false, attempts: 1, protocol: 'اختبار مقترح: التحرك في وضع الاستعداد داخل مسار محدد 60 ثانية. تحدد أبعاد المسار وتعريف الدورة الصحيحة قبل القياس.', suitability: 'مقترح غير مقنن؛ يلزم توحيد المسار والتحقق'),
+  _TestDefinition(name: 'اختبار تكرار الهجوم والدفاع لمدة 60 ثانية', category: 'التحمل الخاص بالمصارعة', unit: 'عدد التكرارات الصحيحة', lowerIsBetter: false, attempts: 1, protocol: 'اختبار مقترح: تكرار تسلسل هجومي دفاعي محدد مع شريك أو إشارة معيارية. تعرف بداية ونهاية التسلسل ومعايير صحته.', suitability: 'مقترح غير مقنن؛ يلزم توحيد التسلسل والتحقق'),
+  _TestDefinition(name: 'اختبار رد الفعل البصري باستخدام المسطرة', category: 'سرعة رد الفعل', unit: 'سم سقوط المسطرة أو زمن الاستجابة', lowerIsBetter: true, attempts: 3, protocol: 'تسقط المسطرة دون إنذار مسبق ويلتقطها المختبر. تسجل مسافة السقوط أو يحول القياس إلى زمن بمعادلة موثقة؛ لا تخلط الوحدتين.'),
+  _TestDefinition(name: 'اختبار الاستجابة للإشارة الضوئية', category: 'سرعة رد الفعل', unit: 'ثانية', lowerIsBetter: true, attempts: 5, protocol: 'يستجيب المختبر لمثير ضوئي عشوائي بأسرع حركة محددة. يسجل الزمن بجهاز موحد وتوثق الاستجابة.'),
+  _TestDefinition(name: 'اختبار الاستجابة للإشارة الصوتية', category: 'سرعة رد الفعل', unit: 'ثانية', lowerIsBetter: true, attempts: 5, protocol: 'يستجيب المختبر لمثير صوتي عشوائي بأسرع حركة محددة. توحد شدة الصوت والمسافة والجهاز.'),
+  _TestDefinition(name: 'اختبار الاستجابة لمثير حركي من المنافس', category: 'سرعة رد الفعل', unit: 'ثانية', lowerIsBetter: true, attempts: 5, protocol: 'اختبار مقترح: يستجيب اللاعب لحركة معيارية من شريك. توحد طبيعة المثير والمسافة وتعريف بداية ونهاية الاستجابة.', suitability: 'خاص مقترح؛ يلزم التوحيد والتحقق'),
+  _TestDefinition(name: 'النقر باليد على الأقراص (Plate Tapping)', category: 'السرعة الحركية', unit: 'ثانية', lowerIsBetter: true, attempts: 2, protocol: 'ينفذ المختبر النقر التبادلي بين قرصين وفق أبعاد الجهاز القياسي. يسجل زمن إكمال العدد المحدد في بروتوكول الجهاز.'),
+  _TestDefinition(name: 'النقر بالقدم على هدف ثابت', category: 'السرعة الحركية', unit: 'عدد التكرارات أو ثانية', lowerIsBetter: false, attempts: 2, protocol: 'ينقر المختبر بالقدم على هدف ثابت. يحدد مسبقًا إما عدد النقرات في زمن ثابت أو زمن عدد ثابت؛ لا تخلط الوحدتين.'),
+  _TestDefinition(name: 'ثني ومد الذراعين بسرعة خلال 10 ثوانٍ', category: 'السرعة الحركية', unit: 'عدد التكرارات', lowerIsBetter: false, attempts: 2, protocol: 'ينفذ المختبر ثنيًا ومدًا متكررًا للذراعين خلال 10 ثوانٍ وفق مدى حركة ومعيار تكرار صحيح.'),
+  _TestDefinition(name: 'ثني ومد الرجلين بالتبادل خلال 10 ثوانٍ', category: 'السرعة الحركية', unit: 'عدد التكرارات', lowerIsBetter: false, attempts: 2, protocol: 'ينفذ المختبر ثنيًا ومدًا تبادليًا للرجلين خلال 10 ثوانٍ وفق وضع بداية ومدى حركة موحد.'),
+  _TestDefinition(name: 'العدو لمسافة 20 مترًا', category: 'السرعة الانتقالية', unit: 'ثانية', lowerIsBetter: true, attempts: 3, protocol: 'يعدو المختبر 20 مترًا بأقصى سرعة من وضع بداية موحد. يفضل التوقيت الإلكتروني وتوثيق طريقة التوقيت.'),
+  _TestDefinition(name: 'العدو لمسافة 30 مترًا', category: 'السرعة الانتقالية', unit: 'ثانية', lowerIsBetter: true, attempts: 3, protocol: 'يعدو المختبر 30 مترًا بأقصى سرعة. توحد الأرضية والإحماء والراحة وطريقة التوقيت.'),
+  _TestDefinition(name: 'اختبار إلينوي للرشاقة', category: 'الرشاقة العامة', unit: 'ثانية', lowerIsBetter: true, attempts: 2, protocol: 'ينفذ المختبر مسار إلينوي القياسي بالأبعاد وترتيب الأقماع الأصليين. يسجل الزمن والأخطاء.'),
+  _TestDefinition(name: 'اختبار الجري المتعرج بين الأقماع', category: 'الرشاقة العامة', unit: 'ثانية', lowerIsBetter: true, attempts: 2, protocol: 'يجري المختبر بين أقماع بمسار محدد. توثق المسافات وعدد الأقماع والتسلسل ويسجل زمن المسار الصحيح.'),
+  _TestDefinition(name: 'اختبار T للرشاقة', category: 'الرشاقة العامة', unit: 'ثانية', lowerIsBetter: true, attempts: 2, protocol: 'ينفذ المختبر مسار T القياسي أمامًا وجانبيًا وخلفًا. تثبت المسافات وطريقة لمس العلامات.'),
+  _TestDefinition(name: 'اختبار الجري المكوكي 4×10 متر', category: 'الرشاقة العامة', unit: 'ثانية', lowerIsBetter: true, attempts: 2, protocol: 'يجري المختبر أربع مراحل ذهابًا وإيابًا بين خطين تفصل بينهما 10 أمتار وفق بروتوكول موحد.'),
+  _TestDefinition(name: 'اختبار الجري المكوكي 5×5 متر', category: 'الرشاقة العامة', unit: 'ثانية', lowerIsBetter: true, attempts: 2, protocol: 'يجري المختبر خمس مراحل مكوكية بين خطين تفصل بينهما 5 أمتار. توحد نقطة البداية والدوران والتوقيت.'),
+  _TestDefinition(name: 'التحرك في وضع المصارعة في أربعة اتجاهات', category: 'الرشاقة الخاصة بالمصارعة', unit: 'ثانية', lowerIsBetter: true, attempts: 2, protocol: 'اختبار مقترح: يتحرك اللاعب أمامًا وخلفًا ويمينًا ويسارًا في وضع المصارعة على مسار معلوم. تراقب صحة الوضع.', suitability: 'خاص مقترح غير مقنن؛ يلزم التحقق'),
+  _TestDefinition(name: 'اختبار تغيير الاتجاه استجابةً لحركة المنافس', category: 'الرشاقة الخاصة بالمصارعة', unit: 'ثانية', lowerIsBetter: true, attempts: 2, protocol: 'اختبار مقترح: يغير اللاعب اتجاهه استجابة لحركة معيارية عشوائية من المنافس. توحد المسافة والمثير والتوقيت.', suitability: 'خاص مقترح غير مقنن؛ يلزم التحقق'),
+  _TestDefinition(name: 'اختبار الانتقال من الوقوف إلى الهجوم ثم العودة لوضع الاستعداد', category: 'الرشاقة الخاصة بالمصارعة', unit: 'ثانية', lowerIsBetter: true, attempts: 2, protocol: 'اختبار مقترح: ينفذ اللاعب هجومًا محددًا من الوقوف ثم يعود لوضع الاستعداد. يسجل الزمن وجودة الأداء منفصلين.', suitability: 'خاص مقترح غير مقنن؛ يلزم تحديد المهارة'),
+  _TestDefinition(name: 'اختبار التحرك الدائري حول المنافس', category: 'الرشاقة الخاصة بالمصارعة', unit: 'ثانية', lowerIsBetter: true, attempts: 2, protocol: 'اختبار مقترح: يتحرك اللاعب حول شريك وفق دائرة محددة. توحد دائرة الحركة وسلوك الشريك والمسافة.', suitability: 'خاص مقترح غير مقنن؛ يلزم توحيد أداء الشريك'),
+  _TestDefinition(name: 'اختبار الربط بين الهجوم والدفاع وتغيير الاتجاه', category: 'الرشاقة الخاصة بالمصارعة', unit: 'عدد الأداءات الصحيحة أو ثانية', lowerIsBetter: false, attempts: 2, protocol: 'اختبار مقترح: ينفذ تسلسلًا يجمع الهجوم والدفاع وتغيير الاتجاه. يختار مسبقًا عدد الأداءات في زمن ثابت أو زمن تسلسل ثابت.', suitability: 'خاص مقترح غير مقنن؛ يلزم توحيد التسلسل'),
+  _TestDefinition(name: 'رفع الرجل أمامًا من الوقوف دون مساعدة', category: 'المرونة الخاصة الإيجابية', unit: 'درجة', lowerIsBetter: false, attempts: 2, protocol: 'يرفع اللاعب الرجل أمامًا إراديًا دون مساعدة مع تثبيت الجذع والحوض. تقاس زاوية مفصل الفخذ بأداة معايرة.'),
+  _TestDefinition(name: 'رفع الرجل جانبًا من الوقوف', category: 'المرونة الخاصة الإيجابية', unit: 'درجة', lowerIsBetter: false, attempts: 2, protocol: 'يرفع اللاعب الرجل جانبًا إراديًا دون مساعدة مع تجنب ميل الجذع التعويضي. تقاس الزاوية بأداة معايرة.'),
+  _TestDefinition(name: 'رفع الذراعين عاليًا من الوقوف', category: 'المرونة الخاصة الإيجابية', unit: 'درجة', lowerIsBetter: false, attempts: 2, protocol: 'يرفع اللاعب الذراعين فوق الرأس إراديًا مع ضبط وضع الجذع. تقاس زاوية حركة الكتف وفق نقاط تشريحية موحدة.'),
+  _TestDefinition(name: 'ثني الجذع أمامًا من الوقوف', category: 'المرونة الخاصة الإيجابية', unit: 'سم', lowerIsBetter: false, attempts: 2, protocol: 'من الوقوف والركبتين ممدودتين، ينحني اللاعب أمامًا بإرادته دون ارتداد. تسجل المسافة بأداة موحدة.'),
+  _TestDefinition(name: 'اختبار دوران الجذع من الجلوس', category: 'المرونة الخاصة الإيجابية', unit: 'درجة', lowerIsBetter: false, attempts: 2, protocol: 'من جلوس ووضع حوض موحد، يدير اللاعب الجذع إراديًا يمينًا ويسارًا دون مساعدة. تقاس زاوية الدوران.'),
+  _TestDefinition(name: 'رفع الرجل أمامًا بمساعدة الزميل', category: 'المرونة الخاصة السلبية', unit: 'درجة', lowerIsBetter: false, attempts: 2, protocol: 'يرفع الزميل الرجل ببطء حتى نهاية المدى المريح دون ألم أو ضغط قسري. تقاس زاوية مفصل الفخذ مع تثبيت الحوض.'),
+  _TestDefinition(name: 'رفع الرجل جانبًا بمساعدة الزميل', category: 'المرونة الخاصة السلبية', unit: 'درجة', lowerIsBetter: false, attempts: 2, protocol: 'يساعد الزميل على إبعاد الرجل تدريجيًا حتى نهاية المدى المريح دون ارتداد أو ضغط مؤلم. تقاس الزاوية.'),
+  _TestDefinition(name: 'فتح الرجلين جانبًا (الاسبلت الجانبي)', category: 'المرونة الخاصة السلبية', unit: 'سم أو درجة', lowerIsBetter: false, attempts: 2, protocol: 'يفتح اللاعب الرجلين تدريجيًا دون دفع قسري. يحدد قبل القياس إما المسافة بالسنتيمتر أو الزاوية بالدرجة ولا تخلط الوحدتان.'),
+  _TestDefinition(name: 'ثني الجذع أمامًا بمساعدة خارجية', category: 'المرونة الخاصة السلبية', unit: 'سم', lowerIsBetter: false, attempts: 2, protocol: 'يساعد المختص على ثني الجذع تدريجيًا حتى نهاية المدى المريح دون ألم. توحد وضعية الركبتين والحوض وأداة القياس.'),
+  _TestDefinition(name: 'دوران الجذع بمساعدة خارجية', category: 'المرونة الخاصة السلبية', unit: 'درجة', lowerIsBetter: false, attempts: 2, protocol: 'يساعد المختص على دوران الجذع تدريجيًا مع تثبيت الحوض ودون ألم. تقاس الزاوية بأداة معايرة.'),
 ];
 
 class TestsScreen extends StatefulWidget {
@@ -76,12 +114,12 @@ class _TestsScreenState extends State<TestsScreen> {
   List<Athlete> _athletes = [];
   List<Map<String, Object?>> _customTests = [];
   final List<TextEditingController> _attempts =
-      List.generate(3, (_) => TextEditingController());
+      List.generate(5, (_) => TextEditingController());
   final TextEditingController _notes = TextEditingController();
   final TextEditingController _conditions = TextEditingController();
   String _stage = 'براعم';
   String _capacity = 'القوة العضلية';
-  String _scope = 'عامة';
+  String _scope = '';
   String _category = 'القوة المميزة بالسرعة (القدرة العضلية)';
   String _invalidAttempt = 'لا توجد';
   _TestDefinition? _test;
@@ -114,27 +152,23 @@ class _TestsScreenState extends State<TestsScreen> {
     ];
   }
 
-  List<String> get _capacities => _stageTests
-      .map((e) => PhysicalCapacityTaxonomy.classify(e.category).capacity)
-      .toSet().toList();
+  // Show all five approved capacities even when a category has no test yet.
+  List<String> get _capacities => PhysicalCapacityTaxonomy.capacities;
 
-  List<String> get _scopes => _stageTests
-      .where((e) => PhysicalCapacityTaxonomy.classify(e.category).capacity == _capacity)
-      .map((e) => PhysicalCapacityTaxonomy.classify(e.category).scope)
-      .toSet().toList();
+  List<_SubcategoryOption> get _subcategoryOptions {
+    final branches = PhysicalCapacityTaxonomy.subcategories[_capacity] ??
+        const <String, List<String>>{};
+    return [
+      for (final entry in branches.entries)
+        for (final name in entry.value) _SubcategoryOption(entry.key, name),
+    ];
+  }
 
-  List<String> get _categories => _stageTests
-      .where((e) {
-        final branch = PhysicalCapacityTaxonomy.classify(e.category);
-        return branch.capacity == _capacity && branch.scope == _scope;
-      })
-      .map((e) => PhysicalCapacityTaxonomy.classify(e.category).subcategory)
-      .toSet().toList();
+  String get _selectedSubcategoryLabel => _SubcategoryOption(_scope, _category).label;
 
   List<_TestDefinition> get _visibleTests => _stageTests.where((e) {
     final branch = PhysicalCapacityTaxonomy.classify(e.category);
     return branch.capacity == _capacity &&
-        branch.scope == _scope &&
         branch.subcategory == _category;
   }).toList();
 
@@ -142,7 +176,7 @@ class _TestsScreenState extends State<TestsScreen> {
   void initState() {
     super.initState();
     _loadAthletes();
-    _test = _visibleTests.first;
+    _test = _visibleTests.isEmpty ? null : _visibleTests.first;
   }
 
   Future<void> _loadAthletes() async {
@@ -172,6 +206,12 @@ class _TestsScreenState extends State<TestsScreen> {
     }
     if (_stage == 'براعم' && _test!.juniorsOnly) {
       _message('هذا الاختبار غير متاح لمرحلة البراعم في البطارية الحالية');
+      return;
+    }
+    final selectedBranch = PhysicalCapacityTaxonomy.classify(_test!.category);
+    if (selectedBranch.capacity != _capacity ||
+        selectedBranch.subcategory != _category) {
+      _message('الاختبار لا يتبع التصنيف المحدد؛ أعد اختيار النوع والاختبار');
       return;
     }
 
@@ -261,8 +301,8 @@ class _TestsScreenState extends State<TestsScreen> {
   @override
   Widget build(BuildContext context) {
     final test = _test;
-    final branchOptions = PhysicalCapacityTaxonomy.subcategories[_capacity]?[_scope] ?? const <String>[];
-    final measurementUnits = PhysicalCapacityTaxonomy.measurementUnits[_capacity] ?? const <String>[];
+    final subcategoryOptions = _subcategoryOptions;
+    final visibleTests = _visibleTests;
     return Scaffold(
       appBar: AppBar(title: const Text('البطارية البدنية'), actions: [
         IconButton(
@@ -272,7 +312,9 @@ class _TestsScreenState extends State<TestsScreen> {
             await Navigator.push(context, MaterialPageRoute(builder: (_) => const TestCatalogScreen()));
             await _loadAthletes();
             if (mounted) setState(() {
-              if (_visibleTests.isNotEmpty && !_visibleTests.contains(_test)) _test = _visibleTests.first;
+              _test = _visibleTests.isEmpty
+                  ? null
+                  : (_visibleTests.contains(_test) ? _test : _visibleTests.first);
             });
           },
         ),
@@ -293,6 +335,11 @@ class _TestsScreenState extends State<TestsScreen> {
                       'اختر المرحلة والاختبار، ثم سجل المحاولات. تحفظ النتائج بتاريخ القياس داخل سجل المصارع.',
                       style: TextStyle(color: Colors.blueGrey),
                     ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'تنبيه مسؤولية: اختيار الاختبار وطريقة تطبيقه وملاءمته لعمر اللاعب وحالته وخبرته، وتجهيز أدواته والإشراف على تنفيذه وتفسير نتائجه، مسؤولية المدرب. وجود الاختبار في التطبيق لا يعني تقنينه أو ملاءمته تلقائيًا لكل لاعب.',
+                      style: TextStyle(color: Colors.deepOrange),
+                    ),
                     const SizedBox(height: 16),
                     DropdownButtonFormField<Athlete>(
                       value: _selected,
@@ -309,7 +356,9 @@ class _TestsScreenState extends State<TestsScreen> {
                           .toList(),
                       onChanged: (value) => setState(() {
                         _selected = value;
-                        if (_visibleTests.isNotEmpty && !_visibleTests.contains(_test)) _test = _visibleTests.first;
+                        _test = _visibleTests.isEmpty
+                            ? null
+                            : (_visibleTests.contains(_test) ? _test : _visibleTests.first);
                         _clearInputs();
                       }),
                     ),
@@ -333,11 +382,10 @@ class _TestsScreenState extends State<TestsScreen> {
                           if (!_capacities.contains(_capacity) && _capacities.isNotEmpty) {
                             _capacity = _capacities.first;
                           }
-                          if (!_scopes.contains(_scope) && _scopes.isNotEmpty) {
-                            _scope = _scopes.first;
-                          }
-                          if (!_categories.contains(_category) && _categories.isNotEmpty) {
-                            _category = _categories.first;
+                          final options = _subcategoryOptions;
+                          if (!options.any((option) => option.name == _category)) {
+                            _scope = options.isEmpty ? '' : options.first.scope;
+                            _category = options.isEmpty ? '' : options.first.name;
                           }
                           _test = _visibleTests.isEmpty ? null : _visibleTests.first;
                           _clearInputs();
@@ -357,8 +405,9 @@ class _TestsScreenState extends State<TestsScreen> {
                         if (value == null) return;
                         setState(() {
                           _capacity = value;
-                          _scope = _scopes.isEmpty ? 'عامة' : _scopes.first;
-                          _category = _categories.isEmpty ? '' : _categories.first;
+                          final options = _subcategoryOptions;
+                          _scope = options.isEmpty ? '' : options.first.scope;
+                          _category = options.isEmpty ? '' : options.first.name;
                           _test = _visibleTests.isEmpty ? null : _visibleTests.first;
                           _clearInputs();
                         });
@@ -366,78 +415,59 @@ class _TestsScreenState extends State<TestsScreen> {
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
-                      value: _scopes.contains(_scope) ? _scope : (_scopes.isEmpty ? null : _scopes.first),
-                      decoration: const InputDecoration(
-                        labelText: 'التصنيف الفرعي',
-                        border: OutlineInputBorder(),
-                      ),
-                      items: _scopes.map((value) => DropdownMenuItem(value: value, child: Text(value))).toList(),
-                      onChanged: (value) {
-                        if (value == null) return;
-                        setState(() {
-                          _scope = value;
-                          _category = _categories.isEmpty ? '' : _categories.first;
-                          _test = _visibleTests.isEmpty ? null : _visibleTests.first;
-                          _clearInputs();
-                        });
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    if (branchOptions.isNotEmpty)
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('عناصر هذا التصنيف: ${branchOptions.join(' • ')}'),
-                              const SizedBox(height: 6),
-                              Text('وحدات القياس الشائعة حسب الاختبار: ${measurementUnits.join(' • ')}',
-                                style: const TextStyle(color: Colors.blueGrey)),
-                              const SizedBox(height: 4),
-                              const Text('الوحدة المسجلة فعليًا هي الوحدة المحددة في بروتوكول الاختبار المختار.',
-                                style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
-                            ],
-                          ),
-                        ),
-                      ),
-                    const SizedBox(height: 8),
-                    DropdownButtonFormField<String>(
-                      value: _categories.contains(_category) ? _category : (_categories.isEmpty ? null : _categories.first),
+                      value: subcategoryOptions.any((option) => option.label == _selectedSubcategoryLabel)
+                          ? _selectedSubcategoryLabel
+                          : (subcategoryOptions.isEmpty ? null : subcategoryOptions.first.label),
                       isExpanded: true,
                       decoration: const InputDecoration(
-                        labelText: 'القدرة الفرعية / مجال الاختبار',
+                        labelText: 'العنصر الفرعي',
+                        helperText: 'اختر عنصرًا فرعيًا من القائمة المعتمدة لهذا العنصر البدني.',
                         border: OutlineInputBorder(),
                       ),
-                      items: _categories.map((value) => DropdownMenuItem(value: value, child: Text(value))).toList(),
-                      onChanged: (value) {
-                        if (value == null) return;
-                        setState(() {
-                          _category = value;
-                          _test = _visibleTests.isEmpty ? null : _visibleTests.first;
-                          _clearInputs();
-                        });
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<_TestDefinition>(
-                      value: _visibleTests.contains(test) ? test : _visibleTests.first,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'الاختبار',
-                        border: OutlineInputBorder(),
-                      ),
-                      items: _visibleTests
-                          .map((item) => DropdownMenuItem(
-                                value: item,
-                                child: Text(item.name),
+                      items: subcategoryOptions
+                          .map((option) => DropdownMenuItem(
+                                value: option.label,
+                                child: Text(option.label),
                               ))
                           .toList(),
-                      onChanged: (value) => setState(() {
-                        _test = value;
-                        _clearInputs();
-                      }),
+                      onChanged: (value) {
+                        if (value == null) return;
+                        final selected = subcategoryOptions.firstWhere((option) => option.label == value);
+                        setState(() {
+                          _scope = selected.scope;
+                          _category = selected.name;
+                          _test = _visibleTests.isEmpty ? null : _visibleTests.first;
+                          _clearInputs();
+                        });
+                      },
                     ),
+                    const SizedBox(height: 12),
+                    if (visibleTests.isNotEmpty)
+                      DropdownButtonFormField<_TestDefinition>(
+                        value: visibleTests.contains(test) ? test : visibleTests.first,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'الاختبار المتاح لهذا النوع',
+                          border: OutlineInputBorder(),
+                        ),
+                        items: visibleTests
+                            .map((item) => DropdownMenuItem(
+                                  value: item,
+                                  child: Text(item.name),
+                                ))
+                            .toList(),
+                        onChanged: (value) => setState(() {
+                          _test = value;
+                          _clearInputs();
+                        }),
+                      )
+                    else
+                      const Card(
+                        child: Padding(
+                          padding: EdgeInsets.all(12),
+                          child: Text('لا يوجد اختبار مضاف لهذا النوع حتى الآن. يمكنك إضافته من إدارة الاختبارات المخصصة، وسيظهر هنا بعد ربطه بالتصنيف الصحيح.'),
+                        ),
+                      ),
                     if (test != null) ...[
                       const SizedBox(height: 12),
                       Card(
@@ -448,8 +478,11 @@ class _TestsScreenState extends State<TestsScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               if (test.custom) const Chip(label: Text('اختبار مخصص')),
-                              Text('وحدة القياس: ${test.unit}',
+                              Text('وحدة القياس المعتمدة لهذا الاختبار: ${test.unit}',
                                   style: const TextStyle(fontWeight: FontWeight.bold)),
+                              const SizedBox(height: 4),
+                              const Text('لا يمكن تغيير الوحدة من شاشة التسجيل؛ كل اختبار يحفظ نتيجته بوحدته المحددة في بطاقة الاختبار.',
+                                  style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
                               const SizedBox(height: 6),
                               Text('عدد المحاولات: ${test.attempts}'),
                               const SizedBox(height: 6),
@@ -468,7 +501,8 @@ class _TestsScreenState extends State<TestsScreen> {
                           controller: _attempts[i],
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
                           decoration: InputDecoration(
-                            labelText: 'المحاولة ${i + 1} (${test.unit})',
+                            labelText: 'المحاولة ${i + 1} — ${test.unit}',
+                            helperText: 'أدخل قيمة رقمية بوحدة هذا الاختبار فقط: ${test.unit}',
                             border: const OutlineInputBorder(),
                           ),
                         ),

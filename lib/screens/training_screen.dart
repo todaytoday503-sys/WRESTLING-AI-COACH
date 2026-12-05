@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../database/app_database.dart';
 import 'training_plan_builder_screen.dart';
 import '../widgets/training_compatibility_panel.dart';
+import '../widgets/training_session_execution_panel.dart';
+import '../widgets/training_unit_reference_table.dart';
 import 'program_objective_coverage_screen.dart';
 import 'demo_training_models_screen.dart';
 
@@ -616,34 +618,19 @@ class _TrainingScreenState extends State<TrainingScreen> {
   }
 
   Widget _unitReviewPanel(Map<String,Object?> unit) {
-    final status = unit['review_status']?.toString() ?? 'draft';
-    const labels = {'draft':'مسودة — لم تُرسل للمراجعة','pending_review':'قيد مراجعة المدرب','approved':'معتمدة من المدرب','rejected':'مرفوضة — تحتاج إلى تعديل'};
-    final approvedBy = unit['approved_by']?.toString();
-    final approvedAt = unit['approved_at']?.toString();
-    return Card(margin: const EdgeInsets.fromLTRB(10, 0, 10, 8), child: Padding(padding: const EdgeInsets.all(10), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Text('اعتماد الوحدة: ${labels[status] ?? status}', style: const TextStyle(fontWeight: FontWeight.bold)),
-      if (status == 'approved') Text('اعتمدها: ${approvedBy ?? '—'} • ${approvedAt == null ? '—' : _date(DateTime.parse(approvedAt).toLocal())}'),
-      if ((unit['review_notes']?.toString().trim().isNotEmpty ?? false)) Text('ملاحظات: ${unit['review_notes']}'),
-      Wrap(spacing: 8, runSpacing: 4, children: [
-        if (status != 'pending_review' && status != 'approved') OutlinedButton.icon(onPressed:()=>_unitReviewDialog(unit,'submit'), icon:const Icon(Icons.send), label:const Text('إرسال للمراجعة')),
-        if (status == 'pending_review') ...[
-          FilledButton.icon(onPressed:()=>_unitReviewDialog(unit,'approve'), icon:const Icon(Icons.verified), label:const Text('اعتماد المدرب')),
-          OutlinedButton.icon(onPressed:()=>_unitReviewDialog(unit,'reject'), icon:const Icon(Icons.close), label:const Text('رفض')),
-        ],
-      ]),
-      _approvalHistoryPanel('session', unit['id'] as int),
-      FutureBuilder<List<Map<String,Object?>>>(future:AppDatabase.instance.getTrainingSessionReviews(unit['id'] as int), builder:(context,snap) {
-        final history = snap.data ?? [];
-        if (history.isEmpty) return const SizedBox.shrink();
-        return ExpansionTile(tilePadding: EdgeInsets.zero, title:Text('سجل المراجعة (${history.length})'), children:history.map((r)=>ListTile(dense:true,
-          title:Text('${r['action'] == 'submitted' ? 'إرسال للمراجعة' : r['action'] == 'approved' ? 'اعتماد' : r['action'] == 'rejected' ? 'رفض' : 'إلغاء اعتماد'} — ${r['coach_name']}'),
-          subtitle:Text('${r['created_at']}${(r['notes']?.toString().isNotEmpty ?? false) ? ' • ${r['notes']}' : ''}'))).toList());
-      }),
-      const Text('أي تعديل على تدريبات الوحدة أو ترتيبها أو جرعاتها يلغي الاعتماد السابق تلقائيًا.', style: TextStyle(fontSize:12, color:Colors.blueGrey)),
-    ])));
+    return const Card(
+      margin: EdgeInsets.fromLTRB(10, 0, 10, 8),
+      child: Padding(
+        padding: EdgeInsets.all(10),
+        child: Text(
+          'تنبيه مسؤولية المدرب: لا يشترط اعتماد مسبق للوحدة. يتحمل المدرب مسؤولية مراجعة محتواها وملاءمة التدريبات والجرعات والشدة والتدرج للاعب قبل التطبيق.',
+          style: TextStyle(fontSize: 12, color: Colors.blueGrey),
+        ),
+      ),
+    );
   }
 
-  Future<void> _programReviewDialog(Map<String,Object?> program, String action) async {
+    Future<void> _programReviewDialog(Map<String,Object?> program, String action) async {
     final coach = TextEditingController();
     final notes = TextEditingController();
     bool acknowledgedRead = false;
@@ -700,48 +687,19 @@ class _TrainingScreenState extends State<TrainingScreen> {
   }
 
   Widget _programReviewPanel(Map<String,Object?> program) {
-    final status = program['review_status']?.toString() ?? 'draft';
-    const labels = {'draft':'مسودة — لم ترسل للمراجعة',
-      'pending_review':'قيد مراجعة المدرب','approved':'معتمد من المدرب',
-      'rejected':'مرفوض — يحتاج إلى تعديل'};
-    final approvedBy = program['approved_by']?.toString();
-    final approvedAt = program['approved_at']?.toString();
-    return Card(margin: const EdgeInsets.fromLTRB(8, 8, 8, 10), child: Padding(
-      padding: const EdgeInsets.all(10), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('اعتماد البرنامج: ${labels[status] ?? status}',
-          style: const TextStyle(fontWeight: FontWeight.bold)),
-        if (status == 'approved') Text('اعتمده: ${approvedBy ?? '—'} • ${approvedAt == null ? '—' : _date(DateTime.parse(approvedAt).toLocal())}'),
-        if ((program['review_notes']?.toString().trim().isNotEmpty ?? false))
-          Text('ملاحظات: ${program['review_notes']}'),
-        Wrap(spacing: 8, runSpacing: 4, children: [
-          if (status != 'pending_review' && status != 'approved')
-            OutlinedButton.icon(onPressed:()=>_programReviewDialog(program,'submit'),
-              icon:const Icon(Icons.send),label:const Text('إرسال البرنامج للمراجعة')),
-          if (status == 'pending_review') ...[
-            FilledButton.icon(onPressed:()=>_programReviewDialog(program,'approve'),
-              icon:const Icon(Icons.verified),label:const Text('اعتماد المدرب')),
-            OutlinedButton.icon(onPressed:()=>_programReviewDialog(program,'reject'),
-              icon:const Icon(Icons.close),label:const Text('رفض')),
-          ],
-        ]),
-        _approvalHistoryPanel('program', program['id'] as int),
-        FutureBuilder<List<Map<String,Object?>>>(future:AppDatabase.instance.getTrainingProgramReviews(program['id'] as int),
-          builder:(context,snap) {
-            final history = snap.data ?? [];
-            if (history.isEmpty) return const SizedBox.shrink();
-            return ExpansionTile(tilePadding: EdgeInsets.zero,
-              title:Text('سجل مراجعة البرنامج (${history.length})'),
-              children:history.map((r)=>ListTile(dense:true,
-                title:Text('${r['action'] == 'submitted' ? 'إرسال للمراجعة' : r['action'] == 'approved' ? 'اعتماد' : r['action'] == 'rejected' ? 'رفض' : 'إلغاء اعتماد'} — ${r['coach_name']}'),
-                subtitle:Text('${r['created_at']}${(r['notes']?.toString().isNotEmpty ?? false) ? ' • ${r['notes']}' : ''}'))).toList());
-          }),
-        const Text('لا يعتمد البرنامج إلا بعد اعتماد جميع وحداته. وأي إضافة أو حذف أو إعادة مراجعة لوحدة تابعة تلغي اعتماد البرنامج تلقائيًا.',
-          style: TextStyle(fontSize:12,color:Colors.blueGrey)),
-      ]),
-    ));
+    return const Card(
+      margin: EdgeInsets.fromLTRB(8, 8, 8, 10),
+      child: Padding(
+        padding: EdgeInsets.all(10),
+        child: Text(
+          'تنبيه مسؤولية المدرب: البرنامج متاح للمراجعة والتعديل والتطبيق دون اشتراط موافقة مسبقة داخل التطبيق. يتحمل المدرب مسؤولية التأكد من ملاءمة الخطة ووحداتها للاعبين ومتابعة استجابتهم وتعديل الأحمال عند الحاجة.',
+          style: TextStyle(fontSize: 12, color: Colors.blueGrey),
+        ),
+      ),
+    );
   }
 
-  Future<void> _deleteProgram(Map<String,Object?> p) async {
+    Future<void> _deleteProgram(Map<String,Object?> p) async {
     final yes = await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('حذف البرنامج'),content:Text('سيتم حذف البرنامج «' + (p['name'] as String) + '» ووحداته التابعة. هل تريد المتابعة؟'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حذف'))]));
     if (yes == true) { await AppDatabase.instance.deleteTrainingProgram(p['id'] as int); if(mounted)setState(_load); }
   }
@@ -792,7 +750,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
       if(rows.isEmpty)return ListView(padding:const EdgeInsets.all(12),children:[_demoModelsEntry(),const Card(child:Padding(padding:EdgeInsets.all(14),child:Text('لا توجد برامج تدريبية حقيقية مسجلة بعد. يمكنك استعراض النماذج التجريبية للتعرف على آلية التطبيق.')))]);
       return ListView(padding:const EdgeInsets.fromLTRB(12,12,12,90),children:[
         _demoModelsEntry(),
-        const Card(child:Padding(padding:EdgeInsets.all(12),child:Text('أنشئ البرنامج أولاً، ثم أضف وحداته وحدد المرحلة والهدف والزمن والشدة والمحتوى.'))),
+        const Card(child:Padding(padding:EdgeInsets.all(12),child:Text('أنشئ البرنامج ثم أضف وحداته وحدد المرحلة والهدف والزمن والشدة والمحتوى. لا يتطلب التطبيق موافقة مدرب مسبقة؛ مسؤولية اختيار التدريبات والاختبارات وملاءمتها للاعب تقع على المدرب.'))),
         ...rows.map((p)=>Card(child:ExpansionTile(
           key:PageStorageKey('program-' + p['id'].toString()),
           leading:const Icon(Icons.calendar_month),
@@ -822,43 +780,43 @@ class _TrainingScreenState extends State<TrainingScreen> {
               if(units.connectionState!=ConnectionState.done)return const LinearProgressIndicator();
               final list=units.data ?? [];
               if(list.isEmpty)return const Padding(padding:EdgeInsets.all(8),child:Text('لم تتم إضافة وحدات لهذا البرنامج بعد'));
-              return Column(children:list.map((u)=>Card(child:Column(children:[
+              return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children:[
+                Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), child: Text('إجمالي وحدات البرنامج: ${list.length} وحدة', style: const TextStyle(fontWeight: FontWeight.bold))),
+                ...list.asMap().entries.map((unitEntry) { final unitIndex = unitEntry.key; final u = unitEntry.value; return Card(child:Column(children:[
                 ListTile(
                   isThreeLine:true,
-                  leading:Checkbox(value:(u['completed'] as int? ?? 0)==1,onChanged:(v)=>_toggle(u,v ?? false)),
+                  leading:SizedBox(
+                    width:68,
+                    child:Column(mainAxisSize:MainAxisSize.min,children:[
+                      Checkbox(value:(u['completed'] as int? ?? 0)==1,onChanged:(v)=>_toggle(u,v ?? false)),
+                      Text((u['completed'] as int? ?? 0)==1?'نُفذت':'لم تنفذ',
+                        style:const TextStyle(fontSize:10,fontWeight:FontWeight.w600)),
+                    ]),
+                  ),
                   title:Text(_date(DateTime.parse(u['session_date'] as String).toLocal()) + ' — ' + (u['phase'] as String)),
-                  subtitle:Text((u['objective'] as String) + '\n' + u['duration_minutes'].toString() + ' دقيقة • شدة ' + (u['intensity'] as String) + '\n' + ((u['warmup_minutes'] != null && u['main_minutes'] != null && u['cooldown_minutes'] != null) ? 'الإحماء ${u['warmup_minutes']} د • الرئيسي ${u['main_minutes']} د • التهدئة ${u['cooldown_minutes']} د\n' : '') + (u['main_content'] as String)),
+                  subtitle:Text((u['objective'] as String) + '\n' + u['duration_minutes'].toString() + ' دقيقة • الشدة ' + (u['intensity'] as String)),
                   trailing:Wrap(children:[
                     IconButton(tooltip:'تعديل بيانات الوحدة',icon:const Icon(Icons.edit_outlined),onPressed:()=>_editSession(u)),
                     IconButton(tooltip:'حذف الوحدة',icon:const Icon(Icons.delete_outline),onPressed:()=>AppDatabase.instance.deleteTrainingSession(u['id'] as int).then((_){if(mounted)setState(_load);})),
                   ]),
                 ),
                 _unitReviewPanel(u),
+
                 FutureBuilder<List<Map<String,Object?>>>(future:AppDatabase.instance.getSessionExercises(u['id'] as int),builder:(context, exSnap) {
                   if (exSnap.connectionState != ConnectionState.done) return const LinearProgressIndicator();
                   if (exSnap.hasError) return Text('تعذر تحميل تدريبات الوحدة: ${exSnap.error}');
                   final attached = exSnap.data ?? [];
                   return Padding(padding:const EdgeInsets.fromLTRB(12,0,12,8),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-                    if(attached.isNotEmpty) _unitExerciseSummary(attached),
+                    TrainingUnitReferenceTable(session: u, exercises: attached, unitNumber: unitIndex + 1),
+
                     if(attached.isNotEmpty) ...attached.asMap().entries.map((entry) {
                       final index = entry.key, e = entry.value;
                       return Card(margin: const EdgeInsets.symmetric(vertical: 3), child: ListTile(
                         dense:true, leading:CircleAvatar(radius:14,child:Text('${index + 1}')),
                         title:Text(e['exercise_name'] as String),
                         subtitle:Text(
-                          [
-                            'التصنيف: ${e['category'] ?? '—'}',
-                            'الموقف المصارعي: ${e['wrestling_situation']?.toString().trim().isNotEmpty == true ? e['wrestling_situation'] : 'غير محدد'}',
-                            'التركيز الفني: ${e['technical_focus']?.toString().trim().isNotEmpty == true ? e['technical_focus'] : 'غير محدد'}',
-                            'الجرعة: ${e['sets'] ?? '—'} مجموعات • ${e['reps'] ?? '—'} تكرارات • عمل ${e['work_seconds'] ?? '—'} ث • راحة ${e['rest_seconds'] ?? '—'} ث • شدة ${e['intensity'] ?? '—'}',
-                            if (e['objective_link']?.toString().trim().isNotEmpty == true) 'الهدف: ${e['objective_link']}',
-                            if (e['individual_athlete_names']?.toString().trim().isNotEmpty == true) 'تدريب فردي للمصارعين: ${e['individual_athlete_names']}' else 'النطاق: تدريب مشترك',
-                            if (e['execution_steps']?.toString().trim().isNotEmpty == true) 'طريقة الأداء: ${e['execution_steps']}',
-                            if (e['dosage_notes']?.toString().trim().isNotEmpty == true) 'ملاحظات الجرعة بالمكتبة: ${e['dosage_notes']}',
-                            if (e['safety_notes']?.toString().trim().isNotEmpty == true) 'السلامة: ${e['safety_notes']}',
-                            if (e['source_title']?.toString().trim().isNotEmpty == true) 'المرجع: ${e['source_title']} — ${e['source_author'] ?? ''} (${e['source_year'] ?? 'د.ت'}) — الصفحة/القسم: ${e['source_page'] ?? 'غير محدد'}',
-                          ].join('\\n'),
-                          maxLines: 9,
+                          'التصنيف: ${e['category'] ?? '—'} • الجرعة المسجلة: ${e['sets'] ?? '—'} مجموعات / ${e['reps'] ?? '—'} تكرارات',
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
                         trailing:PopupMenuButton<String>(onSelected:(action) async {
@@ -882,10 +840,17 @@ class _TrainingScreenState extends State<TrainingScreen> {
                         ]),
                       ));
                     }),
-                    Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()=>_addExerciseToSession(u),icon:const Icon(Icons.add),label:const Text('إضافة تدريب من المكتبة المعتمدة'))),
+                    Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()=>_addExerciseToSession(u),icon:const Icon(Icons.add),label:const Text('إضافة تدريب من مكتبة التدريبات'))),
                   ]));
                 }),
-              ]))).toList());
+                TrainingSessionExecutionPanel(
+                  key: ValueKey('execution-${u['id']}'),
+                  session: u,
+                  onSaved: () { if (mounted) setState(_load); },
+                ),
+
+              ])); }),
+              ]);
             }),
           ],
         ))),

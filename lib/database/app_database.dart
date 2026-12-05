@@ -5,6 +5,8 @@ import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../models/athlete.dart';
+import '../data/exercise_library_seed.dart';
+import '../data/wrestling_research_reference_seed.dart';
 import '../services/training_compatibility_engine.dart';
 
 class AppDatabase {
@@ -19,7 +21,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach.db');
     _database = await openDatabase(
       dbPath,
-      version: 29,
+      version: 31,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -35,6 +37,7 @@ class AppDatabase {
         await _ensureSessionReviewColumns(db);
         await _ensureProgramReviewColumns(db);
         await _ensureSessionTimingColumns(db);
+        await _ensureSessionExecutionColumns(db);
         await _ensureReferenceFileColumns(db);
         await _ensureApprovalSnapshotColumns(db);
         await _ensureApprovalHistoryTable(db);
@@ -45,6 +48,8 @@ class AppDatabase {
     await ensureTrainingCapacityDefaults();
     await ensureDemoDataset();
     await ensureReferenceCatalogEntries();
+    await ensureResearchReferenceDefaults();
+    await ensureStrengthExerciseDefaults();
     return _database!;
   }
 
@@ -64,6 +69,27 @@ class AppDatabase {
         seed_key TEXT NOT NULL, entity_type TEXT NOT NULL,
         entity_id INTEGER NOT NULL, created_at TEXT NOT NULL,
         PRIMARY KEY(seed_key, entity_type, entity_id)
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS demo_cycle_runs(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        athlete_id INTEGER NOT NULL,
+        athlete_name TEXT NOT NULL,
+        wrestling_style TEXT NOT NULL,
+        model_title TEXT NOT NULL,
+        model_snapshot_json TEXT NOT NULL,
+        selected_goals_json TEXT NOT NULL,
+        rpe REAL NOT NULL CHECK(rpe >= 0 AND rpe <= 10),
+        actual_duration_minutes INTEGER NOT NULL CHECK(actual_duration_minutes > 0),
+        session_load REAL NOT NULL,
+        selected_test_name TEXT,
+        baseline_value REAL,
+        follow_up_value REAL,
+        comparison_json TEXT,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(athlete_id) REFERENCES athletes(id) ON DELETE CASCADE
       )
     ''');
     await db.execute('''
@@ -190,6 +216,7 @@ class AppDatabase {
     ''');
 
     await _ensureApprovalHistoryTable(db);
+    await _ensureSessionExecutionColumns(db);
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS training_methodology_templates(
@@ -706,6 +733,24 @@ class AppDatabase {
     }
   }
 
+  Future<void> _ensureSessionExecutionColumns(DatabaseExecutor db) async {
+    final rows = await db.rawQuery('PRAGMA table_info(training_sessions)');
+    final columns = rows.map((row) => row['name'] as String).toSet();
+    const additions = <String, String>{
+      'actual_intensity': 'TEXT',
+      'actual_duration_minutes': 'INTEGER',
+      'actual_session_load': 'REAL',
+      'execution_notes': 'TEXT',
+      'next_session_recommendation': 'TEXT',
+      'execution_recorded_at': 'TEXT',
+    };
+    for (final entry in additions.entries) {
+      if (!columns.contains(entry.key)) {
+        await db.execute('ALTER TABLE training_sessions ADD COLUMN ${entry.key} ${entry.value}');
+      }
+    }
+  }
+
   Future<void> _ensureApprovalHistoryTable(DatabaseExecutor db) async {
     // Keep historical audit records independent from editable program rows.
     await db.execute('''
@@ -962,7 +1007,7 @@ class AppDatabase {
         'is_active':active ? 1 : 0,'updated_at':DateTime.now().toIso8601String(),
       }, where:'id = ?', whereArgs:[id]);
 
-  /// Test-to-capacity links remain descriptive until a reviewer verifies the
+  /// Test-to-capacity links remain descriptive until their evidence is verified.
   /// protocol, age/style fit, evidence source, and interpretation method.
   Future<int> addTestCapacityMapping({
     required String testName,
@@ -1301,6 +1346,7 @@ class AppDatabase {
     final knowledgeRuleChangeLog = await db.query('knowledge_rule_change_log', orderBy: 'id');
     final exerciseKnowledgeLinks = await db.query('exercise_knowledge_links', orderBy: 'id');
     final demoSeedRegistry = await db.query('demo_seed_registry', orderBy: 'seed_key, entity_type, entity_id');
+    final demoCycleRuns = await db.query('demo_cycle_runs', orderBy: 'id');
     final trainingCapacities = await db.query('training_capacity_catalog', orderBy: 'id');
     final trainingCapacityChangeLog = await db.query('training_capacity_change_log', orderBy: 'id');
     final customTests = await db.query('custom_test_catalog', orderBy: 'id');
@@ -1334,6 +1380,7 @@ class AppDatabase {
       'knowledge_rule_change_log': knowledgeRuleChangeLog,
       'exercise_knowledge_links': exerciseKnowledgeLinks,
       'demo_seed_registry': demoSeedRegistry,
+      'demo_cycle_runs': demoCycleRuns,
       'training_capacity_catalog': trainingCapacities,
       'training_capacity_change_log': trainingCapacityChangeLog,
       'custom_test_catalog': customTests,
@@ -1406,6 +1453,7 @@ class AppDatabase {
     final knowledgeRuleChangeLog = decoded['knowledge_rule_change_log'] == null ? <Map<String, Object?>>[] : rows('knowledge_rule_change_log');
     final exerciseKnowledgeLinks = decoded['exercise_knowledge_links'] == null ? <Map<String, Object?>>[] : rows('exercise_knowledge_links');
     final demoSeedRegistry = decoded['demo_seed_registry'] == null ? <Map<String, Object?>>[] : rows('demo_seed_registry');
+    final demoCycleRuns = decoded['demo_cycle_runs'] == null ? <Map<String, Object?>>[] : rows('demo_cycle_runs');
     final trainingCapacities = decoded['training_capacity_catalog'] == null ? <Map<String, Object?>>[] : rows('training_capacity_catalog');
     final trainingCapacityChangeLog = decoded['training_capacity_change_log'] == null ? <Map<String, Object?>>[] : rows('training_capacity_change_log');
     final customTests = decoded['custom_test_catalog'] == null ? <Map<String, Object?>>[] : rows('custom_test_catalog');
@@ -1434,6 +1482,9 @@ class AppDatabase {
       await txn.delete('training_program_reviews');
       await txn.delete('training_sessions');
       await txn.delete('training_programs');
+      // Demo cycle runs reference athletes; remove them before deleting
+      // athlete rows so backup restoration works with foreign keys enabled.
+      await txn.delete('demo_cycle_runs');
       await txn.delete('test_records');
       await txn.delete('weight_records');
       await txn.delete('athletes');
@@ -1448,6 +1499,9 @@ class AppDatabase {
       }
       for (final row in athletes) {
         await txn.insert('athletes', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final row in demoCycleRuns) {
+        await txn.insert('demo_cycle_runs', row, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       for (final row in demoSeedRegistry) {
         await txn.insert('demo_seed_registry', row, conflictAlgorithm: ConflictAlgorithm.replace);
@@ -1678,11 +1732,53 @@ class AppDatabase {
           'authors': source['authors'] ?? 'بيانات المؤلف تحتاج تحققًا من المصدر',
           'reference_type': source['type'],
           'topic': source['topic'],
+          'publication_year': int.tryParse(source['year'] ?? ''),
+          'doi': source['doi'],
+          'source_url': source['url'],
           'file_name': fileName,
           'processing_status': 'metadata_only',
           'extracted_character_count': 0,
           'review_status': 'pending_review',
           'quality_notes': source['qualityNotes'] ?? 'سجل فهرسة أولي. لم يتم إرفاق محتوى الملف أو استخراج صفحاته أو التحقق من بيانات النشر. لا يستخدم كدليل معتمد.',
+          'created_at': now,
+          'updated_at': now,
+        });
+      }
+    });
+  }
+
+
+  /// Adds DOI-deduplicated research references from the literature review.
+  /// All imported records remain pending_review until checked in the app.
+  Future<void> ensureResearchReferenceDefaults() async {
+    final db = _database!;
+    final now = DateTime.now().toIso8601String();
+    await db.transaction((txn) async {
+      for (final source in wrestlingResearchReferenceSeed) {
+        final doi = source['doi']?.toString();
+        final title = source['title']!.toString();
+        final topic = source['topic']!.toString();
+        final existing = await txn.query('scientific_references',
+          columns: ['id'],
+          where: doi != null && doi.isNotEmpty
+              ? 'doi = ?'
+              : 'title = ? AND topic = ?',
+          whereArgs: doi != null && doi.isNotEmpty ? [doi] : [title, topic],
+          limit: 1);
+        if (existing.isNotEmpty) continue;
+        await txn.insert('scientific_references', {
+          'title': title,
+          'authors': source['authors'] ?? 'بيانات المؤلفين تحتاج استكمالاً من الناشر',
+          'publication_year': source['year'],
+          'reference_type': source['type'] ?? 'بحث محكم',
+          'topic': topic,
+          'doi': doi,
+          'source_url': doi == null ? null : 'https://doi.org/$doi',
+          'wrestling_relevance': topic,
+          'quality_notes': source['qualityNotes'],
+          'processing_status': 'metadata_only',
+          'extracted_character_count': 0,
+          'review_status': 'pending_review',
           'created_at': now,
           'updated_at': now,
         });
@@ -1903,10 +1999,6 @@ class AppDatabase {
     String? coachNote,
   }) async {
     final db = await database;
-    final exercises = await db.query('exercise_library',
-      columns: ['id'], where: "id = ? AND review_status = 'coach_approved'",
-      whereArgs: [exerciseId], limit: 1);
-    if (exercises.isEmpty) throw StateError('يجب اعتماد التدريب من المدرب أولاً');
     final rules = await db.query('knowledge_rules',
       columns: ['id'], where: "id = ? AND review_status = 'approved'",
       whereArgs: [ruleId], limit: 1);
@@ -2186,6 +2278,54 @@ class AppDatabase {
         where: 'rule_id = ?', whereArgs: [ruleId],
         orderBy: 'created_at DESC, id DESC');
 
+  /// Idempotently adds the initial strength seed and the user's 100-drill batch.
+  /// User-provided doses remain proposals, never validated norms.
+  Future<void> ensureStrengthExerciseDefaults() async {
+    final db = _database!;
+    final now = DateTime.now().toIso8601String();
+    await db.transaction((txn) async {
+      for (final item in exerciseLibrarySeed) {
+        final name = item['name']!.toString();
+        final sourceTitle = item['source_title']?.toString() ?? 'مكتبة تدريبات القوة والمصارعة';
+        final existing = await txn.query(
+          'exercise_library',
+          columns: ['id'],
+          where: 'exercise_name = ? AND source_title = ?',
+          whereArgs: [name, sourceTitle],
+          limit: 1,
+        );
+        if (existing.isNotEmpty) continue;
+        await txn.insert('exercise_library', {
+          'exercise_name': name,
+          'category': item['category']?.toString() ?? 'قدرات بدنية عامة',
+          'description': item['description'],
+          'execution_steps': item['steps'],
+          'target_capacities': item['targets'],
+          'age_group': item['age'] ?? 'براعم وناشئون',
+          'wrestling_style': item['style'] ?? 'كلاهما',
+          'equipment': item['equipment'],
+          'dosage_notes': item['dosage'],
+          'safety_notes': item['safety'],
+          'source_title': sourceTitle,
+          'source_author': item['source_author'] ?? 'محتوى مقدم من المستخدم',
+          'source_year': item['source_year'],
+          'source_page': item['source_page'] ?? 'غير منطبق — مادة مقدمة من المستخدم',
+          'source_url': item['source_url'],
+          'review_status': 'needs_review',
+          'coach_notes': item['coach_notes'] ?? 'جرعات أولية واردة في المادة المقدمة؛ لم يتم التحقق من مرجع منشور أو تقنين الجرعة. تستخدم كاقتراحات قابلة للتعديل وليست معايير إلزامية.',
+          'wrestling_situation': item['situation'],
+          'technical_focus': item['focus'],
+          'common_errors': item['errors'],
+          'progression': item['progression'],
+          'regression': item['regression'],
+          'contraindications': item['contra'],
+          'created_at': now,
+          'updated_at': now,
+        });
+      }
+    });
+  }
+
   /// New entries remain unreviewed until a coach verifies the source and content.
   Future<int> addExerciseLibraryEntry({
     required String exerciseName, required String category,
@@ -2389,10 +2529,8 @@ class AppDatabase {
   }) async {
     final db = await database;
     final exercise = await db.query('exercise_library',
-      columns: ['id','review_status'], where: 'id = ?', whereArgs: [exerciseId], limit: 1);
-    if (exercise.isEmpty || exercise.first['review_status'] != 'coach_approved') {
-      throw StateError('لا يمكن ربط تدريب بالوحدة قبل اعتماد المدرب له');
-    }
+      columns: ['id'], where: 'id = ?', whereArgs: [exerciseId], limit: 1);
+    if (exercise.isEmpty) throw StateError('التدريب غير موجود في المكتبة');
     return db.transaction((txn) async {
       final result = await txn.insert('session_exercises', {
         'session_id': sessionId, 'exercise_id': exerciseId, 'order_index': orderIndex,
@@ -2422,7 +2560,7 @@ class AppDatabase {
         ORDER BY se.order_index ASC, se.id ASC
       ''', [sessionId]);
 
-  /// Assigns an already approved unit exercise to specific athletes using
+  /// Assigns a library exercise to specific athletes using
   /// their coach-selected individual objectives in the same program.
   /// Passing an empty map clears all individual assignments and makes the
   /// exercise shared again.
@@ -2441,9 +2579,6 @@ class AppDatabase {
       ''', [sessionExerciseId]);
       if (linked.isEmpty) throw StateError('التدريب المرتبط بالوحدة غير موجود');
       final row = linked.first;
-      if (row['review_status'] != 'coach_approved') {
-        throw StateError('لا يمكن تخصيص تدريب غير معتمد من المدرب');
-      }
       final sessionId = row['session_id'] as int;
       final programId = row['program_id'] as int;
 
@@ -2832,15 +2967,8 @@ class AppDatabase {
       orderBy: 'session_date ASC, id ASC');
     if (units.isEmpty) issues.add('يجب إضافة وحدة تدريبية واحدة على الأقل');
     for (final unit in units) {
-      if (unit['review_status'] != 'approved') {
-        issues.add('الوحدة بتاريخ ${unit['session_date']} لم تعتمد من المدرب');
-        continue;
-      }
-      final saved = unit['approved_content_snapshot']?.toString();
-      if (saved == null || saved.isEmpty ||
-          saved != await _sessionApprovalSnapshot(txn, unit['id'] as int)) {
-        issues.add('تغير محتوى الوحدة بتاريخ ${unit['session_date']} بعد اعتمادها؛ أعد مراجعتها أولاً');
-      }
+      final details = await _getSessionReviewIssues(txn, unit['id'] as int);
+      issues.addAll(details.map((issue) => 'الوحدة بتاريخ ${unit['session_date']}: $issue'));
     }
     return issues;
   }
@@ -3049,15 +3177,11 @@ class AppDatabase {
       WHERE se.session_id = ?
       ORDER BY se.order_index ASC, se.id ASC
     ''', [sessionId]);
-    if (exercises.isEmpty) issues.add('يجب إضافة تدريب واحد معتمد على الأقل');
+    if (exercises.isEmpty) issues.add('يجب إضافة تدريب واحد على الأقل');
     for (final e in exercises) {
-      final name = e['exercise_name']?.toString() ?? 'تدريب';
-      if (e['exercise_review_status'] != 'coach_approved') {
-        issues.add('التدريب «$name» لم يعد معتمدًا من المدرب');
-      }
-      if (e['objective_link']?.toString().trim().isNotEmpty != true) issues.add('حدد ارتباط تدريب «$name» بهدف الوحدة');
-      if (e['wrestling_situation']?.toString().trim().isNotEmpty != true) issues.add('حدد الموقف المصارعي لتدريب «$name»');
-      if (e['technical_focus']?.toString().trim().isNotEmpty != true) issues.add('حدد التركيز الفني لتدريب «$name»');
+      if (e['objective_link']?.toString().trim().isNotEmpty != true) issues.add('حدد ارتباط تدريب «${e['exercise_name'] ?? 'تدريب'}» بهدف الوحدة');
+      if (e['wrestling_situation']?.toString().trim().isNotEmpty != true) issues.add('حدد الموقف المصارعي لتدريب «${e['exercise_name'] ?? 'تدريب'}»');
+      if (e['technical_focus']?.toString().trim().isNotEmpty != true) issues.add('حدد التركيز الفني لتدريب «${e['exercise_name'] ?? 'تدريب'}»');
     }
     final assignments = await txn.rawQuery('''
       SELECT sea.athlete_id, sea.objective_name, a.name AS athlete_name
@@ -3164,32 +3288,59 @@ class AppDatabase {
   Future<int> updateTrainingSessionStatus(int id, {required bool completed}) async {
     final db = await database;
     if (!completed) {
-      return db.update('training_sessions', {'completed': 0},
-        where: 'id = ?', whereArgs: [id]);
+      return db.update('training_sessions', {
+        'completed': 0,
+        'actual_intensity': null,
+        'actual_rpe': null,
+        'actual_duration_minutes': null,
+        'actual_session_load': null,
+        'execution_recorded_at': null,
+      }, where: 'id = ?', whereArgs: [id]);
     }
-    final result = await db.transaction((txn) async {
+    return db.transaction((txn) async {
       final rows = await txn.query('training_sessions',
-        columns: ['program_id','review_status'],
-        where: 'id = ?', whereArgs: [id], limit: 1);
+        columns: ['id'], where: 'id = ?', whereArgs: [id], limit: 1);
       if (rows.isEmpty) throw StateError('الوحدة التدريبية غير موجودة');
-      final programId = rows.first['program_id'] as int;
-      final program = await txn.query('training_programs',
-        columns: ['review_status'],
-        where: 'id = ?', whereArgs: [programId], limit: 1);
-      if (program.isEmpty || program.first['review_status'] != 'approved' ||
-          rows.first['review_status'] != 'approved') {
-        throw StateError('لا يمكن تسجيل تنفيذ الوحدة قبل اعتماد البرنامج والوحدة من المدرب');
-      }
-      if (!await _approvalSnapshotsMatch(txn, programId, id)) {
-        await _invalidateSessionReview(txn, id);
-        return -1;
-      }
       return txn.update('training_sessions', {'completed': 1},
         where: 'id = ?', whereArgs: [id]);
     });
-    if (result == -1) {
-      throw StateError('تغير محتوى البرنامج أو الوحدة بعد المراجعة؛ أُلغي الاعتماد ويلزم إعادة مراجعة المدرب.');
+  }
+
+  /// Saves the post-session execution review directly on its training unit.
+  /// RPE × actual duration remains the session-load calculation used by WAC.
+  Future<int> saveTrainingSessionExecution({
+    required int sessionId,
+    required bool completed,
+    String? actualIntensity,
+    double? actualRpe,
+    int? actualDurationMinutes,
+    String? executionNotes,
+    String? nextSessionRecommendation,
+  }) async {
+    if (completed && (actualRpe == null || actualRpe < 1 || actualRpe > 10)) {
+      throw ArgumentError('أدخل الجهد المدرك من 1 إلى 10 للوحدة المنفذة');
     }
+    if (completed && (actualDurationMinutes == null || actualDurationMinutes <= 0)) {
+      throw ArgumentError('أدخل مدة التنفيذ الفعلية بالدقائق');
+    }
+    if (actualRpe != null && (actualRpe < 0 || actualRpe > 10)) {
+      throw ArgumentError('قيمة الجهد المدرك يجب أن تكون بين 0 و10');
+    }
+    if (actualDurationMinutes != null && actualDurationMinutes <= 0) {
+      throw ArgumentError('مدة التنفيذ الفعلية يجب أن تكون أكبر من صفر');
+    }
+    final db = await database;
+    final result = await db.update('training_sessions', {
+      'completed': completed ? 1 : 0,
+      'actual_intensity': completed ? actualIntensity : null,
+      'actual_rpe': completed ? actualRpe : null,
+      'actual_duration_minutes': completed ? actualDurationMinutes : null,
+      'actual_session_load': completed ? actualRpe! * actualDurationMinutes! : null,
+      'execution_notes': executionNotes?.trim(),
+      'next_session_recommendation': nextSessionRecommendation?.trim(),
+      'execution_recorded_at': DateTime.now().toIso8601String(),
+    }, where: 'id = ?', whereArgs: [sessionId]);
+    if (result == 0) throw StateError('الوحدة التدريبية غير موجودة');
     return result;
   }
 
@@ -3207,6 +3358,76 @@ class AppDatabase {
   }
 
 
+  /// Persists a demonstration-only scenario separately from real training records.
+  /// It never creates a real program, session, assessment, or training-load record.
+  Future<int> saveDemoCycleRun({
+    required int athleteId,
+    required String athleteName,
+    required String wrestlingStyle,
+    required String modelTitle,
+    required Map<String, Object> modelSnapshot,
+    required List<String> selectedGoals,
+    required double rpe,
+    required int actualDurationMinutes,
+    String? selectedTestName,
+    double? baselineValue,
+    double? followUpValue,
+    Map<String, Object?>? comparison,
+  }) async {
+    if (rpe < 0 || rpe > 10) throw ArgumentError('يجب أن تكون قيمة RPE بين 0 و10');
+    if (actualDurationMinutes <= 0) throw ArgumentError('مدة الوحدة الفعلية يجب أن تكون أكبر من صفر');
+    if ((baselineValue == null) != (followUpValue == null)) {
+      throw ArgumentError('يجب حفظ القياس السابق واللاحق معًا أو تركهما فارغين');
+    }
+    if ((baselineValue != null || followUpValue != null) &&
+        (selectedTestName == null || selectedTestName.trim().isEmpty)) {
+      throw ArgumentError('حدد اسم الاختبار قبل حفظ المقارنة');
+    }
+    final db = await database;
+    // Do not allow a real roster athlete to be written into the demo-only
+    // history. Membership in the explicit demo seed registry is mandatory.
+    final athlete = await db.rawQuery('''
+      SELECT a.id
+      FROM athletes a
+      INNER JOIN demo_seed_registry r ON r.entity_id = a.id
+      WHERE a.id = ? AND r.seed_key = ? AND r.entity_type = ?
+      LIMIT 1
+    ''', [athleteId, _demoSeedKey, 'athlete']);
+    if (athlete.isEmpty) {
+      throw StateError('لا يمكن حفظ سيناريو إلا لمصارع موجود في مجموعة البيانات التجريبية المعزولة.');
+    }
+    return db.insert('demo_cycle_runs', {
+      'athlete_id': athleteId,
+      'athlete_name': athleteName,
+      'wrestling_style': wrestlingStyle,
+      'model_title': modelTitle,
+      'model_snapshot_json': jsonEncode(modelSnapshot),
+      'selected_goals_json': jsonEncode(selectedGoals),
+      'rpe': rpe,
+      'actual_duration_minutes': actualDurationMinutes,
+      'session_load': rpe * actualDurationMinutes,
+      'selected_test_name': selectedTestName,
+      'baseline_value': baselineValue,
+      'follow_up_value': followUpValue,
+      'comparison_json': comparison == null ? null : jsonEncode(comparison),
+      'created_at': DateTime.now().toIso8601String(),
+    });
+  }
+
+  Future<List<Map<String, Object?>>> getDemoCycleRuns({int limit = 30}) async {
+    final safeLimit = limit.clamp(1, 200);
+    return (await database).rawQuery('''
+      SELECT d.*
+      FROM demo_cycle_runs d
+      INNER JOIN demo_seed_registry r
+        ON r.entity_id = d.athlete_id
+       AND r.seed_key = ?
+       AND r.entity_type = 'athlete'
+      ORDER BY d.created_at DESC, d.id DESC
+      LIMIT ?
+    ''', [_demoSeedKey, safeLimit]);
+  }
+
   /// Saves the athlete's post-session rating of perceived exertion (0-10).
   /// Internal session load = session RPE × actual duration in minutes.
   Future<int> saveTrainingLoad({
@@ -3220,12 +3441,10 @@ class AppDatabase {
     if (actualDurationMinutes <= 0) throw ArgumentError('مدة الوحدة الفعلية يجب أن تكون أكبر من صفر');
     final db = await database;
     final now = DateTime.now().toIso8601String();
-    final result = await db.transaction((txn) async {
+    return db.transaction((txn) async {
       final sessions = await txn.rawQuery('''
-        SELECT s.review_status AS session_status,
-               s.completed AS completed,
+        SELECT s.completed AS completed,
                s.program_id AS program_id,
-               p.review_status AS program_status,
                EXISTS(
                  SELECT 1 FROM training_program_athletes pa
                  WHERE pa.program_id = s.program_id AND pa.athlete_id = ?
@@ -3239,15 +3458,8 @@ class AppDatabase {
       if ((session['athlete_is_rostered'] as int? ?? 0) != 1) {
         throw StateError('هذا المصارع غير مسجل ضمن قائمة مصارعي البرنامج المرتبط بهذه الوحدة');
       }
-      if (session['program_status'] != 'approved' || session['session_status'] != 'approved') {
-        throw StateError('لا يمكن تسجيل الحمل قبل اعتماد البرنامج والوحدة من المدرب');
-      }
       if ((session['completed'] as int? ?? 0) != 1) {
         throw StateError('يجب تسجيل الوحدة كمكتملة بعد تنفيذها قبل إدخال الحمل التدريبي');
-      }
-      if (!await _approvalSnapshotsMatch(txn, session['program_id'] as int, sessionId)) {
-        await _invalidateSessionReview(txn, sessionId);
-        return -1;
       }
       return txn.insert('training_load_records', {
         'session_id': sessionId,
@@ -3259,10 +3471,6 @@ class AppDatabase {
         'recorded_at': now,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
     });
-    if (result == -1) {
-      throw StateError('محتوى البرنامج أو الوحدة تغير بعد الاعتماد؛ أُلغي الاعتماد ويلزم إعادة المراجعة قبل تسجيل الحمل.');
-    }
-    return result;
   }
 
   Future<List<Map<String, Object?>>> getAthleteTrainingLoads(int athleteId, {int limit = 30}) async {

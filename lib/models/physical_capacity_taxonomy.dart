@@ -24,13 +24,14 @@ class PhysicalCapacityTaxonomy {
   ];
 
   static const Map<String, List<String>> branches = {
-    'القوة العضلية': ['عامة', 'خاصة بالمصارعة'],
-    'التحمل': ['عامة', 'خاصة بالمصارعة'],
-    'السرعة': ['عامة', 'خاصة بالمصارعة'],
-    'الرشاقة': ['عامة', 'خاصة بالمصارعة'],
-    'المرونة': ['عامة', 'خاصة بالمصارعة'],
+    'القوة العضلية': ['القوة القصوى', 'القوة المميزة بالسرعة (القدرة العضلية)', 'تحمل القوة'],
+    'التحمل': ['التحمل العام', 'التحمل الخاص'],
+    'السرعة': ['سرعة رد الفعل', 'السرعة الحركية', 'السرعة الانتقالية'],
+    'الرشاقة': ['الرشاقة العامة', 'الرشاقة الخاصة بالمصارعة'],
+    'المرونة': ['المرونة الخاصة الإيجابية', 'المرونة الخاصة السلبية'],
   };
 
+  // Legacy test-category names are mapped to the user's approved five-capacity hierarchy.
   static const Map<String, PhysicalCapacityBranch> _categories = {
     'القدرة العضلية العامة': PhysicalCapacityBranch(
       capacity: 'القوة العضلية', scope: 'عامة', subcategory: 'القوة المميزة بالسرعة (القدرة العضلية)'),
@@ -39,25 +40,55 @@ class PhysicalCapacityTaxonomy {
     'تحمل القوة العامة': PhysicalCapacityBranch(
       capacity: 'القوة العضلية', scope: 'عامة', subcategory: 'تحمل القوة'),
     'القوة الخاصة بالمصارعة': PhysicalCapacityBranch(
-      capacity: 'القوة العضلية', scope: 'خاصة بالمصارعة', subcategory: 'القوة الخاصة بالمصارعة'),
+      capacity: 'القوة العضلية', scope: 'خاصة بالمصارعة', subcategory: 'القوة القصوى'),
     'السرعة العامة': PhysicalCapacityBranch(
-      capacity: 'السرعة', scope: 'عامة', subcategory: 'سرعة رد الفعل والسرعة الحركية والانتقالية'),
+      capacity: 'السرعة', scope: 'عامة', subcategory: 'السرعة الانتقالية'),
+    'سرعة رد الفعل العامة': PhysicalCapacityBranch(
+      capacity: 'السرعة', scope: 'عامة', subcategory: 'سرعة رد الفعل'),
+    'السرعة الحركية العامة': PhysicalCapacityBranch(
+      capacity: 'السرعة', scope: 'عامة', subcategory: 'السرعة الحركية'),
+    'السرعة الانتقالية العامة': PhysicalCapacityBranch(
+      capacity: 'السرعة', scope: 'عامة', subcategory: 'السرعة الانتقالية'),
     'السرعة والرشاقة الخاصة': PhysicalCapacityBranch(
-      capacity: 'السرعة', scope: 'خاصة بالمصارعة', subcategory: 'سرعة تنفيذ المهارة والتحرك في وضع المصارعة'),
+      capacity: 'الرشاقة', scope: 'خاصة بالمصارعة', subcategory: 'الرشاقة الخاصة بالمصارعة'),
     'القدرة الخاصة بالمصارعة': PhysicalCapacityBranch(
-      capacity: 'السرعة', scope: 'خاصة بالمصارعة', subcategory: 'سرعة تنفيذ المهارة'),
+      capacity: 'السرعة', scope: 'خاصة بالمصارعة', subcategory: 'السرعة الحركية'),
     'الرشاقة العامة': PhysicalCapacityBranch(
-      capacity: 'الرشاقة', scope: 'عامة', subcategory: 'تغيير الاتجاه والتوافق الحركي'),
+      capacity: 'الرشاقة', scope: 'عامة', subcategory: 'الرشاقة العامة'),
     'التوازن والتوافق': PhysicalCapacityBranch(
-      capacity: 'الرشاقة', scope: 'عامة', subcategory: 'التوازن والتوافق الحركي'),
+      capacity: 'الرشاقة', scope: 'عامة', subcategory: 'الرشاقة العامة'),
     'المرونة': PhysicalCapacityBranch(
-      capacity: 'المرونة', scope: 'عامة', subcategory: 'المرونة العامة'),
+      capacity: 'المرونة', scope: 'خاصة بالمصارعة', subcategory: 'المرونة الخاصة الإيجابية'),
+    'المرونة الإيجابية': PhysicalCapacityBranch(
+      capacity: 'المرونة', scope: 'خاصة بالمصارعة', subcategory: 'المرونة الخاصة الإيجابية'),
+    'المرونة السلبية': PhysicalCapacityBranch(
+      capacity: 'المرونة', scope: 'خاصة بالمصارعة', subcategory: 'المرونة الخاصة السلبية'),
     'التحمل الدوري التنفسي': PhysicalCapacityBranch(
-      capacity: 'التحمل', scope: 'عامة', subcategory: 'التحمل الهوائي العام'),
+      capacity: 'التحمل', scope: 'عامة', subcategory: 'التحمل العام'),
     'تحمل الأداء الخاص': PhysicalCapacityBranch(
-      capacity: 'التحمل', scope: 'خاصة بالمصارعة', subcategory: 'تحمل الأداء وتحمل السرعة'),
+      capacity: 'التحمل', scope: 'خاصة بالمصارعة', subcategory: 'التحمل الخاص'),
+    'تحمل السرعة الخاص': PhysicalCapacityBranch(
+      capacity: 'التحمل', scope: 'خاصة بالمصارعة', subcategory: 'التحمل الخاص'),
+    'التحمل الهوائي الخاص': PhysicalCapacityBranch(
+      capacity: 'التحمل', scope: 'خاصة بالمصارعة', subcategory: 'التحمل الخاص'),
+    'التحمل اللاهوائي الخاص': PhysicalCapacityBranch(
+      capacity: 'التحمل', scope: 'خاصة بالمصارعة', subcategory: 'التحمل الخاص'),
     'التحمل الخاص بالمصارعة': PhysicalCapacityBranch(
-      capacity: 'التحمل', scope: 'خاصة بالمصارعة', subcategory: 'التحمل الهوائي واللاهوائي الخاص'),
+      capacity: 'التحمل', scope: 'خاصة بالمصارعة', subcategory: 'التحمل الخاص'),
+    'التحمل العام': PhysicalCapacityBranch(
+      capacity: 'التحمل', scope: 'عامة', subcategory: 'التحمل العام'),
+    'سرعة رد الفعل': PhysicalCapacityBranch(
+      capacity: 'السرعة', scope: 'عامة', subcategory: 'سرعة رد الفعل'),
+    'السرعة الحركية': PhysicalCapacityBranch(
+      capacity: 'السرعة', scope: 'عامة', subcategory: 'السرعة الحركية'),
+    'السرعة الانتقالية': PhysicalCapacityBranch(
+      capacity: 'السرعة', scope: 'عامة', subcategory: 'السرعة الانتقالية'),
+    'الرشاقة الخاصة بالمصارعة': PhysicalCapacityBranch(
+      capacity: 'الرشاقة', scope: 'خاصة بالمصارعة', subcategory: 'الرشاقة الخاصة بالمصارعة'),
+    'المرونة الخاصة الإيجابية': PhysicalCapacityBranch(
+      capacity: 'المرونة', scope: 'خاصة بالمصارعة', subcategory: 'المرونة الخاصة الإيجابية'),
+    'المرونة الخاصة السلبية': PhysicalCapacityBranch(
+      capacity: 'المرونة', scope: 'خاصة بالمصارعة', subcategory: 'المرونة الخاصة السلبية'),
   };
 
   static PhysicalCapacityBranch classify(String testCategory) =>
@@ -70,24 +101,19 @@ class PhysicalCapacityTaxonomy {
 
   static const Map<String, Map<String, List<String>>> subcategories = {
     'القوة العضلية': {
-      'عامة': ['القوة القصوى', 'القوة المميزة بالسرعة (القدرة العضلية)', 'تحمل القوة'],
-      'خاصة بالمصارعة': ['القوة الخاصة بالمصارعة'],
+      '': ['القوة القصوى', 'القوة المميزة بالسرعة (القدرة العضلية)', 'تحمل القوة'],
     },
     'التحمل': {
-      'عامة': ['التحمل العام'],
-      'خاصة بالمصارعة': ['التحمل الهوائي الخاص', 'التحمل اللاهوائي الخاص', 'تحمل الأداء', 'تحمل السرعة'],
+      '': ['التحمل العام', 'التحمل الخاص'],
     },
     'السرعة': {
-      'عامة': ['سرعة رد الفعل', 'السرعة الحركية', 'السرعة الانتقالية'],
-      'خاصة بالمصارعة': ['سرعة الاستجابة للمنافس', 'سرعة تنفيذ المهارة', 'سرعة الانتقال بين المواقف'],
+      '': ['سرعة رد الفعل', 'السرعة الحركية', 'السرعة الانتقالية'],
     },
     'الرشاقة': {
-      'عامة': ['الرشاقة العامة', 'تغيير الاتجاه', 'التوافق والتوازن'],
-      'خاصة بالمصارعة': ['الرشاقة الخاصة بالمصارعة', 'تغيير الوضع والاتجاه والاستجابة للمنافس'],
+      '': ['الرشاقة العامة', 'الرشاقة الخاصة بالمصارعة'],
     },
     'المرونة': {
-      'عامة': ['المرونة العامة الإيجابية', 'المرونة العامة السلبية'],
-      'خاصة بالمصارعة': ['المرونة الخاصة الإيجابية', 'المرونة الخاصة السلبية'],
+      '': ['المرونة الخاصة الإيجابية', 'المرونة الخاصة السلبية'],
     },
   };
 

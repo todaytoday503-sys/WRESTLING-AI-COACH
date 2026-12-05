@@ -9,14 +9,20 @@ void main() {
       ]);
     });
 
-    test('provides general and wrestling-specific branches for every capacity', () {
-      for (final capacity in PhysicalCapacityTaxonomy.capacities) {
-        expect(PhysicalCapacityTaxonomy.subcategories[capacity], isNotNull);
-        expect(PhysicalCapacityTaxonomy.subcategories[capacity]!.keys,
-            containsAll(['عامة', 'خاصة بالمصارعة']));
-        expect(PhysicalCapacityTaxonomy.subcategories[capacity]!['عامة'], isNotEmpty);
-        expect(PhysicalCapacityTaxonomy.subcategories[capacity]!['خاصة بالمصارعة'], isNotEmpty);
-      }
+    test('provides exactly the approved subcategories for each capacity', () {
+      expect(PhysicalCapacityTaxonomy.branches['القوة العضلية'], [
+        'القوة القصوى', 'القوة المميزة بالسرعة (القدرة العضلية)', 'تحمل القوة',
+      ]);
+      expect(PhysicalCapacityTaxonomy.branches['التحمل'], ['التحمل العام', 'التحمل الخاص']);
+      expect(PhysicalCapacityTaxonomy.branches['السرعة'], [
+        'سرعة رد الفعل', 'السرعة الحركية', 'السرعة الانتقالية',
+      ]);
+      expect(PhysicalCapacityTaxonomy.branches['الرشاقة'], [
+        'الرشاقة العامة', 'الرشاقة الخاصة بالمصارعة',
+      ]);
+      expect(PhysicalCapacityTaxonomy.branches['المرونة'], [
+        'المرونة الخاصة الإيجابية', 'المرونة الخاصة السلبية',
+      ]);
     });
 
     test('maps existing general and specific test categories to the taxonomy', () {
@@ -28,9 +34,30 @@ void main() {
       final wrestlingEndurance = PhysicalCapacityTaxonomy.classify('تحمل الأداء الخاص');
       expect(wrestlingEndurance.capacity, 'التحمل');
       expect(wrestlingEndurance.scope, 'خاصة بالمصارعة');
-      expect(wrestlingEndurance.subcategory, 'تحمل الأداء وتحمل السرعة');
+      expect(wrestlingEndurance.subcategory, 'التحمل الخاص');
     });
 
+
+    test('maps existing test categories to selectable subcategory labels', () {
+      expect(PhysicalCapacityTaxonomy.classify('تحمل الأداء الخاص').subcategory, 'التحمل الخاص');
+      expect(PhysicalCapacityTaxonomy.classify('التحمل الدوري التنفسي').subcategory, 'التحمل العام');
+      expect(PhysicalCapacityTaxonomy.classify('السرعة العامة').subcategory, 'السرعة الانتقالية');
+      expect(PhysicalCapacityTaxonomy.classify('الرشاقة العامة').subcategory, 'الرشاقة العامة');
+      expect(PhysicalCapacityTaxonomy.classify('المرونة').subcategory, 'المرونة الخاصة الإيجابية');
+      expect(PhysicalCapacityTaxonomy.classify('القوة العضلية العامة').subcategory, 'القوة القصوى');
+    });
+
+    test('maps all newly approved test categories to the exact approved subcategories', () {
+      expect(PhysicalCapacityTaxonomy.classify('التحمل العام').subcategory, 'التحمل العام');
+      expect(PhysicalCapacityTaxonomy.classify('التحمل الخاص بالمصارعة').subcategory, 'التحمل الخاص');
+      expect(PhysicalCapacityTaxonomy.classify('سرعة رد الفعل').subcategory, 'سرعة رد الفعل');
+      expect(PhysicalCapacityTaxonomy.classify('السرعة الحركية').subcategory, 'السرعة الحركية');
+      expect(PhysicalCapacityTaxonomy.classify('السرعة الانتقالية').subcategory, 'السرعة الانتقالية');
+      expect(PhysicalCapacityTaxonomy.classify('الرشاقة العامة').subcategory, 'الرشاقة العامة');
+      expect(PhysicalCapacityTaxonomy.classify('الرشاقة الخاصة بالمصارعة').subcategory, 'الرشاقة الخاصة بالمصارعة');
+      expect(PhysicalCapacityTaxonomy.classify('المرونة الخاصة الإيجابية').subcategory, 'المرونة الخاصة الإيجابية');
+      expect(PhysicalCapacityTaxonomy.classify('المرونة الخاصة السلبية').subcategory, 'المرونة الخاصة السلبية');
+    });
 
     test('defines units as test-dependent examples for all five capacities', () {
       for (final capacity in PhysicalCapacityTaxonomy.capacities) {

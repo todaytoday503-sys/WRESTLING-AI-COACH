@@ -29,21 +29,21 @@ void main() {
     test('assigns only exact individual targets to the matching athlete', () {
       final result = IndividualExerciseAssignmentPlanner.plan(
         targetsByAthlete: {101: ['التحمل الخاص'], 202: ['التوازن الحركي']},
-        approvedExercises: library,
+        availableExercises: library,
         allowedCategories: ['قدرات بدنية خاصة', 'مهارات فنية'],
         excludedExerciseIds: {},
       );
 
-      expect(result[10], {101: 'التحمل الخاص'});
+      expect(result[12], {101: 'التحمل الخاص'});
       expect(result[11], {202: 'التوازن الحركي'});
-      expect(result.keys, isNot(contains(12)));
+      expect(result.keys, contains(12));
       expect(result.keys, isNot(contains(13)));
     });
 
     test('recognizes target names separated by line breaks', () {
       final result = IndividualExerciseAssignmentPlanner.plan(
         targetsByAthlete: {101: ['التحمل الخاص']},
-        approvedExercises: [
+        availableExercises: [
           {
             'id': 14, 'review_status': 'coach_approved',
             'category': 'قدرات بدنية خاصة',
@@ -61,30 +61,34 @@ void main() {
     test('does not reassign an exercise already selected as shared', () {
       final result = IndividualExerciseAssignmentPlanner.plan(
         targetsByAthlete: {101: ['التحمل الخاص']},
-        approvedExercises: library,
+        availableExercises: library,
         allowedCategories: ['قدرات بدنية خاصة'],
         excludedExerciseIds: {10},
       );
 
-      expect(result, isEmpty);
+      expect(result, {12: {101: 'التحمل الخاص'}});
     });
 
-    test('groups athletes using the same approved exercise', () {
+    test('rotates eligible exercises while keeping one individual addition per athlete', () {
       final result = IndividualExerciseAssignmentPlanner.plan(
         targetsByAthlete: {101: ['التحمل الخاص'], 202: ['التحمل الخاص']},
-        approvedExercises: library,
+        availableExercises: library,
         allowedCategories: ['قدرات بدنية خاصة'],
         excludedExerciseIds: {},
       );
 
-      expect(result.length, 1);
-      expect(result.values.single, {101: 'التحمل الخاص', 202: 'التحمل الخاص'});
+      expect(result.keys.toSet(), {10, 12});
+      expect(result[12], {101: 'التحمل الخاص'});
+      expect(result[10], {202: 'التحمل الخاص'});
+      final assignedAthletes = result.values.expand((items) => items.keys).toList();
+      expect(assignedAthletes.toSet(), {101, 202});
+      expect(assignedAthletes, hasLength(2));
     });
 
     test('limits each athlete to one individual exercise in a unit', () {
       final result = IndividualExerciseAssignmentPlanner.plan(
         targetsByAthlete: {101: ['غير متاح', 'التحمل الخاص', 'القوة المميزة بالسرعة']},
-        approvedExercises: library,
+        availableExercises: library,
         allowedCategories: ['قدرات بدنية خاصة'],
         excludedExerciseIds: {},
       );

@@ -23,6 +23,8 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
   final _months = TextEditingController(text: '3');
   final _sessions = TextEditingController(text: '3');
   final _minutes = TextEditingController(text: '90');
+  final _warmupMinutes = TextEditingController(text: '15');
+  final _cooldownMinutes = TextEditingController(text: '5');
   DateTime _start = DateTime.now();
   String _ageGroup = 'ناشئين';
   String _style = 'حرة';
@@ -56,6 +58,8 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
     _months.dispose();
     _sessions.dispose();
     _minutes.dispose();
+    _warmupMinutes.dispose();
+    _cooldownMinutes.dispose();
     super.dispose();
   }
 
@@ -483,12 +487,16 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
     final months = int.tryParse(_months.text.trim()) ?? 0;
     final sessionsPerWeek = int.tryParse(_sessions.text.trim()) ?? 0;
     final minutes = int.tryParse(_minutes.text.trim()) ?? 0;
+    final warmupMinutes = int.tryParse(_warmupMinutes.text.trim()) ?? 0;
+    final cooldownMinutes = int.tryParse(_cooldownMinutes.text.trim()) ?? 0;
+    final mainMinutes = minutes - warmupMinutes - cooldownMinutes;
     if (_name.text.trim().isEmpty || _objective.text.trim().isEmpty ||
         _selectedAthleteIds.isEmpty || months < 1 || months > 12 ||
         sessionsPerWeek < 1 || sessionsPerWeek > 7 ||
-        minutes < 20 || minutes > 240) {
+        minutes < 20 || minutes > 240 || warmupMinutes < 1 ||
+        cooldownMinutes < 1 || mainMinutes < 1) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('راجع الاسم والهدف، واختر مصارعًا واحدًا على الأقل، ثم تحقق من المدة وعدد الوحدات وزمن الوحدة.')),
+        const SnackBar(content: Text('راجع الاسم والهدف والمصارعين، وتأكد أن زمن الإحماء والجزء الرئيسي والتهدئة أكبر من صفر ومجموعها يساوي زمن الوحدة.')),
       );
       return;
     }
@@ -543,9 +551,13 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
         (t) => t['status'] == 'approved' && _approvedTimeDistribution([t], minutes) != null,
         orElse: () => <String, Object?>{},
       );
-      final timeDistribution = timeTemplate.isEmpty
-          ? null
-          : _approvedTimeDistribution([timeTemplate], minutes);
+      // Coach-entered time split is authoritative and shared by every unit.
+      // The main block is the exact remainder; legacy time templates are not used.
+      final timeDistribution = <String, int>{
+        'warmup': warmupMinutes,
+        'main': mainMinutes,
+        'cooldown': cooldownMinutes,
+      };
       final selectedAthletes = _athletes
           .where((a) => a.id != null && _selectedAthleteIds.contains(a.id))
           .toList();
@@ -738,9 +750,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       final weeklyMethodologyNote = weeklyFocus.isEmpty
           ? 'لا يوجد نموذج معتمد لتركيز الأسابيع؛ يراجع المدرب تسلسل أهداف الوحدات أسبوعيًا.'
           : 'تم استخدام تركيزات الأسابيع من النموذج المعتمد: ${weeklyTemplate['title']}؛ تُكرر قائمة التركيزات بالتتابع إذا زاد عدد أسابيع البرنامج عليها.';
-      final timingNote = timeDistribution == null
-          ? 'لا يوجد نموذج توزيع زمني معتمد مطابق لزمن الوحدة؛ تُترك أزمنة الأجزاء للمدرب.'
-          : 'تم استخدام نموذج التوزيع الزمني المعتمد: ${timeTemplate['title']}.';
+      final timingNote = 'توزيع زمني حدده المدرب ويطبق على جميع الوحدات: إحماء $warmupMinutes دقيقة + رئيسي $mainMinutes دقيقة + تهدئة وختام $cooldownMinutes دقيقة = $minutes دقيقة. يجب أن يكون الفرق صفرًا.';
       final unitMethodologyNote = unitTemplateRecord.isEmpty
           ? 'لا يوجد نموذج وحدة معتمد صالح؛ تُستخدم بنية مسودة تحتاج مراجعة المدرب.'
           : 'تم استخدام نموذج الوحدة المعتمد: ${unitTemplateRecord['title']}.';
@@ -748,7 +758,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
         final athlete = selectedAthletes.firstWhere((item) => item.id == entry.key);
         return '${athlete.name}: ${entry.value.join('، ')}';
       }).join('\n');
-      final programObjective = '${_objective.text.trim()}\nالفئة: $_ageGroup • الأسلوب: $_style\n$methodologyNote\n$timingNote\n$unitMethodologyNote\n\nعناصر التطوير التي اختارها المدرب للبرنامج المشترك:\n${selectedDevelopmentTargets.join('، ')}\n\nالأهداف الفردية التي اختارها المدرب:\n${individualObjectiveSummary.isEmpty ? 'لم تُحدد أهداف فردية إضافية.' : individualObjectiveSummary}\n\nتحليل بيانات المصارعين المختارين (عدد السجلات وأحدث نتائج الاختبارات والتقييمات المهارية؛ للاطلاع والمراجعة دون تصنيف معياري):\n$assessmentContext\n\nملاحظة تحليلية: هذه البيانات تصف القياسات المسجلة فقط؛ لا تستنتج مستوى معياريًا أو نضجًا بيولوجيًا، ولا تُستخدم وحدها لتحديد الشدة أو الجرعات. يُستخدم ربط الاختبار بعنصر التطوير فقط عند وجود ربط علمي معتمد واحد متوافق مع الوحدة والفئة والأسلوب؛ ولا ينتج ذلك ترشيحًا آليًا للضعف أو جرعات تدريبية. مسودة تخطيط أولية قابلة للتعديل وليست وصفة تدريبية معتمدة.';
+      final programObjective = '${_objective.text.trim()}\nزمن الوحدة الموحد لكل الوحدات: $minutes دقيقة (إحماء $warmupMinutes، رئيسي $mainMinutes، تهدئة وختام $cooldownMinutes).\nالفئة: $_ageGroup • الأسلوب: $_style\n$methodologyNote\n$timingNote\n$unitMethodologyNote\n\nعناصر التطوير التي اختارها المدرب للبرنامج المشترك:\n${selectedDevelopmentTargets.join('، ')}\n\nالأهداف الفردية التي اختارها المدرب:\n${individualObjectiveSummary.isEmpty ? 'لم تُحدد أهداف فردية إضافية.' : individualObjectiveSummary}\n\nتحليل بيانات المصارعين المختارين (عدد السجلات وأحدث نتائج الاختبارات والتقييمات المهارية؛ للاطلاع والمراجعة دون تصنيف معياري):\n$assessmentContext\n\nملاحظة تحليلية: هذه البيانات تصف القياسات المسجلة فقط؛ لا تستنتج مستوى معياريًا أو نضجًا بيولوجيًا، ولا تُستخدم وحدها لتحديد الشدة أو الجرعات. يُستخدم ربط الاختبار بعنصر التطوير فقط عند وجود ربط علمي معتمد واحد متوافق مع الوحدة والفئة والأسلوب؛ ولا ينتج ذلك ترشيحًا آليًا للضعف أو جرعات تدريبية. مسودة تخطيط أولية قابلة للتعديل وليست وصفة تدريبية معتمدة.';
       final programId = await db.addTrainingProgram(
         name: _name.text.trim(),
         startDate: _start.toIso8601String(),
@@ -1056,6 +1066,18 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           TextField(controller: _sessions, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'عدد الوحدات التدريبية أسبوعيًا (1–7)')),
           const SizedBox(height: 10),
           TextField(controller: _minutes, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن الوحدة بالدقائق (20–240)')),
+          const SizedBox(height: 10),
+          TextField(controller: _warmupMinutes, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن الإحماء بالدقائق — يطبق على جميع الوحدات')),
+          const SizedBox(height: 10),
+          TextField(controller: _cooldownMinutes, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن التهدئة والختام بالدقائق — يطبق على جميع الوحدات')),
+          const SizedBox(height: 6),
+          Builder(builder: (context) {
+            final total = int.tryParse(_minutes.text) ?? 0;
+            final warm = int.tryParse(_warmupMinutes.text) ?? 0;
+            final cool = int.tryParse(_cooldownMinutes.text) ?? 0;
+            final main = total - warm - cool;
+            return Text('الجزء الرئيسي المتاح تلقائيًا: ${main > 0 ? main : 0} دقيقة | المعادلة: $warm + ${main > 0 ? main : 0} + $cool = ${warm + (main > 0 ? main : 0) + cool} دقيقة', style: const TextStyle(fontSize: 12, color: Colors.blueGrey));
+          }),
           const SizedBox(height: 10),
           DropdownButtonFormField<String>(
             value: _ageGroup,

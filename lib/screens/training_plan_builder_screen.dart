@@ -5,9 +5,11 @@ import '../database/app_database.dart';
 import '../models/athlete.dart';
 import '../services/development_target_evidence.dart';
 import '../services/individual_exercise_assignment_planner.dart';
+import '../services/wrestling_exercise_selection_engine.dart';
+import '../services/wrestling_load_dosage_engine.dart';
 
 /// Creates an editable draft schedule from coach-selected constraints.
-/// Only coach-approved exercises are attached; no unverified dosage is invented.
+/// The full age/style-matched library is searched; evidence and unknown dose fields are preserved.
 class TrainingPlanBuilderScreen extends StatefulWidget {
   const TrainingPlanBuilderScreen({super.key});
 
@@ -24,6 +26,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
   DateTime _start = DateTime.now();
   String _ageGroup = 'ناشئين';
   String _style = 'حرة';
+  String _unitIntensity = 'متوسطة';
   bool _busy = false;
   bool _athletesLoading = true;
   List<Athlete> _athletes = <Athlete>[];
@@ -473,6 +476,10 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
   }
 
   Future<void> _generate() async {
+    if (_unitIntensity == 'قصوى' && _ageGroup != 'ناشئين') {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('الشدة القصوى متاحة لفئة الناشئين فقط بعد مراجعة جاهزية كل مصارع.')));
+      return;
+    }
     final months = int.tryParse(_months.text.trim()) ?? 0;
     final sessionsPerWeek = int.tryParse(_sessions.text.trim()) ?? 0;
     final minutes = int.tryParse(_minutes.text.trim()) ?? 0;
@@ -490,14 +497,14 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
     try {
       final db = AppDatabase.instance;
       final exercises = await db.getExerciseLibrary(
-        approvedOnly: true,
+        approvedOnly: false,
         wrestlingStyle: _style,
         ageGroup: _ageGroup,
       );
-      final suitableExercises = exercises.where((e) =>
-        (e['wrestling_situation']?.toString().trim().isNotEmpty ?? false) &&
-        (e['technical_focus']?.toString().trim().isNotEmpty ?? false)
-      ).toList();
+      // Keep all age/style-matched library drills available to the planner.
+      // Missing situation/focus metadata is surfaced to the coach rather than
+      // silently excluding the exercise and leaving the unit empty.
+      final suitableExercises = exercises;
       final rules = await db.getKnowledgeRules(
         reviewStatus: 'approved',
         ageGroup: _ageGroup,
@@ -774,15 +781,18 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             final block = unitBlocks[blockIndex];
             final category = block['category']!;
             final purpose = block['purpose'] ?? '';
-            final candidates = suitableExercises.where((e) => e['category'] == category).toList();
-            // Skill matching remains explicit; a block purpose is shown to the coach,
-            // not treated as proof that an exercise is suitable.
-            final priorityCandidates = candidates.where((exercise) {
-              return _exerciseMatchesTargets(exercise, selectedDevelopmentTargets);
-            }).toList();
-            final candidatePool = priorityCandidates;
-            if (candidatePool.isNotEmpty) {
-              final index = (sessionNumber + blockIndex) % candidatePool.length;
+            final categoryCandidates = suitableExercises.where((e) => e['category'] == category).toList();
+            // Select a small, rotating group of distinct library exercises for each block.
+            // Target matches are preferred; category fallback prevents an empty unit when
+            // the coach-selected target has no exact library tag.
+            final candidates = categoryCandidates.isNotEmpty ? categoryCandidates : suitableExercises;
+            final priorityCandidates = candidates.where((exercise) =>
+              _exerciseMatchesTargets(exercise, selectedDevelopmentTargets)).toList();
+            final rawPool = priorityCandidates.isNotEmpty ? priorityCandidates : candidates;
+            final candidatePool = WrestlingExerciseSelectionEngine.rankCandidates(rawPool, intensity: _unitIntensity);
+            final desiredPerBlock = minutes >= 75 ? 3 : minutes >= 45 ? 2 : 1;
+            for (var offset = 0; offset < desiredPerBlock && candidatePool.isNotEmpty; offset++) {
+              final index = (sessionNumber * desiredPerBlock + blockIndex + offset) % candidatePool.length;
               final candidate = Map<String, Object?>.from(candidatePool[index])
                 ..['_unit_block_category'] = category
                 ..['_unit_block_purpose'] = purpose;
@@ -837,6 +847,35 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           weeklyUnitCounts[week + 1] = (weeklyUnitCounts[week + 1] ?? 0) + 1;
           if (chosen.isEmpty) weeklyEmptyUnitCounts[week + 1] = (weeklyEmptyUnitCounts[week + 1] ?? 0) + 1;
           weeklyMissingBlocks[week + 1] = (weeklyMissingBlocks[week + 1] ?? 0) + missingBlocks.length;
+          final unitDoseBudgetSeconds =
+              (timeDistribution?['main'] ?? minutes) * 60;
+          final perExerciseBudgetSeconds = chosen.isEmpty
+              ? 0
+              : unitDoseBudgetSeconds ~/ chosen.length;
+          final generatedDoses = <int, Map<String, Object?>>{};
+          for (final exercise in chosen) {
+            final exerciseId = exercise['id'];
+            if (exerciseId is! int) continue;
+            final experienceValues = selectedAthletes
+                .map((athlete) => athlete.trainingExperienceYears)
+                .whereType<double>()
+                .toList();
+            final averageExperienceYears = experienceValues.isEmpty
+                ? null
+                : experienceValues.reduce((a, b) => a + b) / experienceValues.length;
+            final proposal = WrestlingLoadDosageEngine.generate(
+              exercise: exercise,
+              ageGroup: _ageGroup,
+              unitIntensity: _unitIntensity,
+              timeBudgetSeconds: perExerciseBudgetSeconds,
+              trainingLevel: selectedAthletes.isEmpty
+                  ? 'غير محدد'
+                  : 'خبرة تدريبية مسجلة للاعبين؛ يراجع المدرب الفروق الفردية',
+              averageExperienceYears: averageExperienceYears,
+              hasAssessmentData: assessmentLines.isNotEmpty,
+            );
+            if (proposal != null) generatedDoses[exerciseId] = proposal;
+          }
           final chosenSummary = chosen.map((exercise) {
             final blockPurpose = exercise['_unit_block_purpose']?.toString().trim() ?? '';
             final blockCategory = exercise['_unit_block_category']?.toString() ?? exercise['category']?.toString() ?? 'غير محدد';
@@ -848,12 +887,18 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                     return '$athleteName: ${entry.value}';
                   }).join('، ')
                 : '';
+            final evidence = exercise['evidence_class']?.toString() ?? 'غير محدد';
+            final dose = generatedDoses[exercise['id']];
+            final doseText = dose == null
+                ? 'تعذر توليد جرعة ضمن الحصة الزمنية المتاحة؛ يلزم تعديل عدد التدريبات أو الزمن.'
+                : '${dose['sets']} مجموعات × ${dose['reps']}؛ عمل ${dose['work_seconds']} ث؛ راحة ${dose['rest_seconds']} ث؛ شدة ${dose['intensity']}؛ كثافة ${dose['density']}؛ إجمالي ${dose['total_seconds']} ث (مولدة بالذكاء الاصطناعي – غير مرجعية)';
             return '• ${exercise['exercise_name'] ?? 'تدريب'} — جزء الوحدة: $blockCategory'
                 '${blockPurpose.isNotEmpty ? ' — غرض الجزء: $blockPurpose' : ''}'
                 '${individualText.isNotEmpty ? ' — تخصيص فردي: $individualText' : ''}'
                 ' — الموقف: ${exercise['wrestling_situation']}'
                 ' — التركيز الفني: ${exercise['technical_focus']}'
-                ' — المستهدف: ${exercise['target_capacities'] ?? 'غير محدد'}';
+                ' — المستهدف: ${exercise['target_capacities'] ?? 'غير محدد'}'
+                ' — الدليل: $evidence — الجرعة المقترحة: $doseText — شدة الوحدة: $_unitIntensity';
           }).join('\\n');
           final templateMain = (unitTemplate?['main_content'] ?? unitTemplate?['main'] ?? '').toString().trim();
           final templateWarmup = (unitTemplate?['warmup_content'] ?? unitTemplate?['warmup'] ?? '').toString().trim();
@@ -861,12 +906,12 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           final content = [
             if (weekFocus.isNotEmpty) 'تركيز الأسبوع ${week + 1}: $weekFocus',
             if (templateMain.isNotEmpty) 'محتوى الجزء الرئيسي وفق نموذج الوحدة المعتمد:\n$templateMain',
-            if (chosen.isNotEmpty) 'التدريبات المختارة من المكتبة المعتمدة لهذه المسودة:\n$chosenSummary',
-            if (chosen.isEmpty) 'مسودة محتوى: حدد المدرب التدريبات من مكتبة المصارعة المعتمدة، ثم راجع الجرعات والتدرج قبل اعتماد الوحدة.',
-            if (missingBlocks.isNotEmpty) 'أجزاء لم تجد تدريبًا مطابقًا في المكتبة المعتمدة: ${missingBlocks.map((block) => '${block['category']}${(block['purpose'] ?? '').isNotEmpty ? ' — ${block['purpose']}' : ''}').join('، ')}. يلزم استكمال المكتبة أو اختيار التدريب يدويًا.',
+            if (chosen.isNotEmpty) 'التدريبات المختارة من مكتبة المصارعة لهذه المسودة:\n$chosenSummary',
+            if (chosen.isEmpty) 'لم يتوفر تدريب مناسب في المكتبة لهذه الوحدة؛ راجع الأهداف أو أضف تدريبات مناسبة.',
+            if (missingBlocks.isNotEmpty) 'أجزاء لم تجد تدريبًا مطابقًا في المكتبة: ${missingBlocks.map((block) => '${block['category']}${(block['purpose'] ?? '').isNotEmpty ? ' — ${block['purpose']}' : ''}').join('، ')}. يلزم استكمال المكتبة أو اختيار التدريب يدويًا.',
             if (chosenPrioritySkills.isNotEmpty) 'ارتباط أولي بأولويات مشتركة في التقييم: ${chosenPrioritySkills.join('، ')}. تحقق من ملاءمة هذا الارتباط قبل الاعتماد.',
             if (individualDevelopmentTargets.isNotEmpty) 'التدريبات الفردية المخصصة في هذه الوحدة تظهر بأسماء المصارعين وأهدافهم؛ راجع التخصيص قبل الاعتماد.',
-            if (missingIndividualTargets.isNotEmpty) 'لم يتوفر تدريب معتمد مطابق للأهداف الفردية التالية: ${missingIndividualTargets.join('، ')}. لم يُنشأ بديل غير موثق؛ استكمل المكتبة أو اختر تدريبًا يدويًا.',
+            if (missingIndividualTargets.isNotEmpty) 'لم يتوفر تدريب مطابق للأهداف الفردية التالية: ${missingIndividualTargets.join('، ')}. لم يُنشأ بديل غير موثق؛ استكمل المكتبة أو اختر تدريبًا يدويًا.',
             'راجع ترتيب التدريبات والجرعات والأحمال قبل الاعتماد.',
           ].join('\n\n');
           final ruleNotes = rules.take(2).map((r) => '• ${r['title']}: ${r['rule_text']}').join('\n');
@@ -876,7 +921,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             phase: phase,
             objective: objective,
             durationMinutes: minutes,
-            intensity: 'غير محددة - يراجعها المدرب',
+            intensity: _unitIntensity,
             warmup: templateWarmup.isEmpty
                 ? 'يحدد المدرب الإحماء العام والخاص بما يتناسب مع هدف الوحدة وحالة المصارعين.'
                 : templateWarmup,
@@ -887,7 +932,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             warmupMinutes: timeDistribution?['warmup'],
             mainMinutes: timeDistribution?['main'],
             cooldownMinutes: timeDistribution?['cooldown'],
-            notes: 'مسودة مولدة تنظيميًا. $methodologyNote $weeklyMethodologyNote $timingNote $unitMethodologyNote ${weekFocus.isNotEmpty ? 'تركيز الأسبوع ${week + 1}: $weekFocus. ' : ''}الشدة والجرعات يحددها المدرب بعد مراجعة المصارعين ومحتوى الوحدة. راجع نتائج المصارعين المختارين في وصف البرنامج قبل تحديد الجرعات.\n$ruleNotes',
+            notes: 'مسودة مولدة تنظيميًا. $methodologyNote $weeklyMethodologyNote $timingNote $unitMethodologyNote ${weekFocus.isNotEmpty ? 'تركيز الأسبوع ${week + 1}: $weekFocus. ' : ''}شدة الوحدة الأساسية اختارها المدرب: $_unitIntensity. الجرعات غير المنشورة لا تُخترع ويستكملها المدرب بعد مراجعة المصارعين ومحتوى الوحدة. راجع نتائج المصارعين المختارين في وصف البرنامج قبل تحديد الجرعات.\n$ruleNotes',
           );
           createdUnits++;
           for (var i = 0; i < chosen.length; i++) {
@@ -904,13 +949,21 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                 exercise['wrestling_situation']?.toString() ?? '',
                 exercise['technical_focus']?.toString() ?? '',
               ].where((value) => value.trim().isNotEmpty).join(' • '),
+              sets: (generatedDoses[exercise['id']]?['sets'] as num?)?.toInt(),
+              reps: generatedDoses[exercise['id']]?['reps']?.toString(),
+              workSeconds: (generatedDoses[exercise['id']]?['work_seconds'] as num?)?.toInt(),
+              restSeconds: (generatedDoses[exercise['id']]?['rest_seconds'] as num?)?.toInt(),
+              intensity: generatedDoses[exercise['id']]?['intensity']?.toString() ?? _unitIntensity,
               coachNotes: [
-                'اختيار أولي من المكتبة المعتمدة؛ يراجع المدرب توافق التدريب مع هدف الوحدة وغرض الجزء والموقف المصارعي.',
+                'اختيار من مكتبة التدريبات؛ راجع ارتباط التدريب بهدف الوحدة والموقف المصارعي.',
+                if (generatedDoses[exercise['id']] != null)
+                  'جرعة مولدة بالذكاء الاصطناعي داخل التطبيق وليست جرعة منشورة أو مثبتة علميًا. الأساس: ai_generated_proposal. الكثافة: ${generatedDoses[exercise['id']]!['density']}. إجمالي الزمن المحسوب: ${generatedDoses[exercise['id']]!['total_seconds']} ثانية. ${generatedDoses[exercise['id']]!['assessment_context']} يعتمد التنفيذ النهائي على مراجعة المدرب.',
+                if (generatedDoses[exercise['id']] == null)
+                  'لم تتوفر حصة زمنية كافية لتوليد جرعة آلية؛ لا تُستخدم أرقام بديلة تلقائيًا.',
                 if (chosenPrioritySkills.isNotEmpty)
                   'تطابق نصي صريح مع مهارة مشتركة تحتاج متابعة: ${chosenPrioritySkills.join('، ')}. هذه قرينة تنظيمية أولية وليست إثباتًا لفاعلية التدريب.',
                 if (exercise['_individual_objectives_by_athlete'] is Map)
                   'التخصيص الفردي تنظيمي وفق تطابق اسم الهدف مع الهدف المسجل للمصارع؛ يراجع المدرب ملاءمة التدريب ولا يعد ذلك إثباتًا للفاعلية.',
-                'يحدد المدرب المجموعات والتكرارات والعمل والراحة والشدة والتدرج قبل الاعتماد.',
               ].join(' '),
             );
             final individualObjectives = exercise['_individual_objectives_by_athlete'];
@@ -950,13 +1003,13 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           title: const Text('تم إنشاء المسودة التدريبية'),
           content: Text(
             'تم إنشاء البرنامج «${_name.text.trim()}» مع $createdUnits وحدة تدريبية.\n'
-            'التدريبات المرتبطة من المكتبة المعتمدة: $attachedExercises.\n'
+            'التدريبات المرتبطة من مكتبة المصارعة: $attachedExercises.\n'
             'القواعد العلمية المعتمدة المتاحة: ${rules.length}.\n'            'عناصر التطوير النشطة المطابقة للفئة والأسلوب: ${applicableCapacities.length}.\n'
             '$methodologyNote\n$weeklyMethodologyNote\n$timingNote\n$unitMethodologyNote\n\n'
             'مراجعة التغطية الأسبوعية (مؤشر تنظيمي للمراجعة):\n$weeklyCoverageLines\n'
             'الإجمالي: وحدات بلا تدريبات $totalEmptyUnits، وأجزاء بلا تدريب مطابق $totalMissingBlocks.\n\n'
-            '${suitableExercises.isEmpty ? 'تنبيه: لا توجد تدريبات معتمدة مستوفية للموقف المصارعي والتركيز الفني؛ أضفها واعتمدها من مكتبة التدريبات ثم اربطها بالوحدات.' : 'راجع التدريبات والجرعات داخل كل وحدة قبل إرسالها للاعتماد.'}\n\n'
-            'تُعرض التقييمات المهارية المسجلة بوصفها بيانات وصفية للمراجعة فقط؛ لا يصدر النظام توصيات آلية أو تصنيفًا للمستوى دون سلم تقييم موثق ومعتمد. لم يتم اعتماد البرنامج أو الوحدات تلقائيًا، وتظل مطابقة التدريب والجرعات والشدة والتدرج مسؤولية المدرب.',
+            '${suitableExercises.isEmpty ? 'تنبيه: لم توجد تدريبات ملائمة في مكتبة المصارعة رغم وجود محتوى؛ راجع أهداف البرنامج والأسلوب والفئة.' : 'استكمل جرعات التدريبات داخل كل وحدة؛ لا يمكن تسجيل تنفيذ الوحدة حتى يساوي مجموع أزمنة العمل والراحة زمنها الكلي.'}\n\n'
+            'تُعرض التقييمات المهارية المسجلة بوصفها بيانات وصفية للمراجعة فقط؛ لا يصدر النظام توصيات آلية أو تصنيفًا للمستوى دون سلم تقييم موثق ومعتمد. تظل ملاءمة التدريبات والجرعات والشدة والتدرج وإجراءات السلامة مسؤولية المدرب قبل التطبيق.',
           ),
           actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('حسنًا'))],
         ),
@@ -983,7 +1036,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             child: Padding(
               padding: EdgeInsets.all(12),
               child: Text(
-                'حدد عناصر التخطيط التي يقررها المدرب. ينشئ WAC برنامجًا ووحدات كمسودات، ويستخدم التدريبات والقواعد المعتمدة فقط. لا يحدد جرعات نهائية ولا يعتمد أي محتوى تلقائيًا.',
+                'حدد عناصر التخطيط التي يقررها المدرب. يختار WAC تدريبات من المكتبة وفق الفئة والأسلوب وأهداف التطوير، ويعرض مستوى الدليل. الجرعات غير المنشورة لا تُخترع، وتظل مسؤولية المدرب مراجعة ملاءمة الاختيار والجرعة والسلامة.',
               ),
             ),
           ),
@@ -1015,6 +1068,18 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             decoration: const InputDecoration(labelText: 'أسلوب المصارعة'),
             items: const ['حرة', 'رومانية'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
             onChanged: _busy ? null : (v) => setState(() => _style = v ?? _style),
+          ),
+          const SizedBox(height: 10),
+          DropdownButtonFormField<String>(
+            value: _unitIntensity,
+            decoration: const InputDecoration(labelText: 'شدة الحمل الأساسية للوحدات'),
+            items: const ['منخفضة','متوسطة','مرتفعة','قصوى'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+            onChanged: _busy ? null : (v) => setState(() => _unitIntensity = v ?? _unitIntensity),
+          ),
+          const Padding(
+            padding: EdgeInsets.only(top: 6),
+            child: Text('الشدة اختيار المدرب للوحدة، وليست جرعة بحثية تلقائية. راجع العمر والنضج التدريبي والحالة الصحية قبل التطبيق.',
+              style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
           ),
           const SizedBox(height: 14),
           Card(

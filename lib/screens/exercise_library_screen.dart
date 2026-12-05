@@ -28,6 +28,11 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
     final targets = TextEditingController();
     final equipment = TextEditingController();
     final dosage = TextEditingController();
+    final recommendedSets = TextEditingController();
+    final recommendedReps = TextEditingController();
+    final recommendedWork = TextEditingController();
+    final recommendedRest = TextEditingController();
+    String recommendedIntensity = 'اختر الشدة';
     final safety = TextEditingController();
     final situation = TextEditingController();
     final focus = TextEditingController();
@@ -59,7 +64,23 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
           TextField(controller: regression, maxLines: 2, decoration: const InputDecoration(labelText: 'التبسيط / خفض الصعوبة')),
           TextField(controller: contraindications, maxLines: 2, decoration: const InputDecoration(labelText: 'موانع الاستخدام والقيود الخاصة')),
           TextField(controller: equipment, decoration: const InputDecoration(labelText: 'الأدوات المطلوبة')),
-          TextField(controller: dosage, maxLines: 2, decoration: const InputDecoration(labelText: 'ملاحظات الجرعة (تحتاج مراجعة علمية)')),
+          TextField(controller: dosage, maxLines: 2, decoration: const InputDecoration(labelText: 'ملاحظات الجرعة / المرجع')),
+          const Divider(),
+          const Align(alignment: Alignment.centerRight, child: Text('الجرعة المقترحة التي ستنتقل تلقائيًا إلى الوحدات', style: TextStyle(fontWeight: FontWeight.bold))),
+          TextField(controller: recommendedSets, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'المجموعات المقترحة')),
+          TextField(controller: recommendedReps, decoration: const InputDecoration(labelText: 'التكرارات / المسافة المقترحة')),
+          Row(children: [
+            Expanded(child: TextField(controller: recommendedWork, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'العمل لكل مجموعة (ث)'))),
+            const SizedBox(width: 8),
+            Expanded(child: TextField(controller: recommendedRest, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الراحة بين المجموعات (ث)'))),
+          ]),
+          DropdownButtonFormField<String>(
+            value: recommendedIntensity,
+            decoration: const InputDecoration(labelText: 'الشدة المقترحة'),
+            items: const ['اختر الشدة','منخفضة','متوسطة','مرتفعة','قصوى'].map((v) => DropdownMenuItem(value:v, child:Text(v))).toList(),
+            onChanged: (v) => setDialog(() => recommendedIntensity = v ?? recommendedIntensity),
+          ),
+          const Text('اترك حقول الجرعة المقترحة كلها فارغة إذا لم يتوفر بروتوكول موثق؛ لا تدخل قيمًا تقديرية بلا مرجع.', style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
           TextField(controller: safety, maxLines: 2, decoration: const InputDecoration(labelText: 'احتياطات السلامة والقيود')),
           const Divider(),
           const Align(alignment: Alignment.centerRight, child: Text('بيانات المصدر العلمي', style: TextStyle(fontWeight: FontWeight.bold))),
@@ -87,6 +108,11 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
           regression: regression.text, contraindications: contraindications.text,
           ageGroup: age, wrestlingStyle: ws, equipment: equipment.text,
           dosageNotes: dosage.text, safetyNotes: safety.text,
+          recommendedSets: int.tryParse(recommendedSets.text.trim()),
+          recommendedReps: recommendedReps.text.trim().isEmpty ? null : recommendedReps.text.trim(),
+          recommendedWorkSeconds: int.tryParse(recommendedWork.text.trim()),
+          recommendedRestSeconds: int.tryParse(recommendedRest.text.trim()),
+          recommendedIntensity: recommendedIntensity == 'اختر الشدة' ? null : recommendedIntensity,
           sourceTitle: source.text, sourceAuthor: author.text,
           sourceYear: int.tryParse(year.text.trim()), sourcePage: page.text, sourceUrl: url.text,
         );
@@ -94,7 +120,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
         message('تم الحفظ كمسودة تحتاج إلى مراجعة');
       } catch (e) { message('تعذر الحفظ: ' + e.toString()); }
     }
-    for (final c in [name,desc,steps,targets,equipment,dosage,safety,situation,focus,errors,progression,regression,contraindications,source,author,year,page,url]) { c.dispose(); }
+    for (final c in [name,desc,steps,targets,equipment,dosage,recommendedSets,recommendedReps,recommendedWork,recommendedRest,safety,situation,focus,errors,progression,regression,contraindications,source,author,year,page,url]) { c.dispose(); }
   }
 
 
@@ -113,6 +139,10 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
       'contraindications': TextEditingController(text: item['contraindications']?.toString() ?? ''),
       'equipment': TextEditingController(text: item['equipment']?.toString() ?? ''),
       'dosage': TextEditingController(text: item['dosage_notes']?.toString() ?? ''),
+      'recommendedSets': TextEditingController(text: item['recommended_sets']?.toString() ?? ''),
+      'recommendedReps': TextEditingController(text: item['recommended_reps']?.toString() ?? ''),
+      'recommendedWork': TextEditingController(text: item['recommended_work_seconds']?.toString() ?? ''),
+      'recommendedRest': TextEditingController(text: item['recommended_rest_seconds']?.toString() ?? ''),
       'safety': TextEditingController(text: item['safety_notes']?.toString() ?? ''),
       'source': TextEditingController(text: item['source_title']?.toString() ?? ''),
       'author': TextEditingController(text: item['source_author']?.toString() ?? ''),
@@ -123,6 +153,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
     String cat = item['category'] as String;
     String ws = item['wrestling_style'] as String? ?? 'كلاهما';
     String age = item['age_group'] as String? ?? 'براعم وناشئون';
+    String recommendedIntensity = item['recommended_intensity']?.toString() ?? 'اختر الشدة';
     final ok = await showDialog<bool>(context: context, builder: (ctx) =>
       StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
         title: const Text('تعديل بيانات التدريب'),
@@ -141,7 +172,23 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
           TextField(controller: controllers['regression'], maxLines:2, decoration: const InputDecoration(labelText:'التبسيط')),
           TextField(controller: controllers['contraindications'], maxLines:2, decoration: const InputDecoration(labelText:'موانع الاستخدام والقيود')),
           TextField(controller: controllers['equipment'], decoration: const InputDecoration(labelText:'الأدوات')),
-          TextField(controller: controllers['dosage'], maxLines:2, decoration: const InputDecoration(labelText:'ملاحظات الجرعة')),
+          TextField(controller: controllers['dosage'], maxLines:2, decoration: const InputDecoration(labelText:'ملاحظات الجرعة / المرجع')),
+          const Divider(),
+          const Align(alignment:Alignment.centerRight, child:Text('الجرعة المقترحة التي ستنتقل تلقائيًا إلى الوحدات', style:TextStyle(fontWeight:FontWeight.bold))),
+          TextField(controller: controllers['recommendedSets'], keyboardType:TextInputType.number, decoration: const InputDecoration(labelText:'المجموعات المقترحة')),
+          TextField(controller: controllers['recommendedReps'], decoration: const InputDecoration(labelText:'التكرارات / المسافة المقترحة')),
+          Row(children:[
+            Expanded(child:TextField(controller:controllers['recommendedWork'],keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'العمل لكل مجموعة (ث)'))),
+            const SizedBox(width:8),
+            Expanded(child:TextField(controller:controllers['recommendedRest'],keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'الراحة بين المجموعات (ث)'))),
+          ]),
+          DropdownButtonFormField<String>(
+            value: recommendedIntensity,
+            decoration: const InputDecoration(labelText:'الشدة المقترحة'),
+            items: const ['اختر الشدة','منخفضة','متوسطة','مرتفعة','قصوى'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),
+            onChanged:(v)=>setDialog(()=>recommendedIntensity=v ?? recommendedIntensity),
+          ),
+          const Text('اترك حقول الجرعة المقترحة كلها فارغة إذا لم يتوفر بروتوكول موثق.',style:TextStyle(fontSize:12,color:Colors.blueGrey)),
           TextField(controller: controllers['safety'], maxLines:2, decoration: const InputDecoration(labelText:'احتياطات السلامة')),
           const Divider(),
           const Align(alignment:Alignment.centerRight, child:Text('بيانات المصدر العلمي', style:TextStyle(fontWeight:FontWeight.bold))),
@@ -169,6 +216,11 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
           progression:value('progression'), regression:value('regression'),
           contraindications:value('contraindications'), ageGroup:age, wrestlingStyle:ws,
           equipment:value('equipment'), dosageNotes:value('dosage'), safetyNotes:value('safety'),
+           recommendedSets:int.tryParse(value('recommendedSets')),
+           recommendedReps:value('recommendedReps').isEmpty ? null : value('recommendedReps'),
+           recommendedWorkSeconds:int.tryParse(value('recommendedWork')),
+           recommendedRestSeconds:int.tryParse(value('recommendedRest')),
+           recommendedIntensity:recommendedIntensity == 'اختر الشدة' ? null : recommendedIntensity,
           sourceTitle:value('source'), sourceAuthor:value('author'),
           sourceYear:int.tryParse(value('year')), sourcePage:value('page'), sourceUrl:value('url'),
         );

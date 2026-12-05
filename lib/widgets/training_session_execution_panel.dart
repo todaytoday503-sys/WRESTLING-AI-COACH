@@ -60,20 +60,58 @@ class _TrainingSessionExecutionPanelState
   @override
   void didUpdateWidget(covariant TrainingSessionExecutionPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.session['id'] != widget.session['id']) {
-      _intensity = widget.session['actual_intensity']?.toString() ??
-          widget.session['intensity']?.toString() ?? 'متوسطة';
-      _rpeRecorded = widget.session['actual_rpe'] != null;
-      _executionSaved = widget.session['execution_recorded_at'] != null;
-      _rpe = (widget.session['actual_rpe'] as num?)?.toDouble() ?? 1;
-      _duration.text = widget.session['actual_duration_minutes']?.toString() ?? '';
-      _notes.text = widget.session['execution_notes']?.toString() ?? '';
-      _recommendation.text =
-          widget.session['next_session_recommendation']?.toString() ?? '';
-      _manualRecommendation = false;
+
+    final oldSession = oldWidget.session;
+    final newSession = widget.session;
+    final sessionChanged = oldSession['id'] != newSession['id'];
+    final programChanged = oldSession['program_id'] != newSession['program_id'];
+
+    // Refresh the ordered program list whenever the parent supplies a fresh
+    // session snapshot. This also catches edits to other units in the program.
+    if (sessionChanged || programChanged || !identical(oldSession, newSession)) {
       _programSessions = AppDatabase.instance.getTrainingSessions(
-        widget.session['program_id'] as int,
+        newSession['program_id'] as int,
       );
+    }
+
+    // Synchronize only fields that actually changed in the persisted snapshot.
+    // Unchanged fields are left alone so in-progress, unsaved edits are retained.
+    if (sessionChanged ||
+        oldSession['actual_intensity'] != newSession['actual_intensity'] ||
+        oldSession['intensity'] != newSession['intensity']) {
+      _intensity = newSession['actual_intensity']?.toString() ??
+          newSession['intensity']?.toString() ?? 'متوسطة';
+    }
+
+    if (sessionChanged || oldSession['actual_rpe'] != newSession['actual_rpe']) {
+      _rpeRecorded = newSession['actual_rpe'] != null;
+      _rpe = (newSession['actual_rpe'] as num?)?.toDouble() ?? 1;
+    }
+
+    if (sessionChanged ||
+        oldSession['execution_recorded_at'] !=
+            newSession['execution_recorded_at']) {
+      _executionSaved = newSession['execution_recorded_at'] != null;
+    }
+
+    if (sessionChanged ||
+        oldSession['actual_duration_minutes'] !=
+            newSession['actual_duration_minutes']) {
+      _duration.text =
+          newSession['actual_duration_minutes']?.toString() ?? '';
+    }
+
+    if (sessionChanged ||
+        oldSession['execution_notes'] != newSession['execution_notes']) {
+      _notes.text = newSession['execution_notes']?.toString() ?? '';
+    }
+
+    if (sessionChanged ||
+        oldSession['next_session_recommendation'] !=
+            newSession['next_session_recommendation']) {
+      _recommendation.text =
+          newSession['next_session_recommendation']?.toString() ?? '';
+      _manualRecommendation = false;
     }
   }
 

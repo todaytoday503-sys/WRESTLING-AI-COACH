@@ -261,10 +261,14 @@ class _TrainingScreenState extends State<TrainingScreen> {
     final rest = TextEditingController();
     final notes = TextEditingController();
     String intensity = 'يحددها المدرب';
+    String section = 'الجزء الرئيسي';
     final ok = await showDialog<bool>(context: context, builder: (ctx) =>
       StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
         title: const Text('إضافة تدريب معتمد إلى الوحدة'),
         content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<String>(value: section, decoration: const InputDecoration(labelText: 'جزء الوحدة'),
+            items: const ['الإحماء','الجزء الرئيسي','التهدئة'].map((v) => DropdownMenuItem(value:v, child:Text(v))).toList(),
+            onChanged: (v) => setDialog(() => section = v ?? section)),
           DropdownButtonFormField<int>(value: selected, isExpanded: true,
             decoration: const InputDecoration(labelText: 'التدريب المعتمد'),
             items: available.map((e) => DropdownMenuItem<int>(
@@ -291,7 +295,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
     if (ok == true && selected != null) {
       try {
         await AppDatabase.instance.addExerciseToSession(
-          sessionId: unit['id'] as int, exerciseId: selected!,
+          sessionId: unit['id'] as int, exerciseId: selected!, section: section,
           orderIndex: (await AppDatabase.instance.getSessionExercises(unit['id'] as int)).length,
           objectiveLink: objective.text.trim(), sets: int.tryParse(sets.text),
           reps: reps.text.trim(), workSeconds: int.tryParse(work.text),
@@ -312,10 +316,15 @@ class _TrainingScreenState extends State<TrainingScreen> {
     final rest = TextEditingController(text: exercise['rest_seconds']?.toString() ?? '');
     final notes = TextEditingController(text: exercise['coach_notes']?.toString() ?? '');
     String intensity = exercise['intensity']?.toString() ?? 'يحددها المدرب';
+    String section = exercise['section']?.toString() ?? 'الجزء الرئيسي';
     final ok = await showDialog<bool>(context: context, builder: (ctx) =>
       StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
         title: Text('تعديل جرعة: ' + (exercise['exercise_name'] as String)),
         content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<String>(value: const ['الإحماء','الجزء الرئيسي','التهدئة'].contains(section) ? section : 'الجزء الرئيسي',
+            decoration: const InputDecoration(labelText: 'جزء الوحدة'),
+            items: const ['الإحماء','الجزء الرئيسي','التهدئة'].map((v) => DropdownMenuItem(value:v, child:Text(v))).toList(),
+            onChanged: (v) => setDialog(() => section = v ?? section)),
           TextField(controller: objective, maxLines: 2, decoration: const InputDecoration(labelText: 'الارتباط بهدف الوحدة والموقف المصارعي')),
           TextField(controller: sets, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'المجموعات')),
           TextField(controller: reps, decoration: const InputDecoration(labelText: 'التكرارات / المسافة')),
@@ -335,7 +344,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
     if (ok == true) {
       try {
         await AppDatabase.instance.updateSessionExercise(exercise['id'] as int,
-          objectiveLink: objective.text, sets: int.tryParse(sets.text), reps: reps.text.trim().isEmpty ? null : reps.text,
+          objectiveLink: objective.text, section: section, sets: int.tryParse(sets.text), reps: reps.text.trim().isEmpty ? null : reps.text,
           workSeconds: int.tryParse(work.text), restSeconds: int.tryParse(rest.text),
           intensity: intensity == 'يحددها المدرب' ? null : intensity, coachNotes: notes.text);
         if (mounted) setState(_load);
@@ -1042,6 +1051,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                         title:Text(e['exercise_name'] as String),
                         subtitle:Text(
                           [
+                            'جزء الوحدة: ${e['section'] ?? 'الجزء الرئيسي'}',
                             'التصنيف: ${e['category'] ?? '—'}',
                             'الموقف المصارعي: ${e['wrestling_situation']?.toString().trim().isNotEmpty == true ? e['wrestling_situation'] : 'غير محدد'}',
                             'التركيز الفني: ${e['technical_focus']?.toString().trim().isNotEmpty == true ? e['technical_focus'] : 'غير محدد'}',

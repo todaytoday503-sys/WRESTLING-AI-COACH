@@ -112,9 +112,9 @@ class WrestlingLoadDosageEngine {
           break;
       }
     }
-    if (!isWarmup && !isCooldown &&
+    if (!isWarmup && !isCooldown && trainingMethod != 'مستمر' &&
         (isBeginners || (averageExperienceYears != null && averageExperienceYears < 1))) {
-      preferredSets = preferredSets.clamp(2, 2).toInt();
+      preferredSets = 2;
     }
     if (isWarmup) {
       preferredSets = 2;

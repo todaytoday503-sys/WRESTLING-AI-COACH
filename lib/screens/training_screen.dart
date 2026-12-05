@@ -1116,7 +1116,25 @@ class _TrainingScreenState extends State<TrainingScreen> {
               if(units.connectionState!=ConnectionState.done)return const LinearProgressIndicator();
               final list=units.data ?? [];
               if(list.isEmpty)return const Padding(padding:EdgeInsets.all(8),child:Text('لم تتم إضافة وحدات لهذا البرنامج بعد'));
-              return Column(children:list.asMap().entries.map((unitEntry){
+              return Column(children:[
+                if (list.isNotEmpty && list.every((unit) => (unit['completed'] as int? ?? 0) == 1))
+                  Card(
+                    color: Theme.of(context).colorScheme.primaryContainer,
+                    child: ListTile(
+                      leading: const Icon(Icons.flag_circle),
+                      title: const Text('اكتمل تنفيذ جميع وحدات البرنامج'),
+                      subtitle: const Text('انتقل إلى تسجيل القياسات البعدية ومقارنة النتائج لكل مصارع.'),
+                      trailing: const Icon(Icons.chevron_left),
+                      onTap: () => Navigator.push(context, MaterialPageRoute(
+                        builder: (_) => ProgramAssessmentScreen(
+                          programId: p['id'] as int,
+                          programName: p['name']?.toString() ?? 'البرنامج التدريبي',
+                          initialStage: 'post',
+                        ),
+                      )),
+                    ),
+                  ),
+                ...list.asMap().entries.map((unitEntry){
                  final unitIndex = unitEntry.key;
                  final u = unitEntry.value;
                  final nextUnit = unitIndex + 1 < list.length ? list[unitIndex + 1] : null;
@@ -1199,7 +1217,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                     ),
                   ),
                 ),
-              ])]));}).toList());
+              ])]));}).toList(),]);
             }),
           ],
         ))),

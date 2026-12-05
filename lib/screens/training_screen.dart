@@ -249,7 +249,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
   }
 
   Future<void> _addExerciseToSession(Map<String,Object?> unit) async {
-    final available = await AppDatabase.instance.getExerciseLibrary(approvedOnly: true);
+    final available = await AppDatabase.instance.getExerciseLibrary(approvedOnly: false);
     if (available.isEmpty) {
       _message('لا توجد تدريبات معتمدة من المدرب. راجع المكتبة واعتمد التدريب أولاً.');
       return;
@@ -261,7 +261,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
     final work = TextEditingController();
     final rest = TextEditingController();
     final notes = TextEditingController();
-    String intensity = 'يحددها المدرب';
+    String intensity = 'اختر الشدة';
     String section = 'الجزء الرئيسي';
     final ok = await showDialog<bool>(context: context, builder: (ctx) =>
       StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
@@ -278,18 +278,18 @@ class _TrainingScreenState extends State<TrainingScreen> {
             )).toList(),
             onChanged: (v) => setDialog(() => selected = v)),
           TextField(controller: objective, decoration: const InputDecoration(labelText: 'ارتباطه بهدف الوحدة / الموقف المصارعي')),
-          TextField(controller: sets, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'المجموعات (اختياري — يحددها المدرب)')),
-          TextField(controller: reps, decoration: const InputDecoration(labelText: 'التكرارات / المسافة (اختياري)')),
-          TextField(controller: work, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن العمل بالثواني (اختياري)')),
-          TextField(controller: rest, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الراحة بالثواني (اختياري)')),
-          DropdownButtonFormField<String>(value: intensity, decoration: const InputDecoration(labelText: 'الشدة المحددة من المدرب'),
+          TextField(controller: sets, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'عدد المجموعات *')),
+          TextField(controller: reps, decoration: const InputDecoration(labelText: 'التكرارات / المسافة *')),
+          TextField(controller: work, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن العمل لكل مجموعة بالثواني *')),
+          TextField(controller: rest, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الراحة بين المجموعات بالثواني *')),
+          DropdownButtonFormField<String>(value: intensity, decoration: const InputDecoration(labelText: 'شدة التدريب *'),
             items: const ['يحددها المدرب','منخفضة','متوسطة','مرتفعة','قصوى'].map((v) => DropdownMenuItem(value:v, child:Text(v))).toList(),
             onChanged: (v) => setDialog(() => intensity = v ?? intensity)),
           TextField(controller: notes, maxLines: 2, decoration: const InputDecoration(labelText: 'ملاحظات المدرب')),
         ])),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, selected != null && (sets.text.trim().isEmpty || (int.tryParse(sets.text) ?? 0) > 0) && (rest.text.trim().isEmpty || (int.tryParse(rest.text) ?? -1) >= 0) && (work.text.trim().isEmpty || (int.tryParse(work.text) ?? 0) > 0)), child: const Text('ربط بالوحدة')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, selected != null && (int.tryParse(sets.text.trim()) ?? 0) > 0 && reps.text.trim().isNotEmpty && (int.tryParse(work.text.trim()) ?? 0) > 0 && (int.tryParse(rest.text.trim()) ?? -1) >= 0 && intensity != 'اختر الشدة'), child: const Text('ربط بالوحدة')),
         ],
       )),
     );
@@ -300,7 +300,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
           orderIndex: (await AppDatabase.instance.getSessionExercises(unit['id'] as int)).length,
           objectiveLink: objective.text.trim(), sets: int.tryParse(sets.text),
           reps: reps.text.trim(), workSeconds: int.tryParse(work.text),
-          restSeconds: int.tryParse(rest.text), intensity: intensity == 'يحددها المدرب' ? null : intensity, coachNotes: notes.text.trim(),
+          restSeconds: int.tryParse(rest.text), intensity: intensity == 'اختر الشدة' ? null : intensity, coachNotes: notes.text.trim(),
         );
         if (mounted) setState(_load);
         _message('تم ربط التدريب بالوحدة');
@@ -316,7 +316,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
     final work = TextEditingController(text: exercise['work_seconds']?.toString() ?? '');
     final rest = TextEditingController(text: exercise['rest_seconds']?.toString() ?? '');
     final notes = TextEditingController(text: exercise['coach_notes']?.toString() ?? '');
-    String intensity = exercise['intensity']?.toString() ?? 'يحددها المدرب';
+    String intensity = exercise['intensity']?.toString() ?? 'اختر الشدة';
     String section = exercise['section']?.toString() ?? 'الجزء الرئيسي';
     final ok = await showDialog<bool>(context: context, builder: (ctx) =>
       StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
@@ -329,16 +329,16 @@ class _TrainingScreenState extends State<TrainingScreen> {
           TextField(controller: objective, maxLines: 2, decoration: const InputDecoration(labelText: 'الارتباط بهدف الوحدة والموقف المصارعي')),
           TextField(controller: sets, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'المجموعات')),
           TextField(controller: reps, decoration: const InputDecoration(labelText: 'التكرارات / المسافة')),
-          TextField(controller: work, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن العمل بالثواني (اختياري)')),
+          TextField(controller: work, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن العمل لكل مجموعة بالثواني *')),
           TextField(controller: rest, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الراحة بالثواني')),
-          DropdownButtonFormField<String>(value: intensity, decoration: const InputDecoration(labelText: 'الشدة المحددة من المدرب'),
+          DropdownButtonFormField<String>(value: intensity, decoration: const InputDecoration(labelText: 'شدة التدريب *'),
             items: const ['يحددها المدرب','منخفضة','متوسطة','مرتفعة','قصوى'].map((v) => DropdownMenuItem(value:v, child:Text(v))).toList(),
             onChanged: (v) => setDialog(() => intensity = v ?? intensity)),
           TextField(controller: notes, maxLines: 2, decoration: const InputDecoration(labelText: 'ملاحظات المدرب')),
         ])),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, (sets.text.trim().isEmpty || (int.tryParse(sets.text) ?? 0) > 0) && (rest.text.trim().isEmpty || (int.tryParse(rest.text) ?? -1) >= 0) && (work.text.trim().isEmpty || (int.tryParse(work.text) ?? 0) > 0)), child: const Text('حفظ الجرعة')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, (int.tryParse(sets.text.trim()) ?? 0) > 0 && reps.text.trim().isNotEmpty && (int.tryParse(work.text.trim()) ?? 0) > 0 && (int.tryParse(rest.text.trim()) ?? -1) >= 0 && intensity != 'اختر الشدة'), child: const Text('حفظ الجرعة')),
         ],
       )),
     );
@@ -347,7 +347,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
         await AppDatabase.instance.updateSessionExercise(exercise['id'] as int,
           objectiveLink: objective.text, section: section, sets: int.tryParse(sets.text), reps: reps.text.trim().isEmpty ? null : reps.text,
           workSeconds: int.tryParse(work.text), restSeconds: int.tryParse(rest.text),
-          intensity: intensity == 'يحددها المدرب' ? null : intensity, coachNotes: notes.text);
+          intensity: intensity == 'اختر الشدة' ? null : intensity, coachNotes: notes.text);
         if (mounted) setState(_load);
         _message('تم تحديث بيانات التدريب في الوحدة');
       } catch (e) { _message('تعذر تحديث التدريب: $e'); }
@@ -498,7 +498,22 @@ class _TrainingScreenState extends State<TrainingScreen> {
     } catch (e) { _message('تعذر تغيير ترتيب التدريب: $e'); }
   }
 
-  Widget _unitExerciseSummary(List<Map<String, Object?>> exercises) {
+  int? _exerciseDurationSeconds(Map<String, Object?> exercise) {
+    final sets = (exercise['sets'] as num?)?.toInt();
+    final work = (exercise['work_seconds'] as num?)?.toInt();
+    final rest = (exercise['rest_seconds'] as num?)?.toInt();
+    if (sets == null || sets < 1 || work == null || work < 1 || rest == null || rest < 0) return null;
+    return sets * work + (sets - 1) * rest;
+  }
+
+  double? _restPercentage(Map<String, Object?> exercise) {
+    final work = (exercise['work_seconds'] as num?)?.toDouble();
+    final rest = (exercise['rest_seconds'] as num?)?.toDouble();
+    if (work == null || work <= 0 || rest == null || rest < 0) return null;
+    return rest / (work + rest) * 100;
+  }
+
+  Widget _unitExerciseSummary(List<Map<String, Object?>> exercises, Map<String,Object?> unit) {
     final counts = <String, int>{};
     for (final exercise in exercises) {
       final category = exercise['category']?.toString() ?? 'غير مصنف';
@@ -511,6 +526,13 @@ class _TrainingScreenState extends State<TrainingScreen> {
     final missingFocus = exercises.where((e) =>
       e['technical_focus']?.toString().trim().isNotEmpty != true).length;
     final hasGaps = missingObjective + missingSituation + missingFocus > 0;
+    final durations = exercises.map(_exerciseDurationSeconds).toList();
+    final allDosesComplete = durations.every((value) => value != null) &&
+        exercises.every((e) => (e['reps']?.toString().trim().isNotEmpty ?? false) &&
+          (e['intensity']?.toString().trim().isNotEmpty ?? false));
+    final totalSeconds = durations.whereType<int>().fold<int>(0, (sum, value) => sum + value);
+    final targetSeconds = ((unit['duration_minutes'] as num?)?.toInt() ?? 0) * 60;
+    final timingMatches = allDosesComplete && totalSeconds == targetSeconds;
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 6),
       child: Padding(
@@ -518,19 +540,24 @@ class _TrainingScreenState extends State<TrainingScreen> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text('ملخص الوحدة: ${exercises.length} تدريب',
             style: const TextStyle(fontWeight: FontWeight.bold)),
+          Text('الزمن المحسوب للتدريبات: ${totalSeconds ~/ 60} د و${totalSeconds % 60} ث / الزمن الكلي: ${targetSeconds ~/ 60} د'),
+          Text(timingMatches ? 'زمن التدريبات مطابق تمامًا لزمن الوحدة.' :
+            (allDosesComplete ? 'الفرق الزمني: ${(targetSeconds-totalSeconds).abs()} ثانية — يجب ضبط الجرعات.' :
+              'توجد جرعات ناقصة؛ أكمل المجموعات والتكرارات والعمل والراحة والشدة لكل تدريب.'),
+            style: TextStyle(fontWeight: FontWeight.w600,
+              color: timingMatches ? Colors.green : Colors.deepOrange)),
           const SizedBox(height: 6),
           Wrap(spacing: 6, runSpacing: 4, children: counts.entries.map((entry) =>
             Chip(label: Text('${entry.key}: ${entry.value}'))).toList()),
           const Divider(),
-          Text(hasGaps ? 'مراجعة مطلوبة قبل اعتماد المدرب:' :
-            'اكتملت الحقول الأساسية للمراجعة الأولية.'),
+          Text(hasGaps ? 'بيانات وصفية تحتاج إلى استكمال:' : 'اكتملت البيانات الوصفية الأساسية للتدريبات.'),
           if (missingObjective > 0)
             Text('• ${missingObjective} تدريب دون ارتباط واضح بهدف الوحدة'),
           if (missingSituation > 0)
             Text('• ${missingSituation} تدريب دون تحديد الموقف المصارعي'),
           if (missingFocus > 0)
             Text('• ${missingFocus} تدريب دون تحديد التركيز الفني'),
-          const Text('هذا الملخص أداة مراجعة تنظيمية، ولا يقرر صحة الجرعات أو ملاءمتها العلمية تلقائيًا.',
+          const Text('زمن التدريب = المجموعات × زمن العمل + (المجموعات − 1) × الراحة بين المجموعات. نسبة الراحة = الراحة ÷ (العمل + الراحة) × 100%.',
             style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
         ]),
       ),
@@ -924,6 +951,17 @@ class _TrainingScreenState extends State<TrainingScreen> {
     ])));
   }
 
+  Widget _coachResponsibilityNotice(String scope) => Card(
+    margin: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Text(
+        'تنبيه مسؤولية: المدرب المسؤول عن $scope والبرنامج يتحمل مسؤولية مراجعة الأهداف والتدريبات والجرعات والشدة والتوزيع الزمني وملاءمتها للمصارعين وإجراءات السلامة قبل التطبيق.',
+        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.deepOrange),
+      ),
+    ),
+  );
+
   Future<void> _programReviewDialog(Map<String,Object?> program, String action) async {
     final coach = TextEditingController();
     final notes = TextEditingController();
@@ -1082,7 +1120,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
           childrenPadding:const EdgeInsets.fromLTRB(12,0,12,12),
           children:[
             if((p['objective'] as String?)?.isNotEmpty==true) Align(alignment:Alignment.centerRight,child:Text('الهدف: ' + (p['objective'] as String))),
-            _programReviewPanel(p),
+            _coachResponsibilityNotice('البرنامج التدريبي'),
             SizedBox(
               width: double.infinity,
               child: OutlinedButton.icon(
@@ -1154,14 +1192,14 @@ class _TrainingScreenState extends State<TrainingScreen> {
                     IconButton(tooltip:'حذف الوحدة',icon:const Icon(Icons.delete_outline),onPressed:()=>AppDatabase.instance.deleteTrainingSession(u['id'] as int).then((_){if(mounted)setState(_load);})),
                   ]),
                 ),
-                _unitReviewPanel(u),
+                _coachResponsibilityNotice('الوحدة التدريبية'),
                 _unitExecutionPanel(u, nextUnit),
                 FutureBuilder<List<Map<String,Object?>>>(future:AppDatabase.instance.getSessionExercises(u['id'] as int),builder:(context, exSnap) {
                   if (exSnap.connectionState != ConnectionState.done) return const LinearProgressIndicator();
                   if (exSnap.hasError) return Text('تعذر تحميل تدريبات الوحدة: ${exSnap.error}');
                   final attached = exSnap.data ?? [];
                   return Padding(padding:const EdgeInsets.fromLTRB(12,0,12,8),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-                    if(attached.isNotEmpty) _unitExerciseSummary(attached),
+                    if(attached.isNotEmpty) _unitExerciseSummary(attached, u),
                     if(attached.isNotEmpty) ...attached.asMap().entries.map((entry) {
                       final index = entry.key, e = entry.value;
                       return Card(margin: const EdgeInsets.symmetric(vertical: 3), child: ListTile(
@@ -1173,7 +1211,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                             'التصنيف: ${e['category'] ?? '—'}',
                             'الموقف المصارعي: ${e['wrestling_situation']?.toString().trim().isNotEmpty == true ? e['wrestling_situation'] : 'غير محدد'}',
                             'التركيز الفني: ${e['technical_focus']?.toString().trim().isNotEmpty == true ? e['technical_focus'] : 'غير محدد'}',
-                            'الجرعة: ${e['sets'] ?? '—'} مجموعات • ${e['reps'] ?? '—'} تكرارات • عمل ${e['work_seconds'] ?? '—'} ث • راحة ${e['rest_seconds'] ?? '—'} ث • شدة ${e['intensity'] ?? '—'}',
+                            'الجرعة: ${e['sets'] ?? '—'} مجموعات • ${e['reps'] ?? '—'} تكرارات • عمل ${e['work_seconds'] ?? '—'} ث • راحة ${e['rest_seconds'] ?? '—'} ث • نسبة الراحة ${_restPercentage(e)?.toStringAsFixed(1) ?? '—'}% • زمن التدريب ${_exerciseDurationSeconds(e) == null ? 'غير مكتمل' : '${_exerciseDurationSeconds(e)} ثانية'} • شدة ${e['intensity'] ?? '—'}',
                             if (e['objective_link']?.toString().trim().isNotEmpty == true) 'الهدف: ${e['objective_link']}',
                             if (e['individual_athlete_names']?.toString().trim().isNotEmpty == true) 'تدريب فردي للمصارعين: ${e['individual_athlete_names']}' else 'النطاق: تدريب مشترك',
                             if (e['execution_steps']?.toString().trim().isNotEmpty == true) 'طريقة الأداء: ${e['execution_steps']}',
@@ -1203,7 +1241,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                         ]),
                       ));
                     }),
-                    Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()=>_addExerciseToSession(u),icon:const Icon(Icons.add),label:const Text('إضافة تدريب من المكتبة المعتمدة'))),
+                    Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()=>_addExerciseToSession(u),icon:const Icon(Icons.add),label:const Text('إضافة تدريب من مكتبة التدريبات'))),
                   ]));
                 }),
                 Padding(

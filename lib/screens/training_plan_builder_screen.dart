@@ -5,6 +5,7 @@ import '../database/app_database.dart';
 import '../models/athlete.dart';
 import '../services/development_target_evidence.dart';
 import '../services/individual_exercise_assignment_planner.dart';
+import '../services/wrestling_exercise_selection_engine.dart';
 
 /// Creates an editable draft schedule from coach-selected constraints.
 /// The full age/style-matched library is searched; evidence and unknown dose fields are preserved.
@@ -474,6 +475,10 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
   }
 
   Future<void> _generate() async {
+    if (_unitIntensity == 'قصوى' && _ageGroup != 'ناشئين') {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('الشدة القصوى متاحة لفئة الناشئين فقط بعد مراجعة جاهزية كل مصارع.')));
+      return;
+    }
     final months = int.tryParse(_months.text.trim()) ?? 0;
     final sessionsPerWeek = int.tryParse(_sessions.text.trim()) ?? 0;
     final minutes = int.tryParse(_minutes.text.trim()) ?? 0;
@@ -782,7 +787,8 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             final candidates = categoryCandidates.isNotEmpty ? categoryCandidates : suitableExercises;
             final priorityCandidates = candidates.where((exercise) =>
               _exerciseMatchesTargets(exercise, selectedDevelopmentTargets)).toList();
-            final candidatePool = priorityCandidates.isNotEmpty ? priorityCandidates : candidates;
+            final rawPool = priorityCandidates.isNotEmpty ? priorityCandidates : candidates;
+            final candidatePool = WrestlingExerciseSelectionEngine.rankCandidates(rawPool, intensity: _unitIntensity);
             final desiredPerBlock = minutes >= 75 ? 3 : minutes >= 45 ? 2 : 1;
             for (var offset = 0; offset < desiredPerBlock && candidatePool.isNotEmpty; offset++) {
               final index = (sessionNumber * desiredPerBlock + blockIndex + offset) % candidatePool.length;

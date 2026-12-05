@@ -779,7 +779,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                                       : rpeValue < (unit['target_rpe'] as num).toDouble()
                                           ? 'التوصية: الجهد أقل من المستهدف؛ راجع إمكانية الزيادة تدريجيًا بعد التحقق من الاستشفاء.'
                                           : 'التوصية: الجهد مطابق للمستهدف؛ يمكن الاستمرار بالخطة مع متابعة الاستجابة.')
-                                  : '\\nحدد RPE مستهدفًا للوحدة لعرض توصية مقارنة.')
+                                  : '\nحدد RPE مستهدفًا للوحدة لعرض توصية مقارنة.')
                             : 'لم يتم تسجيل RPE لهذه الوحدة بعد'),
                         trailing: TextButton(
                           onPressed: () => _recordSessionLoad(unit, athlete),

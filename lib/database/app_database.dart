@@ -19,7 +19,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach.db');
     _database = await openDatabase(
       dbPath,
-      version: 32,
+      version: 33,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -516,6 +516,33 @@ class AppDatabase {
         notes TEXT,
         FOREIGN KEY(athlete_id) REFERENCES athletes(id) ON DELETE CASCADE
       )
+    ''');
+
+    // Program-scoped assessments are deliberately separate from the athlete's
+    // general test history. Existing test_records are never copied here.
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS program_test_records(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        program_id INTEGER NOT NULL,
+        athlete_id INTEGER NOT NULL,
+        test_key TEXT NOT NULL,
+        test_name TEXT NOT NULL,
+        measurement_stage TEXT NOT NULL CHECK(measurement_stage IN ('pre','post')),
+        result_value REAL NOT NULL CHECK(result_value >= 0),
+        unit TEXT NOT NULL,
+        direction TEXT NOT NULL CHECK(direction IN ('higher','lower','neutral')),
+        measured_at TEXT NOT NULL,
+        notes TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(program_id, athlete_id, test_key, measurement_stage),
+        FOREIGN KEY(program_id, athlete_id)
+          REFERENCES training_program_athletes(program_id, athlete_id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_program_test_records_lookup
+      ON program_test_records(program_id, athlete_id, test_key, measurement_stage)
     ''');
 
     await db.execute('''
@@ -3503,5 +3530,78 @@ class AppDatabase {
       whereArgs: [athleteId],
       orderBy: 'recorded_at DESC',
     );
+  }
+
+  /// Returns only measurements explicitly recorded for this exact program.
+  Future<List<Map<String, Object?>>> getProgramTestRecords(int programId) async =>
+      (await database).rawQuery('''
+        SELECT ptr.*, a.name AS athlete_name
+        FROM program_test_records ptr
+        JOIN athletes a ON a.id = ptr.athlete_id
+        WHERE ptr.program_id = ?
+        ORDER BY a.name COLLATE NOCASE, ptr.test_name COLLATE NOCASE,
+          CASE ptr.measurement_stage WHEN 'pre' THEN 0 ELSE 1 END
+      ''', [programId]);
+
+  /// Saves or replaces one stage for a test within a program/athlete pair.
+  /// Post measurements require a program-specific baseline for that same test.
+  Future<int> saveProgramTestRecord({
+    required int programId,
+    required int athleteId,
+    required String testKey,
+    required String testName,
+    required String measurementStage,
+    required double resultValue,
+    required String unit,
+    required String direction,
+    required String measuredAt,
+    String? notes,
+  }) async {
+    if (testKey.trim().isEmpty || testName.trim().isEmpty || unit.trim().isEmpty) {
+      throw ArgumentError('اسم الاختبار ووحدة القياس ومفتاح الاختبار مطلوبة');
+    }
+    if (!{'pre', 'post'}.contains(measurementStage)) {
+      throw ArgumentError('مرحلة القياس غير صحيحة');
+    }
+    if (!{'higher', 'lower', 'neutral'}.contains(direction)) {
+      throw ArgumentError('اتجاه التحسن غير صحيح');
+    }
+    if (!resultValue.isFinite || resultValue < 0) {
+      throw ArgumentError('قيمة القياس يجب أن تكون رقمًا غير سالب');
+    }
+    final db = await database;
+    return db.transaction((txn) async {
+      final linked = await txn.query('training_program_athletes',
+        columns: ['athlete_id'],
+        where: 'program_id = ? AND athlete_id = ?',
+        whereArgs: [programId, athleteId], limit: 1);
+      if (linked.isEmpty) {
+        throw StateError('المصارع غير مرتبط بهذا البرنامج التدريبي');
+      }
+      if (measurementStage == 'post') {
+        final baseline = await txn.query('program_test_records',
+          columns: ['id'],
+          where: 'program_id = ? AND athlete_id = ? AND test_key = ? AND measurement_stage = ?',
+          whereArgs: [programId, athleteId, testKey.trim(), 'pre'], limit: 1);
+        if (baseline.isEmpty) {
+          throw StateError('سجل القياس القبلي لهذا الاختبار داخل البرنامج أولاً');
+        }
+      }
+      final now = DateTime.now().toIso8601String();
+      return txn.insert('program_test_records', {
+        'program_id': programId,
+        'athlete_id': athleteId,
+        'test_key': testKey.trim(),
+        'test_name': testName.trim(),
+        'measurement_stage': measurementStage,
+        'result_value': resultValue,
+        'unit': unit.trim(),
+        'direction': direction,
+        'measured_at': measuredAt,
+        'notes': notes?.trim(),
+        'created_at': now,
+        'updated_at': now,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    });
   }
 }

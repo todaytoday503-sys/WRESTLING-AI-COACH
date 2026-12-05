@@ -6,6 +6,7 @@ import '../models/athlete.dart';
 import '../services/development_target_evidence.dart';
 import '../services/individual_exercise_assignment_planner.dart';
 import '../services/wrestling_exercise_selection_engine.dart';
+import '../services/wrestling_load_dosage_engine.dart';
 
 /// Creates an editable draft schedule from coach-selected constraints.
 /// The full age/style-matched library is searched; evidence and unknown dose fields are preserved.
@@ -846,6 +847,27 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           weeklyUnitCounts[week + 1] = (weeklyUnitCounts[week + 1] ?? 0) + 1;
           if (chosen.isEmpty) weeklyEmptyUnitCounts[week + 1] = (weeklyEmptyUnitCounts[week + 1] ?? 0) + 1;
           weeklyMissingBlocks[week + 1] = (weeklyMissingBlocks[week + 1] ?? 0) + missingBlocks.length;
+          final unitDoseBudgetSeconds =
+              (timeDistribution?['main'] ?? minutes) * 60;
+          final perExerciseBudgetSeconds = chosen.isEmpty
+              ? 0
+              : unitDoseBudgetSeconds ~/ chosen.length;
+          final generatedDoses = <int, Map<String, Object?>>{};
+          for (final exercise in chosen) {
+            final exerciseId = exercise['id'];
+            if (exerciseId is! int) continue;
+            final proposal = WrestlingLoadDosageEngine.generate(
+              exercise: exercise,
+              ageGroup: _ageGroup,
+              unitIntensity: _unitIntensity,
+              timeBudgetSeconds: perExerciseBudgetSeconds,
+              trainingLevel: selectedAthletes.isEmpty
+                  ? 'غير محدد'
+                  : 'مستوى اللاعبين المسجلين بالبرنامج؛ يراجع المدرب الفروق الفردية',
+              hasAssessmentData: assessmentLines.isNotEmpty,
+            );
+            if (proposal != null) generatedDoses[exerciseId] = proposal;
+          }
           final chosenSummary = chosen.map((exercise) {
             final blockPurpose = exercise['_unit_block_purpose']?.toString().trim() ?? '';
             final blockCategory = exercise['_unit_block_category']?.toString() ?? exercise['category']?.toString() ?? 'غير محدد';
@@ -858,16 +880,17 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                   }).join('، ')
                 : '';
             final evidence = exercise['evidence_class']?.toString() ?? 'غير محدد';
-            final dose = exercise['recommended_sets'] == null
-                ? 'لا توجد جرعة رقمية منشورة'
-                : '${exercise['recommended_sets']} مجموعات × ${exercise['recommended_reps']}؛ عمل ${exercise['recommended_work_seconds']} ث؛ راحة ${exercise['recommended_rest_seconds']} ث؛ شدة ${exercise['recommended_intensity']}';
+            final dose = generatedDoses[exercise['id']];
+            final doseText = dose == null
+                ? 'تعذر توليد جرعة ضمن الحصة الزمنية المتاحة؛ يلزم تعديل عدد التدريبات أو الزمن.'
+                : '${dose['sets']} مجموعات × ${dose['reps']}؛ عمل ${dose['work_seconds']} ث؛ راحة ${dose['rest_seconds']} ث؛ شدة ${dose['intensity']}؛ إجمالي ${dose['total_seconds']} ث (مولدة بالذكاء الاصطناعي – غير مرجعية)';
             return '• ${exercise['exercise_name'] ?? 'تدريب'} — جزء الوحدة: $blockCategory'
                 '${blockPurpose.isNotEmpty ? ' — غرض الجزء: $blockPurpose' : ''}'
                 '${individualText.isNotEmpty ? ' — تخصيص فردي: $individualText' : ''}'
                 ' — الموقف: ${exercise['wrestling_situation']}'
                 ' — التركيز الفني: ${exercise['technical_focus']}'
                 ' — المستهدف: ${exercise['target_capacities'] ?? 'غير محدد'}'
-                ' — الدليل: $evidence — الجرعة: $dose — شدة الوحدة: $_unitIntensity';
+                ' — الدليل: $evidence — الجرعة المقترحة: $doseText — شدة الوحدة: $_unitIntensity';
           }).join('\\n');
           final templateMain = (unitTemplate?['main_content'] ?? unitTemplate?['main'] ?? '').toString().trim();
           final templateWarmup = (unitTemplate?['warmup_content'] ?? unitTemplate?['warmup'] ?? '').toString().trim();
@@ -918,18 +941,26 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                 exercise['wrestling_situation']?.toString() ?? '',
                 exercise['technical_focus']?.toString() ?? '',
               ].where((value) => value.trim().isNotEmpty).join(' • '),
-              sets: (exercise['recommended_sets'] as num?)?.toInt(),
-               reps: exercise['recommended_reps']?.toString(),
-               workSeconds: (exercise['recommended_work_seconds'] as num?)?.toInt(),
-               restSeconds: (exercise['recommended_rest_seconds'] as num?)?.toInt(),
-               intensity: exercise['recommended_intensity']?.toString() ?? _unitIntensity,
-               coachNotes: [
+              sets: (generatedDoses[exercise['id']]?['sets'] as num?)?.toInt()
+                  ?? (exercise['recommended_sets'] as num?)?.toInt(),
+              reps: generatedDoses[exercise['id']]?['reps']?.toString()
+                  ?? exercise['recommended_reps']?.toString(),
+              workSeconds: (generatedDoses[exercise['id']]?['work_seconds'] as num?)?.toInt()
+                  ?? (exercise['recommended_work_seconds'] as num?)?.toInt(),
+              restSeconds: (generatedDoses[exercise['id']]?['rest_seconds'] as num?)?.toInt()
+                  ?? (exercise['recommended_rest_seconds'] as num?)?.toInt(),
+              intensity: generatedDoses[exercise['id']]?['intensity']?.toString()
+                  ?? exercise['recommended_intensity']?.toString() ?? _unitIntensity,
+              coachNotes: [
                 'اختيار من مكتبة التدريبات؛ راجع ارتباط التدريب بهدف الوحدة والموقف المصارعي.',
+                if (generatedDoses[exercise['id']] != null)
+                  'جرعة مولدة بالذكاء الاصطناعي داخل التطبيق وليست جرعة منشورة أو مثبتة علميًا. الأساس: ai_generated_proposal. إجمالي الزمن المحسوب: ${generatedDoses[exercise['id']]!['total_seconds']} ثانية. ${generatedDoses[exercise['id']]!['assessment_context']} يعتمد التنفيذ النهائي على مراجعة المدرب.',
+                if (generatedDoses[exercise['id']] == null)
+                  'لم تتوفر حصة زمنية كافية لتوليد جرعة آلية؛ لا تُستخدم أرقام بديلة تلقائيًا.',
                 if (chosenPrioritySkills.isNotEmpty)
                   'تطابق نصي صريح مع مهارة مشتركة تحتاج متابعة: ${chosenPrioritySkills.join('، ')}. هذه قرينة تنظيمية أولية وليست إثباتًا لفاعلية التدريب.',
                 if (exercise['_individual_objectives_by_athlete'] is Map)
                   'التخصيص الفردي تنظيمي وفق تطابق اسم الهدف مع الهدف المسجل للمصارع؛ يراجع المدرب ملاءمة التدريب ولا يعد ذلك إثباتًا للفاعلية.',
-                'إذا لم توجد جرعة مرجعية منظمة في بطاقة التدريب، تُترك الجرعة فارغة لاستكمالها من المدرب ولا تُخترع قيم رقمية.',
               ].join(' '),
             );
             final individualObjectives = exercise['_individual_objectives_by_athlete'];

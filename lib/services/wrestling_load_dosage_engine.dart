@@ -7,11 +7,41 @@ class WrestlingLoadDosageEngine {
     required String ageGroup,
     required String unitIntensity,
     required int timeBudgetSeconds,
+    String section = 'الجزء الرئيسي',
     String trainingLevel = 'غير محدد',
     double? averageExperienceYears,
     bool hasAssessmentData = false,
   }) {
     if (timeBudgetSeconds < 20) return null;
+
+    // Warm-up and cool-down receive light, low-fatigue activity proposals.
+    // Allocated schedule time is a ceiling, not a target dose.
+    if (section == 'الإحماء' || section == 'التهدئة') {
+      final isWarmup = section == 'الإحماء';
+      final cap = isWarmup ? 60 : 40;
+      final work = timeBudgetSeconds < cap ? timeBudgetSeconds : cap;
+      return <String, Object?>{
+        'sets': 1,
+        'reps': isWarmup
+            ? 'حركة مستمرة تدريجية ومريحة دون إجهاد'
+            : 'حركة استشفائية هادئة مع تنفس منتظم',
+        'work_seconds': work,
+        'rest_seconds': 0,
+        'intensity': isWarmup
+            ? 'منخفضة إلى منخفضة-متوسطة؛ تدرج إحمائي'
+            : 'منخفضة جدًا؛ استشفاء وعودة تدريجية للهدوء',
+        'density': 'نشاط مستمر خفيف دون راحة بين المجموعات',
+        'total_seconds': work,
+        'dose_basis': 'rule_based_generated_proposal',
+        'dose_label': 'مقترح آلي أولي منخفض الشدة؛ غير مستند إلى جرعة منشورة',
+        'section': section,
+        'training_level_context': trainingLevel,
+        'average_experience_years': averageExperienceYears,
+        'assessment_context': 'لم تُستخدم القياسات لتحديد جرعة الإحماء أو التهدئة؛ يراجع المدرب استجابة المصارع.',
+        'time_budget_seconds': timeBudgetSeconds,
+        'remaining_schedule_seconds': timeBudgetSeconds - work,
+      };
+    }
 
     final category = exercise['category']?.toString() ?? '';
     final target = exercise['target_capacities']?.toString() ?? '';
@@ -113,14 +143,15 @@ class WrestlingLoadDosageEngine {
             'intensity': intensity,
             'density': candidateRest == 0 ? 'عمل مستمر دون راحة بين المجموعات' : 'عمل $candidateWork ثانية مقابل راحة $candidateRest ثانية',
             'total_seconds': total,
-            'dose_basis': 'ai_generated_proposal',
-            'dose_label': 'مولدة بالذكاء الاصطناعي – اقتراح غير مستند إلى جرعة منشورة',
+            'dose_basis': 'rule_based_generated_proposal',
+            'dose_label': 'مقترح آلي قائم على قواعد تصنيفية؛ غير مستند إلى جرعة منشورة',
             'training_level_context': trainingLevel,
             'average_experience_years': averageExperienceYears,
             'assessment_context': hasAssessmentData
                 ? 'توجد بيانات تقييم مسجلة؛ لم تُستخدم كمعيار رقمي لغياب ربط معياري معتمد مطابق لهذا التدريب.'
                 : 'لا توجد بيانات تقييم كافية لتخصيص الجرعة رقميًا.',
             'time_budget_seconds': timeBudgetSeconds,
+            'remaining_schedule_seconds': timeBudgetSeconds - total,
           };
         }
       }

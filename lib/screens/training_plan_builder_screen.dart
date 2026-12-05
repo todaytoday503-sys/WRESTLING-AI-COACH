@@ -854,7 +854,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             final priorityCandidates = candidates.where((exercise) =>
               _exerciseMatchesTargets(exercise, selectedDevelopmentTargets)).toList();
             final rawPool = priorityCandidates.isNotEmpty ? priorityCandidates : candidates;
-            final candidatePool = WrestlingExerciseSelectionEngine.rankCandidates(rawPool, intensity: _unitIntensity);
+            final candidatePool = WrestlingExerciseSelectionEngine.rankCandidates(rawPool, intensity: _unitIntensity, trainingMethod: _trainingMethod);
             final desiredPerBlock = minutes >= 75 ? 3 : minutes >= 45 ? 2 : 1;
             for (var offset = 0; offset < desiredPerBlock && candidatePool.isNotEmpty; offset++) {
               final index = (sessionNumber * desiredPerBlock + blockIndex + offset) % candidatePool.length;

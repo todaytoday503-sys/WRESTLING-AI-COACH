@@ -77,7 +77,7 @@ class WrestlingLoadDosageEngine {
     // Younger athletes receive a conservative ceiling; the coach remains
     // responsible for technique, readiness, supervision and final approval.
     if (isYouth) {
-      sets = sets.clamp(1, 2);
+      sets = sets.clamp(1, 2).toInt();
       if (isSpeedPower) {
         work = work.clamp(6, 10);
         rest = rest < 60 ? 60 : rest;
@@ -103,6 +103,7 @@ class WrestlingLoadDosageEngine {
             'work_seconds': candidateWork,
             'rest_seconds': candidateRest,
             'intensity': intensity,
+            'density': candidateRest == 0 ? 'عمل مستمر دون راحة بين المجموعات' : 'عمل $candidateWork ثانية مقابل راحة $candidateRest ثانية',
             'total_seconds': total,
             'dose_basis': 'ai_generated_proposal',
             'dose_label': 'مولدة بالذكاء الاصطناعي – اقتراح غير مستند إلى جرعة منشورة',

@@ -19,7 +19,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach.db');
     _database = await openDatabase(
       dbPath,
-      version: 30,
+      version: 31,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -35,6 +35,7 @@ class AppDatabase {
         await _ensureSessionReviewColumns(db);
         await _ensureProgramReviewColumns(db);
         await _ensureSessionTimingColumns(db);
+        await _ensureSessionExerciseSectionColumns(db);
         await _ensureReferenceFileColumns(db);
         await _ensureApprovalSnapshotColumns(db);
         await _ensureApprovalHistoryTable(db);
@@ -302,6 +303,7 @@ class AppDatabase {
         session_id INTEGER NOT NULL,
         exercise_id INTEGER NOT NULL,
         order_index INTEGER NOT NULL DEFAULT 0,
+        section TEXT NOT NULL DEFAULT 'الجزء الرئيسي',
         objective_link TEXT,
         sets INTEGER,
         reps TEXT,
@@ -705,6 +707,14 @@ class AppDatabase {
       if (!columns.contains(entry.key)) {
         await db.execute('ALTER TABLE training_sessions ADD COLUMN ${entry.key} ${entry.value}');
       }
+    }
+  }
+
+  Future<void> _ensureSessionExerciseSectionColumns(DatabaseExecutor db) async {
+    final rows = await db.rawQuery('PRAGMA table_info(session_exercises)');
+    final columns = rows.map((row) => row['name'] as String).toSet();
+    if (!columns.contains('section')) {
+      await db.execute("ALTER TABLE session_exercises ADD COLUMN section TEXT NOT NULL DEFAULT 'الجزء الرئيسي'");
     }
   }
 
@@ -2386,7 +2396,7 @@ class AppDatabase {
 
   Future<int> addExerciseToSession({
     required int sessionId, required int exerciseId, required int orderIndex,
-    String? objectiveLink, int? sets, String? reps, int? workSeconds,
+    String? objectiveLink, String section = 'الجزء الرئيسي', int? sets, String? reps, int? workSeconds,
     int? restSeconds, String? intensity, String? coachNotes,
   }) async {
     final db = await database;
@@ -2398,7 +2408,7 @@ class AppDatabase {
     return db.transaction((txn) async {
       final result = await txn.insert('session_exercises', {
         'session_id': sessionId, 'exercise_id': exerciseId, 'order_index': orderIndex,
-        'objective_link': objectiveLink, 'sets': sets, 'reps': reps,
+        'section': section, 'objective_link': objectiveLink, 'sets': sets, 'reps': reps,
         'work_seconds': workSeconds, 'rest_seconds': restSeconds,
         'intensity': intensity, 'coach_notes': coachNotes,
         'created_at': DateTime.now().toIso8601String(),
@@ -2421,7 +2431,7 @@ class AppDatabase {
         FROM session_exercises se
         JOIN exercise_library e ON e.id = se.exercise_id
         WHERE se.session_id = ?
-        ORDER BY se.order_index ASC, se.id ASC
+        ORDER BY CASE se.section WHEN 'الإحماء' THEN 0 WHEN 'الجزء الرئيسي' THEN 1 WHEN 'التهدئة' THEN 2 ELSE 3 END, se.order_index ASC, se.id ASC
       ''', [sessionId]);
 
   /// Assigns an already approved unit exercise to specific athletes using
@@ -2494,7 +2504,7 @@ class AppDatabase {
   ''', [sessionExerciseId]);
 
   Future<int> updateSessionExercise(int id, {
-    required String objectiveLink, int? sets, String? reps,
+    required String objectiveLink, String section = 'الجزء الرئيسي', int? sets, String? reps,
     int? workSeconds, int? restSeconds, String? intensity,
     String? coachNotes,
   }) async {
@@ -2508,7 +2518,7 @@ class AppDatabase {
       final rows = await txn.query('session_exercises', columns: ['session_id'], where: 'id = ?', whereArgs: [id], limit: 1);
       if (rows.isEmpty) return 0;
       final result = await txn.update('session_exercises', {
-        'objective_link': objectiveLink.trim(), 'sets': sets, 'reps': reps?.trim(),
+        'section': section, 'objective_link': objectiveLink.trim(), 'sets': sets, 'reps': reps?.trim(),
         'work_seconds': workSeconds, 'rest_seconds': restSeconds,
         'intensity': intensity?.trim(), 'coach_notes': coachNotes?.trim(),
       }, where: 'id = ?', whereArgs: [id]);

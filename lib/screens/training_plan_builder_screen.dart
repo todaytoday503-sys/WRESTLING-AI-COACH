@@ -7,6 +7,7 @@ import '../services/development_target_evidence.dart';
 import '../services/individual_exercise_assignment_planner.dart';
 import '../services/wrestling_exercise_selection_engine.dart';
 import '../services/wrestling_load_dosage_engine.dart';
+import '../services/training_section_time_allocator.dart';
 
 /// Creates an editable draft schedule from coach-selected constraints.
 /// The full age/style-matched library is searched; evidence and unknown dose fields are preserved.
@@ -38,7 +39,14 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
   @override
   void initState() {
     super.initState();
+    _minutes.addListener(_refreshTimePreview);
+    _warmupMinutes.addListener(_refreshTimePreview);
+    _cooldownMinutes.addListener(_refreshTimePreview);
     _loadAthletes();
+  }
+
+  void _refreshTimePreview() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _loadAthletes() async {
@@ -219,17 +227,10 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
   List<Map<String, Object?>> _allocatePhaseTime(
     List<Map<String, Object?>> exercises,
     int totalSeconds,
-  ) {
-    if (exercises.isEmpty) return <Map<String, Object?>>[];
-    if (totalSeconds < exercises.length) {
-      throw StateError('الزمن المحدد لا يكفي لتوزيعه على تدريبات هذا الجزء.');
-    }
-    final base = totalSeconds ~/ exercises.length;
-    final remainder = totalSeconds % exercises.length;
-    return List<Map<String, Object?>>.generate(exercises.length, (index) =>
-      Map<String, Object?>.from(exercises[index])
-        ..['_allocated_seconds'] = base + (index < remainder ? 1 : 0));
-  }
+  ) => TrainingSectionTimeAllocator.allocate(
+    exercises: exercises,
+    totalSeconds: totalSeconds,
+  );
 
   bool _exerciseMatchesTargets(Map<String, Object?> exercise, Set<String> targets) {
     final raw = exercise['target_capacities']?.toString() ?? '';
@@ -910,6 +911,14 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           chosen
             ..clear()
             ..addAll(mainAllocated);
+          final warmupTotal = warmupChosen.fold<int>(0, (sum, item) => sum + (item['_allocated_seconds'] as int));
+          final mainTotal = chosen.fold<int>(0, (sum, item) => sum + (item['_allocated_seconds'] as int));
+          final cooldownTotal = cooldownChosen.fold<int>(0, (sum, item) => sum + (item['_allocated_seconds'] as int));
+          if (chosen.isEmpty || chosen.any((item) => (item['_allocated_seconds'] as int) < 20) ||
+              warmupTotal != warmupMinutes * 60 || mainTotal != mainMinutes * 60 ||
+              cooldownTotal != cooldownMinutes * 60 || warmupTotal + mainTotal + cooldownTotal != minutes * 60) {
+            throw StateError('لا يمكن توزيع زمن الوحدة بدقة وبشكل عملي على التدريبات المختارة؛ عدّل زمن الجزء الرئيسي أو عدد الأجزاء.');
+          }
           final generatedDoses = <int, Map<String, Object?>>{};
           for (final exercise in chosen) {
             final exerciseId = exercise['id'];
@@ -1071,12 +1080,6 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               coachNotes: 'نشاط خفيف للعودة التدريجية والتهدئة فقط؛ لا يتضمن قوة أو سرعة أو حملًا مرتفعًا.',
             );
             attachedExercises++;
-          }
-          final warmupTotal = warmupChosen.fold<int>(0, (sum, item) => sum + (item['_allocated_seconds'] as int));
-          final mainTotal = chosen.fold<int>(0, (sum, item) => sum + (item['_allocated_seconds'] as int));
-          final cooldownTotal = cooldownChosen.fold<int>(0, (sum, item) => sum + (item['_allocated_seconds'] as int));
-          if (warmupTotal != warmupMinutes * 60 || mainTotal != mainMinutes * 60 || cooldownTotal != cooldownMinutes * 60 || warmupTotal + mainTotal + cooldownTotal != minutes * 60) {
-            throw StateError('فشل التحقق من المطابقة الزمنية للوحدة؛ تم إيقاف إنشاء البرنامج.');
           }
         }
       }

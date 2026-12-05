@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:printing/printing.dart';
 
 import '../database/app_database.dart';
+import '../services/program_assessment_pdf.dart';
 
 class ProgramAssessmentScreen extends StatefulWidget {
   final int programId;
@@ -56,6 +58,29 @@ class _ProgramAssessmentScreenState extends State<ProgramAssessmentScreen> {
   }
 
   String _testKey(String value) => value.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+
+  Future<void> _shareReport() async {
+    final athleteId = _athleteId;
+    if (athleteId == null) { _message('لا يوجد مصارعون مرتبطون بالبرنامج'); return; }
+    setState(() => _saving = true);
+    try {
+      final programs = await AppDatabase.instance.getTrainingPrograms();
+      final program = programs.firstWhere((p) => p['id'] == widget.programId);
+      final athletes = await AppDatabase.instance.getTrainingProgramAthletes(widget.programId);
+      final records = await AppDatabase.instance.getProgramTestRecords(widget.programId);
+      final bytes = await ProgramAssessmentPdf.build(
+        program: program, athletes: athletes, records: records,
+      );
+      await Printing.sharePdf(
+        bytes: bytes,
+        filename: 'program_assessment_${widget.programId}.pdf',
+      );
+    } catch (error) {
+      _message('تعذر إعداد تقرير البرنامج PDF: $error');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
 
   Future<void> _save() async {
     final athleteId = _athleteId;
@@ -184,6 +209,12 @@ class _ProgramAssessmentScreenState extends State<ProgramAssessmentScreen> {
               label: Text(_stage == 'pre' ? 'حفظ القياس القبلي' : 'حفظ القياس البعدي'),
             ),
             const Divider(height: 28),
+            OutlinedButton.icon(
+              onPressed: _saving ? null : _shareReport,
+              icon: const Icon(Icons.picture_as_pdf_outlined),
+              label: const Text('تصدير تقرير البرنامج PDF'),
+            ),
+            const SizedBox(height: 12),
             const Text('مقارنة نتائج المصارع داخل هذا البرنامج', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
             const SizedBox(height: 10),
             if (_comparisonCards().isEmpty) const Text('لم تُسجل قياسات قبلية لهذا المصارع في البرنامج بعد.') else ..._comparisonCards(),

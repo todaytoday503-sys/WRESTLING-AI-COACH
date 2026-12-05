@@ -784,21 +784,45 @@ class _TrainingScreenState extends State<TrainingScreen> {
     notes.dispose();
   }
 
+  String _recommendedNextIntensity(String previousIntensity, double averageRpe, double? targetRpe) {
+    const levels = ['منخفضة', 'متوسطة', 'مرتفعة', 'قصوى'];
+    final currentIndex = levels.indexOf(previousIntensity.trim());
+    if (currentIndex < 0) return 'متوسطة';
+    final exceededTarget = targetRpe != null && averageRpe > targetRpe + 1;
+    final belowTarget = targetRpe != null && averageRpe < targetRpe - 1;
+    if (averageRpe >= 8 || exceededTarget) {
+      return levels[(currentIndex - 1).clamp(0, 2)];
+    }
+    if (averageRpe <= 4 || belowTarget) {
+      return levels[(currentIndex + 1).clamp(0, 2)];
+    }
+    return levels[currentIndex];
+  }
+
   Future<void> _applyLoadRecommendation(
     Map<String, Object?> completedUnit,
     Map<String, Object?> nextUnit,
     double averageRpe,
+    String recommendedIntensity,
+    int recordedAthletes,
+    int totalAthletes,
   ) async {
-    final options = averageRpe >= 8 ? const ['متوسطة', 'منخفضة'] : const ['مرتفعة', 'قصوى'];
-    String selected = options.first;
+    if (recordedAthletes != totalAthletes || totalAthletes == 0) {
+      _message('لا يمكن اعتماد توصية قبل تسجيل RPE لجميع مصارعي البرنامج.');
+      return;
+    }
+    String selected = recommendedIntensity;
+    final options = <String>{recommendedIntensity, nextUnit['intensity']?.toString() ?? 'متوسطة'}.toList();
     final accepted = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
         title: const Text('اعتماد توصية شدة الوحدة التالية'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text('متوسط الجهد المدرك بعد الوحدة: ${averageRpe.toStringAsFixed(1)} / 10'),
+          Text('شدة الوحدة المنفذة: ${completedUnit['intensity']}'),
+          Text('متوسط RPE: ${averageRpe.toStringAsFixed(1)} / 10 ($recordedAthletes من $totalAthletes مصارع)'),
+          Text('التوصية المحسوبة: $recommendedIntensity'),
           const SizedBox(height: 8),
-          const Text('لن تتغير الشدة إلا بعد اختيار المدرب وتأكيده.'),
+          const Text('التوصية استرشادية؛ لا تتغير الشدة إلا باختيار المدرب وتأكيده.'),
           const SizedBox(height: 8),
           DropdownButtonFormField<String>(
             value: selected,
@@ -821,9 +845,9 @@ class _TrainingScreenState extends State<TrainingScreen> {
       await AppDatabase.instance.updateTrainingSessionIntensity(
         id: nextUnit['id'] as int,
         intensity: selected,
-        coachNote: 'اعتماد المدرب لتوصية بعد الوحدة ${completedUnit['id']}؛ متوسط RPE للاعبين ${averageRpe.toStringAsFixed(1)}/10.',
+        coachNote: 'اعتماد المدرب بعد الوحدة ${completedUnit['id']}؛ شدة السابقة ${completedUnit['intensity']}؛ متوسط RPE ${averageRpe.toStringAsFixed(1)}/10 ($recordedAthletes/$totalAthletes).',
       );
-      _message('تم تسجيل اختيار المدرب وتحديث شدة الوحدة التالية؛ يلزم تنفيذها من جديد بعد التعديل.');
+      _message('تم تسجيل اختيار المدرب وتحديث شدة الوحدة التالية؛ يلزم تنفيذها بعد التعديل.');
       if (mounted) setState(_load);
     } catch (e) {
       _message('تعذر حفظ قرار المدرب: $e');
@@ -912,34 +936,35 @@ class _TrainingScreenState extends State<TrainingScreen> {
                         ),
                       );
                     }),
-                    if (nextUnit != null && loads.isNotEmpty) ...[
+                    if (nextUnit != null) ...[
                       const Divider(),
                       Builder(builder: (context) {
                         final rpeValues = loads.values.map((row) => (row['rpe'] as num).toDouble()).toList();
-                        final averageRpe = rpeValues.reduce((a,b) => a+b) / rpeValues.length;
-                        final highEffort = averageRpe >= 8;
-                        final lowEffort = averageRpe >= 2 && averageRpe <= 4;
-                        final recommendation = highEffort ? 'متوسطة أو منخفضة' : lowEffort ? 'مرتفعة أو قصوى' : 'الإبقاء على الشدة الأصلية ومراجعة الاستجابة';
+                        final averageRpe = rpeValues.isEmpty ? 0.0 : rpeValues.reduce((a,b) => a+b) / rpeValues.length;
+                        final completeRoster = rpeValues.length == athletes.length;
+                        final targetRpe = (unit['target_rpe'] as num?)?.toDouble();
+                        final recommended = _recommendedNextIntensity(
+                          unit['intensity']?.toString() ?? 'متوسطة',
+                          averageRpe,
+                          targetRpe,
+                        );
                         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                           const Text('توصية شدة حمل الوحدة التالية', style: TextStyle(fontWeight: FontWeight.bold)),
+                          Text('الوحدة السابقة: ${unit['intensity']} • الوحدة التالية حاليًا: ${nextUnit['intensity']}'),
                           Text('متوسط RPE المسجل: ${averageRpe.toStringAsFixed(1)} / 10 من ${rpeValues.length} مصارع'),
-                          Text('الشدة الأصلية للوحدة التالية: ${nextUnit['intensity']}'),
-                          Text('التوصية المساعدة: ${recommendation}'),
-                          if (highEffort || lowEffort)
-                            Wrap(spacing: 8, runSpacing: 4, children: [
-                              FilledButton.tonalIcon(
-                                onPressed: () => _applyLoadRecommendation(unit, nextUnit, averageRpe),
-                                icon: const Icon(Icons.check),
-                                label: const Text('مراجعة وقبول التوصية'),
-                              ),
-                              TextButton(
-                                onPressed: () => _message('تم رفض التوصية؛ ستظل شدة الوحدة التالية كما وُلّدت.'),
-                                child: const Text('رفض التوصية'),
-                              ),
-                            ])
+                          if (targetRpe != null) Text('RPE المستهدف للوحدة السابقة: ${targetRpe.toStringAsFixed(1)} / 10'),
+                          Text('الشدة المقترحة للوحدة التالية: $recommended'),
+                          if (!completeRoster)
+                            Text('متبقي تسجيل RPE لـ ${athletes.length - rpeValues.length} مصارع؛ لن تتاح الموافقة على التوصية قبل اكتمال التسجيل.',
+                              style: const TextStyle(fontSize: 12, color: Colors.deepOrange))
                           else
-                            const Text('لا يقترح النظام تغيير الشدة في هذا النطاق؛ القرار للمدرب.',
-                              style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
+                            FilledButton.tonalIcon(
+                              onPressed: () => _applyLoadRecommendation(
+                                unit, nextUnit, averageRpe, recommended, rpeValues.length, athletes.length,
+                              ),
+                              icon: const Icon(Icons.check),
+                              label: const Text('مراجعة واعتماد شدة الوحدة التالية'),
+                            ),
                         ]);
                       }),
                     ],
@@ -951,9 +976,8 @@ class _TrainingScreenState extends State<TrainingScreen> {
                     ),
                     const SizedBox(height: 4),
                     const Text(
-                      'توصية شدة الوحدة التالية تحتاج إلى تحديد RPE مستهدف معتمد للوحدة الحالية؛ '
-                      'لن يغيّر التطبيق الشدة تلقائيًا أو يفترض هدفًا غير موثق.',
-                      style: TextStyle(fontSize: 12, color: Colors.deepOrange),
+                      'تعتمد التوصية على شدة الوحدة المنفذة ومتوسط RPE؛ ويظل اعتماد الشدة وتغييرها بقرار المدرب. لا يرفع النظام التوصية تلقائيًا إلى الشدة القصوى.',
+                      style: TextStyle(fontSize: 12, color: Colors.blueGrey),
                     ),
                   ],
                 ),

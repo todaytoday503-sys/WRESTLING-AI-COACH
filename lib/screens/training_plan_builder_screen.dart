@@ -920,20 +920,27 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             throw StateError('لا يمكن توزيع زمن الوحدة بدقة وبشكل عملي على التدريبات المختارة؛ عدّل زمن الجزء الرئيسي أو عدد الأجزاء.');
           }
           final generatedDoses = <int, Map<String, Object?>>{};
-          for (final exercise in chosen) {
+          final doseTargets = <MapEntry<Map<String, Object?>, String>>[
+            ...warmupChosen.map((exercise) => MapEntry(exercise, 'الإحماء')),
+            ...chosen.map((exercise) => MapEntry(exercise, 'الجزء الرئيسي')),
+            ...cooldownChosen.map((exercise) => MapEntry(exercise, 'التهدئة')),
+          ];
+          final experienceValues = selectedAthletes
+              .map((athlete) => athlete.trainingExperienceYears)
+              .whereType<double>()
+              .toList();
+          final averageExperienceYears = experienceValues.isEmpty
+              ? null
+              : experienceValues.reduce((a, b) => a + b) / experienceValues.length;
+          for (final target in doseTargets) {
+            final exercise = target.key;
             final exerciseId = exercise['id'];
             if (exerciseId is! int) continue;
-            final experienceValues = selectedAthletes
-                .map((athlete) => athlete.trainingExperienceYears)
-                .whereType<double>()
-                .toList();
-            final averageExperienceYears = experienceValues.isEmpty
-                ? null
-                : experienceValues.reduce((a, b) => a + b) / experienceValues.length;
             final proposal = WrestlingLoadDosageEngine.generate(
               exercise: exercise,
               ageGroup: _ageGroup,
               unitIntensity: _unitIntensity,
+              section: target.value,
               timeBudgetSeconds: (exercise['allocated_seconds'] as int?) ?? 0,
               trainingLevel: selectedAthletes.isEmpty
                   ? 'غير محدد'
@@ -942,6 +949,16 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               hasAssessmentData: assessmentLines.isNotEmpty,
             );
             if (proposal != null) generatedDoses[exerciseId] = proposal;
+          }
+          String phaseDoseSummary(List<Map<String, Object?>> exercises, String section) {
+            return exercises.map((exercise) {
+              final dose = generatedDoses[exercise['id']];
+              final allocated = (exercise['allocated_seconds'] as int?) ?? 0;
+              final detail = dose == null
+                  ? 'تعذر توليد مقترح جرعة ضمن الزمن المتاح؛ يلزم تعديل التوزيع.'
+                  : '${dose['sets']} مجموعة؛ ${dose['reps']}؛ عمل ${dose['work_seconds']} ث؛ راحة ${dose['rest_seconds']} ث؛ شدة ${dose['intensity']}؛ زمن الجرعة ${dose['total_seconds']} ث؛ متبقٍ للتنظيم/الانتقال ${dose['remaining_schedule_seconds'] ?? allocated - ((dose['total_seconds'] as num?)?.toInt() ?? 0)} ث';
+              return '• ${exercise['exercise_name']} — ${section}: زمن مخصص ${allocated} ث — ${detail}';
+            }).join('\\n');
           }
           final chosenSummary = chosen.map((exercise) {
             final blockPurpose = exercise['_unit_block_purpose']?.toString().trim() ?? '';
@@ -975,7 +992,9 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           final content = [
             if (weekFocus.isNotEmpty) 'تركيز الأسبوع ${week + 1}: $weekFocus',
             if (templateMain.isNotEmpty) 'محتوى الجزء الرئيسي وفق نموذج الوحدة المعتمد:\n$templateMain',
+            'مقترحات جرعات الإحماء:\n${phaseDoseSummary(warmupChosen, 'الإحماء')}',
             if (chosen.isNotEmpty) 'التدريبات المختارة من مكتبة المصارعة لهذه المسودة:\n$chosenSummary',
+            'مقترحات جرعات التهدئة:\n${phaseDoseSummary(cooldownChosen, 'التهدئة')}',
             if (chosen.isEmpty) 'لم يتوفر تدريب مناسب في المكتبة لهذه الوحدة؛ راجع الأهداف أو أضف تدريبات مناسبة.',
             if (missingBlocks.isNotEmpty) 'أجزاء لم تجد تدريبًا مطابقًا في المكتبة: ${missingBlocks.map((block) => '${block['category']}${(block['purpose'] ?? '').isNotEmpty ? ' — ${block['purpose']}' : ''}').join('، ')}. يلزم استكمال المكتبة أو اختيار التدريب يدويًا.',
             if (chosenPrioritySkills.isNotEmpty) 'ارتباط أولي بأولويات مشتركة في التقييم: ${chosenPrioritySkills.join('، ')}. تحقق من ملاءمة هذا الارتباط قبل الاعتماد.',
@@ -1001,7 +1020,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             warmupMinutes: timeDistribution?['warmup'],
             mainMinutes: timeDistribution?['main'],
             cooldownMinutes: timeDistribution?['cooldown'],
-            notes: 'مسودة مولدة تنظيميًا. $methodologyNote $weeklyMethodologyNote $timingNote $unitMethodologyNote ${weekFocus.isNotEmpty ? 'تركيز الأسبوع ${week + 1}: $weekFocus. ' : ''}شدة الوحدة الأساسية اختارها المدرب: $_unitIntensity. الجرعات غير المنشورة لا تُخترع ويستكملها المدرب بعد مراجعة المصارعين ومحتوى الوحدة. راجع نتائج المصارعين المختارين في وصف البرنامج قبل تحديد الجرعات.\n$ruleNotes',
+            notes: 'مسودة مولدة تنظيميًا. $methodologyNote $weeklyMethodologyNote $timingNote $unitMethodologyNote ${weekFocus.isNotEmpty ? 'تركيز الأسبوع ${week + 1}: $weekFocus. ' : ''}شدة الوحدة الأساسية اختارها المدرب: $_unitIntensity. الجرعات المعروضة مقترحات آلية أولية قائمة على قواعد تصنيفية وليست جرعات منشورة أو ناتجة عن نموذج تعلم آلي/لغوي؛ يراجع المدرب ملاءمتها للمصارعين ومحتوى الوحدة. راجع نتائج المصارعين المختارين في وصف البرنامج قبل الاعتماد.\n$ruleNotes',
           );
           createdUnits++;
           for (var i = 0; i < warmupChosen.length; i++) {
@@ -1012,8 +1031,15 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               orderIndex: i,
               section: 'الإحماء',
               objectiveLink: 'إحماء عام وديناميكي تدريجي',
+              sets: (generatedDoses[exercise['id']]?['sets'] as num?)?.toInt(),
+              reps: generatedDoses[exercise['id']]?['reps']?.toString(),
+              workSeconds: (generatedDoses[exercise['id']]?['work_seconds'] as num?)?.toInt(),
+              restSeconds: (generatedDoses[exercise['id']]?['rest_seconds'] as num?)?.toInt(),
               allocatedSeconds: exercise['allocated_seconds'] as int,
-              coachNotes: 'تدريب إحماء منخفض الشدة فقط. الزمن المخصص يشمل الانتقال والتنظيم، وليس جرعة مقاومة أو تدريب قوة.',
+              intensity: generatedDoses[exercise['id']]?['intensity']?.toString() ?? 'منخفضة',
+              coachNotes: generatedDoses[exercise['id']] == null
+                  ? 'تعذر توليد مقترح جرعة للإحماء ضمن الزمن المخصص؛ يلزم مراجعة المدرب.'
+                  : 'مقترح إحماء منخفض الشدة. الجرعة الفعلية منفصلة عن زمن التنظيم والانتقال. الأساس: rule_based_generated_proposal؛ يراجع المدرب ملاءمتها.',
             );
             attachedExercises++;
           }
@@ -1040,7 +1066,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               coachNotes: [
                 'اختيار من مكتبة التدريبات؛ راجع ارتباط التدريب بهدف الوحدة والموقف المصارعي.',
                 if (generatedDoses[exercise['id']] != null)
-                  'جرعة مولدة بالذكاء الاصطناعي داخل التطبيق وليست جرعة منشورة أو مثبتة علميًا. الأساس: ai_generated_proposal. الكثافة: ${generatedDoses[exercise['id']]!['density']}. إجمالي الزمن المحسوب: ${generatedDoses[exercise['id']]!['total_seconds']} ثانية. ${generatedDoses[exercise['id']]!['assessment_context']} يعتمد التنفيذ النهائي على مراجعة المدرب.',
+                  'مقترح جرعة آلي قائم على قواعد تصنيفية داخل التطبيق، وليس نموذج تعلم آلي/لغوي ولا جرعة منشورة أو مثبتة علميًا. الأساس: ${generatedDoses[exercise['id']]!['dose_basis']}. الكثافة: ${generatedDoses[exercise['id']]!['density']}. إجمالي الزمن المحسوب: ${generatedDoses[exercise['id']]!['total_seconds']} ثانية. ${generatedDoses[exercise['id']]!['assessment_context']} يعتمد التنفيذ النهائي على مراجعة المدرب.',
                 if (generatedDoses[exercise['id']] == null)
                   'لم تتوفر حصة زمنية كافية لتوليد جرعة آلية؛ لا تُستخدم أرقام بديلة تلقائيًا.',
                 if (chosenPrioritySkills.isNotEmpty)
@@ -1076,8 +1102,15 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               orderIndex: i,
               section: 'التهدئة',
               objectiveLink: 'تهدئة واستشفاء تدريجي',
+              sets: (generatedDoses[exercise['id']]?['sets'] as num?)?.toInt(),
+              reps: generatedDoses[exercise['id']]?['reps']?.toString(),
+              workSeconds: (generatedDoses[exercise['id']]?['work_seconds'] as num?)?.toInt(),
+              restSeconds: (generatedDoses[exercise['id']]?['rest_seconds'] as num?)?.toInt(),
               allocatedSeconds: exercise['allocated_seconds'] as int,
-              coachNotes: 'نشاط خفيف للعودة التدريجية والتهدئة فقط؛ لا يتضمن قوة أو سرعة أو حملًا مرتفعًا.',
+              intensity: generatedDoses[exercise['id']]?['intensity']?.toString() ?? 'منخفضة جدًا',
+              coachNotes: generatedDoses[exercise['id']] == null
+                  ? 'تعذر توليد مقترح جرعة للتهدئة ضمن الزمن المخصص؛ يلزم مراجعة المدرب.'
+                  : 'مقترح تهدئة واستعادة منخفضة جدًا. الجرعة الفعلية منفصلة عن زمن التنظيم والانتقال. الأساس: rule_based_generated_proposal؛ يراجع المدرب ملاءمتها.',
             );
             attachedExercises++;
           }

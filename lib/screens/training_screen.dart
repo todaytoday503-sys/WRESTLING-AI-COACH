@@ -106,6 +106,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
     final warmupMinutes = TextEditingController();
     final mainMinutes = TextEditingController();
     final cooldownMinutes = TextEditingController();
+    final targetRpe = TextEditingController();
     DateTime date = DateTime.now();
     String phase = 'الإعداد العام', intensity = 'متوسطة';
     final ok = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
@@ -127,6 +128,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
           TextField(controller: cooldownMinutes, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن التهدئة بالدقائق')),
           const Text('مجموع الأجزاء الثلاثة يجب أن يساوي الزمن الكلي. لا توجد نسب مفروضة مسبقًا.', style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
           DropdownButtonFormField<String>(value: intensity, decoration: const InputDecoration(labelText: 'الشدة المخططة'), items: const ['منخفضة','متوسطة','مرتفعة','قصوى'].map((x)=>DropdownMenuItem(value:x,child:Text(x))).toList(), onChanged:(x)=>setDialog(()=>intensity=x ?? intensity)),
+          TextField(controller: targetRpe, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'RPE المستهدف للوحدة (اختياري، 0–10)', helperText: 'يحدده المدرب؛ يستخدم لمقارنة الجهد الفعلي وتقديم توصية للوحدة التالية.')),
           TextField(controller:warmup,maxLines:2,decoration:const InputDecoration(labelText:'الإحماء')),
           TextField(controller:main,maxLines:4,decoration:const InputDecoration(labelText:'الجزء الرئيسي ومحتوياته *')),
           TextField(controller:cooldown,maxLines:2,decoration:const InputDecoration(labelText:'التهدئة')),
@@ -144,11 +146,16 @@ class _TrainingScreenState extends State<TrainingScreen> {
       ),
     ));
     if (ok == true) {
-      await AppDatabase.instance.addTrainingSession(programId:p['id'] as int, sessionDate:date.toIso8601String(), phase:phase, objective:objective.text, durationMinutes:int.parse(minutes.text.trim()), intensity:intensity, warmup:warmup.text.trim(), mainContent:main.text, cooldown:cooldown.text.trim(), notes:notes.text.trim(), warmupMinutes:int.tryParse(warmupMinutes.text.trim()), mainMinutes:int.tryParse(mainMinutes.text.trim()), cooldownMinutes:int.tryParse(cooldownMinutes.text.trim()));
+      final target = targetRpe.text.trim().isEmpty ? null : double.tryParse(targetRpe.text.trim());
+      if (targetRpe.text.trim().isNotEmpty && (target == null || target < 0 || target > 10)) {
+        _message('RPE المستهدف يجب أن يكون رقمًا من 0 إلى 10.');
+      } else {
+      await AppDatabase.instance.addTrainingSession(programId:p['id'] as int, sessionDate:date.toIso8601String(), phase:phase, objective:objective.text, durationMinutes:int.parse(minutes.text.trim()), intensity:intensity, warmup:warmup.text.trim(), mainContent:main.text, cooldown:cooldown.text.trim(), notes:notes.text.trim(), warmupMinutes:int.tryParse(warmupMinutes.text.trim()), mainMinutes:int.tryParse(mainMinutes.text.trim()), cooldownMinutes:int.tryParse(cooldownMinutes.text.trim()), targetRpe:target);
       if (mounted) setState(_load);
+      }
     }
     objective.dispose(); minutes.dispose(); warmup.dispose(); main.dispose(); cooldown.dispose(); notes.dispose();
-    warmupMinutes.dispose(); mainMinutes.dispose(); cooldownMinutes.dispose();
+    warmupMinutes.dispose(); mainMinutes.dispose(); cooldownMinutes.dispose(); targetRpe.dispose();
   }
 
   Future<void> _editSession(Map<String,Object?> unit) async {
@@ -161,6 +168,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
     final warmupMinutes = TextEditingController(text: unit['warmup_minutes']?.toString() ?? '');
     final mainMinutes = TextEditingController(text: unit['main_minutes']?.toString() ?? '');
     final cooldownMinutes = TextEditingController(text: unit['cooldown_minutes']?.toString() ?? '');
+    final targetRpe = TextEditingController(text: unit['target_rpe']?.toString() ?? '');
     DateTime date = DateTime.tryParse(unit['session_date']?.toString() ?? '') ?? DateTime.now();
     String phase = unit['phase']?.toString() ?? 'الإعداد العام';
     String intensity = unit['intensity']?.toString() ?? 'متوسطة';
@@ -191,6 +199,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
             decoration: const InputDecoration(labelText: 'الشدة المخططة'),
             items: intensities.map((x) => DropdownMenuItem(value: x, child: Text(x))).toList(),
             onChanged: (x) => setDialog(() => intensity = x ?? intensity)),
+          TextField(controller: targetRpe, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'RPE المستهدف للوحدة (اختياري، 0–10)')),
           TextField(controller: warmup, maxLines: 2, decoration: const InputDecoration(labelText: 'الإحماء')),
           TextField(controller: main, maxLines: 4, decoration: const InputDecoration(labelText: 'الجزء الرئيسي ومحتوياته *')),
           TextField(controller: cooldown, maxLines: 2, decoration: const InputDecoration(labelText: 'التهدئة')),
@@ -227,13 +236,14 @@ class _TrainingScreenState extends State<TrainingScreen> {
           warmupMinutes: int.tryParse(warmupMinutes.text.trim()),
           mainMinutes: int.tryParse(mainMinutes.text.trim()),
           cooldownMinutes: int.tryParse(cooldownMinutes.text.trim()),
+          targetRpe: targetRpe.text.trim().isEmpty ? null : double.tryParse(targetRpe.text.trim()),
         );
         if (mounted) setState(_load);
         _message('تم تعديل الوحدة. يلزم إرسالها للمراجعة واعتمادها من جديد.');
       } catch (e) { _message('تعذر تعديل الوحدة: $e'); }
     }
     objective.dispose(); minutes.dispose(); warmup.dispose(); main.dispose(); cooldown.dispose(); notes.dispose();
-    warmupMinutes.dispose(); mainMinutes.dispose(); cooldownMinutes.dispose();
+    warmupMinutes.dispose(); mainMinutes.dispose(); cooldownMinutes.dispose(); targetRpe.dispose();
   }
 
   Future<void> _addExerciseToSession(Map<String,Object?> unit) async {

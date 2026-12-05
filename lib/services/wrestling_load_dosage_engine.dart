@@ -112,6 +112,10 @@ class WrestlingLoadDosageEngine {
           break;
       }
     }
+    if (!isWarmup && !isCooldown &&
+        (isBeginners || (averageExperienceYears != null && averageExperienceYears < 1))) {
+      preferredSets = preferredSets.clamp(2, 2).toInt();
+    }
     if (isWarmup) {
       preferredSets = 2;
       preferredReps = 6;
@@ -143,7 +147,7 @@ class WrestlingLoadDosageEngine {
       } else {
         final maxRest = (timeBudgetSeconds / (sets - 1)).floor();
         rests = List<int>.generate(
-          (maxRest.clamp(0, 180)) + 1,
+          maxRest.clamp(0, 180).toInt() + 1,
           (index) => index,
         );
         final targetRatio = switch (trainingMethod) {

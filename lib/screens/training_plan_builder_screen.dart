@@ -30,6 +30,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
   String _ageGroup = 'ناشئين';
   String _style = 'حرة';
   String _unitIntensity = 'متوسطة';
+  String _trainingMethod = 'فتري منخفض الشدة';
   bool _busy = false;
   bool _athletesLoading = true;
   List<Athlete> _athletes = <Athlete>[];
@@ -946,6 +947,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               unitIntensity: _unitIntensity,
               section: target.value,
               timeBudgetSeconds: (exercise['allocated_seconds'] as int?) ?? 0,
+              trainingMethod: _trainingMethod,
               trainingLevel: selectedAthletes.isEmpty
                   ? 'غير محدد'
                   : 'خبرة تدريبية مسجلة للاعبين؛ يراجع المدرب الفروق الفردية',
@@ -1041,7 +1043,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             warmupMinutes: timeDistribution?['warmup'],
             mainMinutes: timeDistribution?['main'],
             cooldownMinutes: timeDistribution?['cooldown'],
-            notes: 'مسودة مولدة تنظيميًا. $methodologyNote $weeklyMethodologyNote $timingNote $unitMethodologyNote ${weekFocus.isNotEmpty ? 'تركيز الأسبوع ${week + 1}: $weekFocus. ' : ''}شدة الوحدة الأساسية اختارها المدرب: $_unitIntensity. الجرعات المعروضة مقترحات آلية أولية قائمة على قواعد تصنيفية وليست جرعات منشورة أو ناتجة عن نموذج تعلم آلي/لغوي؛ يراجع المدرب ملاءمتها للمصارعين ومحتوى الوحدة. راجع نتائج المصارعين المختارين في وصف البرنامج قبل الاعتماد.\n$ruleNotes',
+            notes: 'مسودة مولدة تنظيميًا. طريقة التدريب التي اختارها المدرب للجزء الرئيسي: $_trainingMethod. تطبق على تدريبات الجزء الرئيسي في جميع الوحدات. $methodologyNote $weeklyMethodologyNote $timingNote $unitMethodologyNote ${weekFocus.isNotEmpty ? 'تركيز الأسبوع ${week + 1}: $weekFocus. ' : ''}شدة الوحدة الأساسية اختارها المدرب: $_unitIntensity. الجرعات المعروضة مقترحات آلية أولية قائمة على قواعد تصنيفية وليست جرعات منشورة أو ناتجة عن نموذج تعلم آلي/لغوي؛ يراجع المدرب ملاءمتها للمصارعين ومحتوى الوحدة. راجع نتائج المصارعين المختارين في وصف البرنامج قبل الاعتماد.\n$ruleNotes',
           );
           createdUnits++;
           for (var i = 0; i < warmupChosen.length; i++) {
@@ -1242,6 +1244,47 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             padding: EdgeInsets.only(top: 6),
             child: Text('الشدة اختيار المدرب للوحدة، وليست جرعة بحثية تلقائية. راجع العمر والنضج التدريبي والحالة الصحية قبل التطبيق.',
               style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
+          ),
+          const SizedBox(height: 10),
+          DropdownButtonFormField<String>(
+            value: _trainingMethod,
+            decoration: const InputDecoration(
+              labelText: 'طريقة التدريب للجزء الرئيسي',
+              helperText: 'يطبق الاختيار على جميع تدريبات الجزء الرئيسي في البرنامج.',
+            ),
+            items: const [
+              'مستمر',
+              'فتري منخفض الشدة',
+              'فتري مرتفع الشدة',
+              'تكراري',
+              'تنافسي',
+              'مواقف مقيدة',
+            ].map((method) => DropdownMenuItem(
+              value: method,
+              child: Text(method),
+            )).toList(),
+            onChanged: _busy
+                ? null
+                : (value) => setState(() {
+                    _trainingMethod = value ?? _trainingMethod;
+                  }),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              _trainingMethod == 'مستمر'
+                  ? 'عمل متصل دون فواصل بينية داخل الجرعة.'
+                  : _trainingMethod == 'فتري منخفض الشدة'
+                      ? 'فترات عمل تتخللها راحة نسبية قصيرة أو مقاربة لزمن العمل.'
+                      : _trainingMethod == 'فتري مرتفع الشدة'
+                          ? 'فترات عمل مرتفعة الشدة تتخللها راحة أطول نسبيًا.'
+                          : _trainingMethod == 'تكراري'
+                              ? 'تكرارات قليلة نسبيًا مع راحة أطول لاستعادة القدرة.'
+                              : _trainingMethod == 'تنافسي'
+                                  ? 'جولات من مواقف تنافسية محددة، مع راحة بين الجولات.'
+                                  : 'مهام مصارعة بقيود يحددها المدرب مثل المساحة أو خيارات الهجوم أو وضع البداية.',
+              style: const TextStyle(fontSize: 12, color: Colors.blueGrey),
+            ),
           ),
           const SizedBox(height: 14),
           Card(

@@ -1,21 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'screens/home_screen.dart';
-import 'screens/onboarding_screen.dart';
-import 'screens/wac_cinematic_splash_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final preferences = await SharedPreferences.getInstance();
-  final showIntroduction =
-      !(preferences.getBool('wac_introduction_completed') ?? false);
-  runApp(WrestlingAiCoachApp(showIntroduction: showIntroduction));
+  runApp(const WrestlingAiCoachApp());
 }
 
 class WrestlingAiCoachApp extends StatelessWidget {
-  final bool showIntroduction;
-  const WrestlingAiCoachApp({super.key, required this.showIntroduction});
+  const WrestlingAiCoachApp({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -59,9 +52,7 @@ class WrestlingAiCoachApp extends StatelessWidget {
           fillColor: Colors.white,
         ),
       ),
-      home: WacCinematicSplashScreen(
-        destination: showIntroduction ? const OnboardingScreen() : const HomeScreen(),
-      ),
+      home: const HomeScreen(),
     );
   }
 }

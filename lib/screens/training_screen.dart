@@ -541,7 +541,40 @@ class _TrainingScreenState extends State<TrainingScreen> {
           (e['intensity']?.toString().trim().isNotEmpty ?? false));
     final totalSeconds = durations.whereType<int>().fold<int>(0, (sum, value) => sum + value);
     final targetSeconds = ((unit['duration_minutes'] as num?)?.toInt() ?? 0) * 60;
-    final timingMatches = allDosesComplete && totalSeconds == targetSeconds;
+    final sectionSeconds = <String,int>{'الإحماء':0,'الجزء الرئيسي':0,'التهدئة':0};
+    final sectionCounts = <String,int>{'الإحماء':0,'الجزء الرئيسي':0,'التهدئة':0};
+    for (final exercise in exercises) {
+      final section = exercise['section']?.toString() ?? 'الجزء الرئيسي';
+      sectionSeconds[section] = (sectionSeconds[section] ?? 0) + (_exerciseDurationSeconds(exercise) ?? 0);
+      sectionCounts[section] = (sectionCounts[section] ?? 0) + 1;
+    }
+    final segmentValues = <String,int?>{
+      'الإحماء':(unit['warmup_minutes'] as num?)?.toInt(),
+      'الجزء الرئيسي':(unit['main_minutes'] as num?)?.toInt(),
+      'التهدئة':(unit['cooldown_minutes'] as num?)?.toInt(),
+    };
+    final hasAnySegment = segmentValues.values.any((value) => value != null);
+    var effectiveSeconds = totalSeconds;
+    var sectionTimingMatches = true;
+    if (hasAnySegment) {
+      if (segmentValues.values.any((value) => value == null || value! <= 0) ||
+          segmentValues.values.fold<int>(0, (sum, value) => sum + (value ?? 0)) * 60 != targetSeconds) {
+        sectionTimingMatches = false;
+      } else {
+        for (final entry in segmentValues.entries) {
+          final expected = entry.value! * 60;
+          final count = sectionCounts[entry.key] ?? 0;
+          if (count > 0) {
+            if (sectionSeconds[entry.key] != expected) sectionTimingMatches = false;
+          } else if (entry.key == 'الجزء الرئيسي') {
+            sectionTimingMatches = false;
+          } else {
+            effectiveSeconds += expected;
+          }
+        }
+      }
+    }
+    final timingMatches = allDosesComplete && sectionTimingMatches && effectiveSeconds == targetSeconds;
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 6),
       child: Padding(
@@ -549,7 +582,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text('ملخص الوحدة: ${exercises.length} تدريب',
             style: const TextStyle(fontWeight: FontWeight.bold)),
-          Text('الزمن المحسوب للتدريبات: ${totalSeconds ~/ 60} د و${totalSeconds % 60} ث / الزمن الكلي: ${targetSeconds ~/ 60} د'),
+          Text('زمن الجرعات المسجل: ${totalSeconds ~/ 60} د و${totalSeconds % 60} ث • الزمن المحتسب للوحدة: ${effectiveSeconds ~/ 60} د و${effectiveSeconds % 60} ث / ${targetSeconds ~/ 60} د'),
           Text(timingMatches ? 'زمن التدريبات مطابق تمامًا لزمن الوحدة.' :
             (allDosesComplete ? 'الفرق الزمني: ${(targetSeconds-totalSeconds).abs()} ثانية — يجب ضبط الجرعات.' :
               'توجد جرعات ناقصة؛ أكمل المجموعات والتكرارات والعمل والراحة والشدة لكل تدريب.'),
@@ -566,7 +599,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
             Text('• ${missingSituation} تدريب دون تحديد الموقف المصارعي'),
           if (missingFocus > 0)
             Text('• ${missingFocus} تدريب دون تحديد التركيز الفني'),
-          const Text('زمن التدريب = المجموعات × زمن العمل + (المجموعات − 1) × الراحة بين المجموعات. نسبة الراحة = الراحة ÷ (العمل + الراحة) × 100%.',
+          const Text('زمن التدريب = المجموعات × زمن العمل + (المجموعات − 1) × الراحة. تُحتسب أزمنة الإحماء والتهدئة النصية ضمن زمن الوحدة عند تحديد توزيع الأجزاء، بينما يجب أن تغطي تدريبات الجزء الرئيسي زمنه كاملًا. نسبة الراحة = الراحة ÷ (العمل + الراحة) × 100%.',
             style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
         ]),
       ),

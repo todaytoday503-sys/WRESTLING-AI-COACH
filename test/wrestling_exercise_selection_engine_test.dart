@@ -18,6 +18,23 @@ void main() {
     expect(ranked.first['category'], 'قدرات بدنية خاصة');
   });
 
+  test('competitive method prioritizes technical and tactical exercises', () {
+    final ranked = WrestlingExerciseSelectionEngine.rankCandidates([
+      {'category': 'قدرات بدنية عامة', 'target_capacities': 'تحمل عام'},
+      {'category': 'تدريبات تكتيكية', 'target_capacities': 'الدفاع والهجوم'},
+    ], intensity: 'متوسطة', trainingMethod: 'تنافسي');
+    expect(ranked.first['category'], 'تدريبات تكتيكية');
+  });
+
+  test('constraints-led method prioritizes skill and tactical tasks', () {
+    final ranked = WrestlingExerciseSelectionEngine.rankCandidates([
+      {'category': 'قدرات بدنية عامة', 'target_capacities': 'تحمل عام'},
+      {'category': 'مهارات فنية', 'target_capacities': 'مهارة الهجوم',
+        'wrestling_situation': 'موقف هجومي', 'technical_focus': 'الدخول للإسقاط'},
+    ], intensity: 'متوسطة', trainingMethod: 'مواقف مقيدة');
+    expect(ranked.first['category'], 'مهارات فنية');
+  });
+
   test('maximum intensity ranks recovery last', () {
     final ranked = WrestlingExerciseSelectionEngine.rankCandidates([
       {'category': 'استشفاء ووقاية', 'target_capacities': 'المرونة'},

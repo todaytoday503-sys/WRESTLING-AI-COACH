@@ -67,6 +67,66 @@ void main() {
       expect(dose['remaining_schedule_seconds'], 0);
     });
 
+    test('coach-selected methods change the main-section structure and preserve exact time', () {
+      const budget = 120;
+      Map<String, Object?>? generate(String method) =>
+          WrestlingLoadDosageEngine.generate(
+            exercise: exercise('قدرات بدنية خاصة', 'تحمل خاص'),
+            ageGroup: ageGroup,
+            unitIntensity: 'متوسطة',
+            trainingMethod: method,
+            timeBudgetSeconds: budget,
+          );
+
+      final continuous = generate('مستمر');
+      final interval = generate('فتري منخفض الشدة');
+      final repetition = generate('تكراري');
+
+      expect(continuous, isNotNull);
+      expect(interval, isNotNull);
+      expect(repetition, isNotNull);
+      expect(continuous!['sets'], 1);
+      expect(continuous['rest_between_sets_seconds'], 0);
+      expect(interval!['sets'], greaterThanOrEqualTo(2));
+      expect(repetition!['sets'], greaterThanOrEqualTo(2));
+      expect(continuous['training_method'], 'مستمر');
+      expect(interval['training_method'], 'فتري منخفض الشدة');
+      expect(repetition['training_method'], 'تكراري');
+      for (final dose in [continuous, interval, repetition]) {
+        expect(WrestlingLoadDosageEngine.totalSeconds(dose), budget);
+        expect(dose['remaining_schedule_seconds'], 0);
+      }
+      expect(
+        repetition['rest_between_sets_seconds'],
+        greaterThan(interval['rest_between_sets_seconds'] as int),
+      );
+    });
+
+    test('selected main method does not change warm-up or cool-down rules', () {
+      final warmup = WrestlingLoadDosageEngine.generate(
+        exercise: exercise('إحماء', 'تهيئة حركية'),
+        ageGroup: ageGroup,
+        unitIntensity: 'مرتفعة',
+        section: 'الإحماء',
+        trainingMethod: 'تكراري',
+        timeBudgetSeconds: 300,
+      );
+      final cooldown = WrestlingLoadDosageEngine.generate(
+        exercise: exercise('استشفاء ووقاية', 'استعادة'),
+        ageGroup: ageGroup,
+        unitIntensity: 'مرتفعة',
+        section: 'التهدئة',
+        trainingMethod: 'فتري مرتفع الشدة',
+        timeBudgetSeconds: 300,
+      );
+      expect(warmup, isNotNull);
+      expect(cooldown, isNotNull);
+      expect(warmup!['training_method'], 'إحماء تدريجي');
+      expect(cooldown!['training_method'], 'تهدئة واستشفاء');
+      expect(warmup['intensity'].toString(), contains('منخفضة'));
+      expect(cooldown['intensity'].toString(), contains('منخفضة جدًا'));
+    });
+
     test('inter-set rest is counted as sets minus one', () {
       final dose = <String, Object?>{
         'sets': 3,

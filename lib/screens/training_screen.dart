@@ -3,6 +3,7 @@ import '../database/app_database.dart';
 import 'training_plan_builder_screen.dart';
 import '../widgets/training_compatibility_panel.dart';
 import '../widgets/training_session_execution_panel.dart';
+import '../widgets/training_unit_reference_table.dart';
 import 'program_objective_coverage_screen.dart';
 import 'demo_training_models_screen.dart';
 
@@ -779,7 +780,9 @@ class _TrainingScreenState extends State<TrainingScreen> {
               if(units.connectionState!=ConnectionState.done)return const LinearProgressIndicator();
               final list=units.data ?? [];
               if(list.isEmpty)return const Padding(padding:EdgeInsets.all(8),child:Text('لم تتم إضافة وحدات لهذا البرنامج بعد'));
-              return Column(children:list.map((u)=>Card(child:Column(children:[
+              return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children:[
+                Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), child: Text('إجمالي وحدات البرنامج: ${list.length} وحدة', style: const TextStyle(fontWeight: FontWeight.bold))),
+                ...list.asMap().entries.map((unitEntry) { final unitIndex = unitEntry.key; final u = unitEntry.value; return Card(child:Column(children:[
                 ListTile(
                   isThreeLine:true,
                   leading:SizedBox(
@@ -808,6 +811,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                   if (exSnap.hasError) return Text('تعذر تحميل تدريبات الوحدة: ${exSnap.error}');
                   final attached = exSnap.data ?? [];
                   return Padding(padding:const EdgeInsets.fromLTRB(12,0,12,8),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+                    TrainingUnitReferenceTable(session: u, exercises: attached, unitNumber: unitIndex + 1),
                     if(attached.isNotEmpty) _unitExerciseSummary(attached),
                     if(attached.isNotEmpty) ...attached.asMap().entries.map((entry) {
                       final index = entry.key, e = entry.value;
@@ -854,7 +858,8 @@ class _TrainingScreenState extends State<TrainingScreen> {
                     Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()=>_addExerciseToSession(u),icon:const Icon(Icons.add),label:const Text('إضافة تدريب من مكتبة التدريبات'))),
                   ]));
                 }),
-              ]))).toList());
+              ])); }),
+              ]);
             }),
           ],
         ))),

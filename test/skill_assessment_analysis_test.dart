@@ -11,6 +11,7 @@ void main() {
         'values_json': jsonEncode({
           'record_type': 'skill_assessment',
           'skill_element': skill,
+          'rating_scale': 'من 0 إلى 10 لكل معيار',
           'ratings': ratings,
         }),
       };

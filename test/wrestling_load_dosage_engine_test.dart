@@ -9,70 +9,81 @@ void main() {
         'target_capacities': target,
       };
 
-  group('WrestlingLoadDosageEngine section proposals', () {
-    test('generates a low-intensity warm-up dose within its allocated time', () {
+  group('WrestlingLoadDosageEngine exact section-time accounting', () {
+    test('warm-up dose exactly consumes allocation and counts inter-set rest', () {
+      const budget = 300;
       final dose = WrestlingLoadDosageEngine.generate(
         exercise: exercise('إحماء', 'تهيئة حركية'),
         ageGroup: ageGroup,
         unitIntensity: 'مرتفعة',
         section: 'الإحماء',
-        timeBudgetSeconds: 120,
+        timeBudgetSeconds: budget,
       );
 
       expect(dose, isNotNull);
-      expect(dose!['sets'], 1);
-      expect(dose['work_seconds'], 60);
-      expect(dose['rest_seconds'], 0);
-      expect(dose['intensity'].toString(), contains('منخفضة'));
-      expect(dose['total_seconds'], lessThanOrEqualTo(120));
-      expect(dose['remaining_schedule_seconds'], 60);
-      expect(dose['dose_basis'], 'rule_based_generated_proposal');
+      expect(dose!['intensity'].toString(), contains('منخفضة'));
+      expect(dose['rest_between_reps_seconds'], 0);
+      expect(dose['total_seconds'], budget);
+      expect(dose['remaining_schedule_seconds'], 0);
+      expect(WrestlingLoadDosageEngine.totalSeconds(dose), budget);
+      if ((dose['sets'] as int) > 1) {
+        expect(dose['rest_between_sets_seconds'], greaterThan(0));
+      }
     });
 
-    test('generates a very-low-intensity cool-down dose within its allocation', () {
+    test('cool-down dose exactly consumes its allocation as low-intensity recovery', () {
+      const budget = 300;
       final dose = WrestlingLoadDosageEngine.generate(
         exercise: exercise('استشفاء ووقاية', 'استعادة'),
         ageGroup: ageGroup,
         unitIntensity: 'قصوى',
         section: 'التهدئة',
-        timeBudgetSeconds: 90,
+        timeBudgetSeconds: budget,
       );
 
       expect(dose, isNotNull);
       expect(dose!['sets'], 1);
-      expect(dose['work_seconds'], 40);
       expect(dose['rest_seconds'], 0);
       expect(dose['intensity'].toString(), contains('منخفضة جدًا'));
-      expect(dose['total_seconds'], lessThanOrEqualTo(90));
-      expect(dose['remaining_schedule_seconds'], 50);
+      expect(dose['total_seconds'], budget);
+      expect(WrestlingLoadDosageEngine.totalSeconds(dose), budget);
     });
 
-    test('retains main-section load classification and stays within budget', () {
+    test('main-section dose exactly consumes work plus inter-set rest', () {
+      const budget = 150;
       final dose = WrestlingLoadDosageEngine.generate(
         exercise: exercise('قدرات بدنية خاصة', 'قوة عضلية'),
         ageGroup: ageGroup,
         unitIntensity: 'متوسطة',
         section: 'الجزء الرئيسي',
-        timeBudgetSeconds: 150,
+        timeBudgetSeconds: budget,
       );
 
       expect(dose, isNotNull);
       expect(dose!['sets'], greaterThan(0));
       expect(dose['work_seconds'], greaterThanOrEqualTo(8));
-      expect(WrestlingLoadDosageEngine.totalSeconds(dose),
-          lessThanOrEqualTo(150));
-      expect(dose['dose_basis'], 'rule_based_generated_proposal');
+      expect(dose['total_seconds'], budget);
+      expect(WrestlingLoadDosageEngine.totalSeconds(dose), budget);
+      expect(dose['remaining_schedule_seconds'], 0);
     });
 
-    test('returns no dose when the allocated time is infeasible', () {
+    test('inter-set rest is counted as sets minus one', () {
+      final dose = <String, Object?>{
+        'sets': 3,
+        'work_seconds': 80,
+        'rest_between_sets_seconds': 60,
+      };
+      expect(WrestlingLoadDosageEngine.totalSeconds(dose), 360);
+    });
+
+    test('returns no dose when the allocated time cannot form a valid work bout', () {
       final dose = WrestlingLoadDosageEngine.generate(
         exercise: exercise('إحماء', 'تهيئة'),
         ageGroup: ageGroup,
         unitIntensity: 'متوسطة',
         section: 'الإحماء',
-        timeBudgetSeconds: 19,
+        timeBudgetSeconds: 7,
       );
-
       expect(dose, isNull);
     });
   });

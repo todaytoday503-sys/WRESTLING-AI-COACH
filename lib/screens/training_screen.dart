@@ -91,7 +91,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
           objective: objective.text,
         );
         if (mounted) setState(_load);
-        _message('تم تحديث بيانات البرنامج، ويلزم إرساله للمراجعة واعتماده من جديد.');
+        _message('تم تحديث بيانات البرنامج.');
       } catch (e) { _message('تعذر تعديل البرنامج: $e'); }
     }
     name.dispose(); season.dispose(); objective.dispose();
@@ -241,7 +241,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
           targetRpe: targetRpe.text.trim().isEmpty ? null : double.tryParse(targetRpe.text.trim()),
         );
         if (mounted) setState(_load);
-        _message('تم تعديل الوحدة. يلزم إرسالها للمراجعة واعتمادها من جديد.');
+        _message('تم تعديل بيانات الوحدة.');
       } catch (e) { _message('تعذر تعديل الوحدة: $e'); }
     }
     objective.dispose(); minutes.dispose(); warmup.dispose(); main.dispose(); cooldown.dispose(); notes.dispose();
@@ -272,7 +272,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
             items: const ['الإحماء','الجزء الرئيسي','التهدئة'].map((v) => DropdownMenuItem(value:v, child:Text(v))).toList(),
             onChanged: (v) => setDialog(() => section = v ?? section)),
           DropdownButtonFormField<int>(value: selected, isExpanded: true,
-            decoration: const InputDecoration(labelText: 'التدريب المعتمد'),
+            decoration: const InputDecoration(labelText: 'اختر التدريب من المكتبة'),
             items: available.map((e) => DropdownMenuItem<int>(
               value: e['id'] as int,
               child: Text(e['exercise_name'] as String, overflow: TextOverflow.ellipsis),
@@ -789,7 +789,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
     Map<String, Object?> nextUnit,
     double averageRpe,
   ) async {
-    final options = averageRpe >= 8 ? const ['متوسطة', 'منخفضة'] : const ['عالية', 'قصوى'];
+    final options = averageRpe >= 8 ? const ['متوسطة', 'منخفضة'] : const ['مرتفعة', 'قصوى'];
     String selected = options.first;
     final accepted = await showDialog<bool>(
       context: context,
@@ -919,7 +919,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                         final averageRpe = rpeValues.reduce((a,b) => a+b) / rpeValues.length;
                         final highEffort = averageRpe >= 8;
                         final lowEffort = averageRpe >= 2 && averageRpe <= 4;
-                        final recommendation = highEffort ? 'متوسطة أو منخفضة' : lowEffort ? 'عالية أو قصوى' : 'الإبقاء على الشدة الأصلية ومراجعة الاستجابة';
+                        final recommendation = highEffort ? 'متوسطة أو منخفضة' : lowEffort ? 'مرتفعة أو قصوى' : 'الإبقاء على الشدة الأصلية ومراجعة الاستجابة';
                         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                           const Text('توصية شدة حمل الوحدة التالية', style: TextStyle(fontWeight: FontWeight.bold)),
                           Text('متوسط RPE المسجل: ${averageRpe.toStringAsFixed(1)} / 10 من ${rpeValues.length} مصارع'),
@@ -1242,6 +1242,13 @@ class _TrainingScreenState extends State<TrainingScreen> {
                   final attached = exSnap.data ?? [];
                   return Padding(padding:const EdgeInsets.fromLTRB(12,0,12,8),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
                     if(attached.isNotEmpty) _unitExerciseSummary(attached, u),
+                    if(attached.isEmpty) Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.info_outline, color: Colors.deepOrange),
+                        title: const Text('لم تُضف تدريبات لهذه الوحدة بعد'),
+                        subtitle: const Text('افتح مكتبة التدريبات وأضف التدريبات المناسبة، ثم أكمل الجرعات حتى يتطابق زمنها مع زمن الوحدة.'),
+                      ),
+                    ),
                     if(attached.isNotEmpty) ...attached.asMap().entries.map((entry) {
                       final index = entry.key, e = entry.value;
                       return Card(margin: const EdgeInsets.symmetric(vertical: 3), child: ListTile(

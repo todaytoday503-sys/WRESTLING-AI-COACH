@@ -8,6 +8,7 @@ class WrestlingLoadDosageEngine {
     required String unitIntensity,
     required int timeBudgetSeconds,
     String trainingLevel = 'غير محدد',
+    double? averageExperienceYears,
     bool hasAssessmentData = false,
   }) {
     if (timeBudgetSeconds < 20) return null;
@@ -15,7 +16,8 @@ class WrestlingLoadDosageEngine {
     final category = exercise['category']?.toString() ?? '';
     final target = exercise['target_capacities']?.toString() ?? '';
     final text = '$category $target';
-    final isYouth = ageGroup.contains('براعم');
+    final isBeginners = ageGroup.contains('براعم');
+    final isYouth = isBeginners || ageGroup.contains('ناشئين');
     final isSkill = category == 'مهارات فنية' ||
         text.contains('مهاري') || text.contains('مهارة');
     final isTactical = category == 'تدريبات تكتيكية' ||
@@ -76,13 +78,19 @@ class WrestlingLoadDosageEngine {
 
     // Younger athletes receive a conservative ceiling; the coach remains
     // responsible for technique, readiness, supervision and final approval.
-    if (isYouth) {
+    if (isBeginners || (averageExperienceYears != null && averageExperienceYears < 1)) {
       sets = sets.clamp(1, 2).toInt();
       if (isSpeedPower) {
         work = work.clamp(6, 10);
         rest = rest < 60 ? 60 : rest;
       }
-      if (intensity.contains('قصوى')) intensity = 'مرتفعة (لا تُنفذ قصوى تلقائيًا)';
+      if (intensity.contains('قصوى') &&
+          (isBeginners || averageExperienceYears == null || averageExperienceYears < 3)) {
+        intensity = 'مرتفعة (خفض تلقائي لعدم كفاية بيانات الخبرة/الجاهزية)';
+      }
+    } else if (isYouth && intensity.contains('قصوى') &&
+        (averageExperienceYears == null || averageExperienceYears < 3)) {
+      intensity = 'مرتفعة (خفض تلقائي لعدم كفاية بيانات الخبرة/الجاهزية)';
     }
 
     // Fit each exercise into its allocated share of the unit. Reduce sets
@@ -108,6 +116,7 @@ class WrestlingLoadDosageEngine {
             'dose_basis': 'ai_generated_proposal',
             'dose_label': 'مولدة بالذكاء الاصطناعي – اقتراح غير مستند إلى جرعة منشورة',
             'training_level_context': trainingLevel,
+            'average_experience_years': averageExperienceYears,
             'assessment_context': hasAssessmentData
                 ? 'توجد بيانات تقييم مسجلة؛ لم تُستخدم كمعيار رقمي لغياب ربط معياري معتمد مطابق لهذا التدريب.'
                 : 'لا توجد بيانات تقييم كافية لتخصيص الجرعة رقميًا.',

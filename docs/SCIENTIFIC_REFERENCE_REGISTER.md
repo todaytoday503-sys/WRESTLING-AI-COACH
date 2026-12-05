@@ -116,3 +116,40 @@
 - إثبات أن مولد البرامج يسترجع من كامل هذه المراجع: **غير متحقق بعد**.
 
 لا يجوز وصف قاعدة المعرفة بأنها مكتملة أو أن المساعد يعتمد كل المراجع قبل تنفيذ المراحل السابقة واختبارها.
+
+## 9. قائمة تقنين الأحمال
+
+أُنشئت هذه القائمة لتكون الأساس المرجعي الأولي لمحرك تقنين الأحمال. تُحفظ المراجع في التطبيق تحت الموضوع **«تقنين الأحمال»**، وتبدأ جميعها بحالة **قيد المراجعة**؛ تسجيل البيانات الببليوجرافية لا يعني اعتماد المرجع أو استخراج قواعد جرعات منه. يجب فحص النص الكامل والصفحات والسياق قبل ربط أي قاعدة بالمحرك.
+
+### مراجع الناشئين والمصارعة ومتابعة الحمل
+
+1. Dudley, C., Johnston, R., Jones, B., Till, K., Westbrook, H., & Weakley, J. (2023). Methods of monitoring internal and external loads and their relationships with physical qualities, injury, or illness in adolescent athletes: A systematic review and best-evidence synthesis. *Sports Medicine, 53*(8), 1559–1593. https://doi.org/10.1007/s40279-023-01844-x
+   - المجال: متابعة الحمل الداخلي والخارجي لدى الرياضيين المراهقين.
+   - الاستخدام المقصود: اختيار أدوات متابعة الحمل والاستجابة؛ لا تُعامل المراجعة بوصفها وصفة جرعات موحدة.
+
+2. Yildiz, M., Akyildiz, Z., Gunay, M., & Clemente, F. M. (2024). Relationship Between Training Load, Neuromuscular Fatigue, and Daily Well-Being in Elite Young Wrestlers. *Research Quarterly for Exercise and Sport, 95*(2), 303–312. https://doi.org/10.1080/02701367.2023.2198575
+   - المجال: حمل التدريب والتعب العصبي العضلي والرفاه اليومي لدى المصارعين الشباب.
+   - ملاحظة النشر: نُشر إلكترونيًا في 27 يونيو 2023، وأُدرج في عدد 2024.
+
+3. Nobari, H., Silva, R., Clemente, F. M., Akyildiz, Z., Ardigò, L. P., & Pérez-Gómez, J. (2021). Weekly Variations in the Workload of Turkish National Youth Wrestlers: A Season of Complete Preparation. *International Journal of Environmental Research and Public Health, 18*(7), 3832. https://doi.org/10.3390/ijerph18073832
+   - المجال: متابعة الحمل الأسبوعي خلال موسم إعداد لدى عشرة مصارعين ناشئين تحت 17 سنة.
+   - الاستخدام المقصود: دراسة مباشرة لسياق المصارعة والجهد المدرك ومؤشرات الحمل الأسبوعي؛ لا تعمم جرعاتها خارج سياق العينة.
+
+### مراجع المبادئ العامة وتدريب الناشئين
+
+4. Faigenbaum, A. D., Kraemer, W. J., Blimkie, C. J. R., Jeffreys, I., Micheli, L. J., Nitka, M., & Rowland, T. W. (2009). Youth resistance training: Updated position statement paper from the National Strength and Conditioning Association. *Journal of Strength and Conditioning Research, 23*(5 Suppl), S60–S79. https://doi.org/10.1519/JSC.0b013e31819df407
+   - المجال: تدريب المقاومة للأطفال والناشئين، التدرج، الكفاءة الفنية والإشراف والسلامة.
+
+5. Kraemer, W. J., Adams, K., Cafarelli, E., Dudley, G. A., Dooly, C., Feigenbaum, M. S., Fleck, S. J., Franklin, B., Fry, A. C., Hoffman, J. R., Newton, R. U., Potteiger, J., Stone, M. H., Ratamess, N. A., & Triplett-McBride, T. (2002). American College of Sports Medicine position stand. Progression models in resistance training for healthy adults. *Medicine & Science in Sports & Exercise, 34*(2), 364–380. https://doi.org/10.1097/00005768-200202000-00027
+   - المجال: مبادئ التدرج في تدريب المقاومة للبالغين الأصحاء.
+   - قيد الاستخدام: مرجع عام للمبادئ فقط؛ لا تُنقل توصيات جرعات البالغين مباشرة إلى الناشئين.
+
+### ضوابط استخدام قائمة تقنين الأحمال داخل المحرك
+
+- لا يُنشأ نطاق رقمي للتكرارات أو المجموعات أو الشدة أو الراحة لمجرد وجود مرجع في القائمة؛ يجب تحديد الصفحة/الجدول/البروتوكول الذي يدعم القاعدة.
+- تُسجل الفئة العمرية والجنس والمستوى والخبرة ونوع الرياضة والسياق التدريبي لكل قاعدة مستخرجة.
+- تُفصل الجرعة المنشورة عن الجرعة المقترحة حسابيًا وعن الجرعة التي يضبطها المدرب.
+- لا يُسمح للمحرك بتحويل اقتراح حسابي إلى «جرعة علمية منشورة».
+- تُعرض حدود الدليل والتحذيرات، ويظل اعتماد المدرب شرطًا قبل التنفيذ.
+- المراجع الخمسة أعلاه أُضيفت إلى الفهرس وقاعدة بيانات التطبيق كبيانات ببليوجرافية أولية؛ لم يُدّعَ بعد استخراج النصوص الكاملة أو اعتماد قواعد تقنين منها.
+

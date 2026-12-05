@@ -911,10 +911,10 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           chosen
             ..clear()
             ..addAll(mainAllocated);
-          final warmupTotal = warmupChosen.fold<int>(0, (sum, item) => sum + (item['_allocated_seconds'] as int));
-          final mainTotal = chosen.fold<int>(0, (sum, item) => sum + (item['_allocated_seconds'] as int));
-          final cooldownTotal = cooldownChosen.fold<int>(0, (sum, item) => sum + (item['_allocated_seconds'] as int));
-          if (chosen.isEmpty || chosen.any((item) => (item['_allocated_seconds'] as int) < 20) ||
+          final warmupTotal = warmupChosen.fold<int>(0, (sum, item) => sum + (item['allocated_seconds'] as int));
+          final mainTotal = chosen.fold<int>(0, (sum, item) => sum + (item['allocated_seconds'] as int));
+          final cooldownTotal = cooldownChosen.fold<int>(0, (sum, item) => sum + (item['allocated_seconds'] as int));
+          if (chosen.isEmpty || chosen.any((item) => (item['allocated_seconds'] as int) < 20) ||
               warmupTotal != warmupMinutes * 60 || mainTotal != mainMinutes * 60 ||
               cooldownTotal != cooldownMinutes * 60 || warmupTotal + mainTotal + cooldownTotal != minutes * 60) {
             throw StateError('لا يمكن توزيع زمن الوحدة بدقة وبشكل عملي على التدريبات المختارة؛ عدّل زمن الجزء الرئيسي أو عدد الأجزاء.');
@@ -934,7 +934,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               exercise: exercise,
               ageGroup: _ageGroup,
               unitIntensity: _unitIntensity,
-              timeBudgetSeconds: (exercise['_allocated_seconds'] as int?) ?? 0,
+              timeBudgetSeconds: (exercise['allocated_seconds'] as int?) ?? 0,
               trainingLevel: selectedAthletes.isEmpty
                   ? 'غير محدد'
                   : 'خبرة تدريبية مسجلة للاعبين؛ يراجع المدرب الفروق الفردية',
@@ -956,7 +956,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                 : '';
             final evidence = exercise['evidence_class']?.toString() ?? 'غير محدد';
             final dose = generatedDoses[exercise['id']];
-            final allocatedSeconds = (exercise['_allocated_seconds'] as int?) ?? 0;
+            final allocatedSeconds = (exercise['allocated_seconds'] as int?) ?? 0;
             final doseText = dose == null
                 ? 'تعذر توليد جرعة ضمن الحصة الزمنية المتاحة؛ يلزم تعديل عدد التدريبات أو الزمن.'
                 : '${dose['sets']} مجموعات × ${dose['reps']}؛ عمل ${dose['work_seconds']} ث؛ راحة ${dose['rest_seconds']} ث؛ شدة ${dose['intensity']}؛ كثافة ${dose['density']}؛ زمن الجرعة الفعلي ${dose['total_seconds']} ث (مولدة بالذكاء الاصطناعي – غير مرجعية)';
@@ -1012,7 +1012,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               orderIndex: i,
               section: 'الإحماء',
               objectiveLink: 'إحماء عام وديناميكي تدريجي',
-              allocatedSeconds: exercise['_allocated_seconds'] as int,
+              allocatedSeconds: exercise['allocated_seconds'] as int,
               coachNotes: 'تدريب إحماء منخفض الشدة فقط. الزمن المخصص يشمل الانتقال والتنظيم، وليس جرعة مقاومة أو تدريب قوة.',
             );
             attachedExercises++;
@@ -1035,7 +1035,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               reps: generatedDoses[exercise['id']]?['reps']?.toString(),
               workSeconds: (generatedDoses[exercise['id']]?['work_seconds'] as num?)?.toInt(),
               restSeconds: (generatedDoses[exercise['id']]?['rest_seconds'] as num?)?.toInt(),
-              allocatedSeconds: exercise['_allocated_seconds'] as int?,
+              allocatedSeconds: exercise['allocated_seconds'] as int?,
               intensity: generatedDoses[exercise['id']]?['intensity']?.toString() ?? _unitIntensity,
               coachNotes: [
                 'اختيار من مكتبة التدريبات؛ راجع ارتباط التدريب بهدف الوحدة والموقف المصارعي.',
@@ -1076,7 +1076,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               orderIndex: i,
               section: 'التهدئة',
               objectiveLink: 'تهدئة واستشفاء تدريجي',
-              allocatedSeconds: exercise['_allocated_seconds'] as int,
+              allocatedSeconds: exercise['allocated_seconds'] as int,
               coachNotes: 'نشاط خفيف للعودة التدريجية والتهدئة فقط؛ لا يتضمن قوة أو سرعة أو حملًا مرتفعًا.',
             );
             attachedExercises++;

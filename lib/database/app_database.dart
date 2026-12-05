@@ -3037,7 +3037,7 @@ class AppDatabase {
         columns: ['notes'], where: 'id = ?', whereArgs: [id], limit: 1);
       if (rows.isEmpty) throw StateError('الوحدة التدريبية التالية غير موجودة');
       final oldNotes = rows.first['notes']?.toString().trim() ?? '';
-      final newNotes = [oldNotes, coachNote?.trim()].where((v) => v.isNotEmpty).join('\\n');
+      final newNotes = [oldNotes, if (coachNote != null && coachNote.trim().isNotEmpty) coachNote.trim()].where((v) => v.isNotEmpty).join('\\n');
       final changed = await txn.update('training_sessions', {
         'intensity': intensity,
         'notes': newNotes.isEmpty ? null : newNotes,

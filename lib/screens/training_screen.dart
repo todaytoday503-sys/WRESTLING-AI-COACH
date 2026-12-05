@@ -774,7 +774,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                         subtitle: Text(recorded
                             ? 'RPE: ${rpeValue!.toStringAsFixed(1)} / 10 • المدة: $durationValue د • الحمل: ${(load['session_load'] as num).toStringAsFixed(1)}'
                               + ((unit['target_rpe'] is num)
-                                  ? '\\n' + (rpeValue > (unit['target_rpe'] as num).toDouble()
+                                  ? '\n' + (rpeValue > (unit['target_rpe'] as num).toDouble()
                                       ? 'التوصية: الجهد أعلى من المستهدف؛ راجع خفض شدة/حجم الوحدة التالية لهذا المصارع.'
                                       : rpeValue < (unit['target_rpe'] as num).toDouble()
                                           ? 'التوصية: الجهد أقل من المستهدف؛ راجع إمكانية الزيادة تدريجيًا بعد التحقق من الاستشفاء.'
@@ -1052,7 +1052,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                             if (e['dosage_notes']?.toString().trim().isNotEmpty == true) 'ملاحظات الجرعة بالمكتبة: ${e['dosage_notes']}',
                             if (e['safety_notes']?.toString().trim().isNotEmpty == true) 'السلامة: ${e['safety_notes']}',
                             if (e['source_title']?.toString().trim().isNotEmpty == true) 'المرجع: ${e['source_title']} — ${e['source_author'] ?? ''} (${e['source_year'] ?? 'د.ت'}) — الصفحة/القسم: ${e['source_page'] ?? 'غير محدد'}',
-                          ].join('\\n'),
+                          ].join('\n'),
                         ),
                         trailing:PopupMenuButton<String>(onSelected:(action) async {
                           if (action == 'edit') await _editSessionExercise(e);

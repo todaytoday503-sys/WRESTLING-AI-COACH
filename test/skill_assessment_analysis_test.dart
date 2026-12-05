@@ -35,7 +35,32 @@ void main() {
       expect(profile['الثبات'], 4);
     });
 
-    test('ignores physical records, invalid metadata and nonnumeric ratings', () {
+    test('normalizes legacy five-point demo ratings to the ten-point scale', () {
+      final profile = SkillAssessmentAnalysis.latestCriterionProfile([
+        {
+          'recorded_at': '2026-01-01',
+          'values_json': jsonEncode({
+            'record_type': 'skill_assessment',
+            'skill': 'مهارة تجريبية قديمة',
+            'rating_scale': '1 إلى 5؛ بيانات تجريبية',
+            'ratings': {'الصحة الفنية': 4},
+          }),
+        },
+        {
+          'recorded_at': '2026-01-02',
+          'values_json': jsonEncode({
+            'record_type': 'skill_assessment',
+            'skill_element': 'مهارة حديثة',
+            'rating_scale': 'من 0 إلى 10 لكل معيار',
+            'ratings': {'الصحة الفنية': 8},
+          }),
+        },
+      ]);
+
+      expect(profile['الصحة الفنية'], 8);
+    });
+
+    test('ignores physical records, undocumented scales and nonnumeric ratings', () {
       final profile = SkillAssessmentAnalysis.latestCriterionProfile([
         {'recorded_at': '2026-01-01', 'values_json': '{"category":"قوة"}'},
         {
@@ -43,12 +68,13 @@ void main() {
           'values_json': jsonEncode({
             'record_type': 'skill_assessment',
             'skill_element': 'مهارة',
+            'rating_scale': 'مقياس غير محدد',
             'ratings': {'صحة الأداء': 'غير متاح', 'التوقيت': 7},
           }),
         },
       ]);
 
-      expect(profile, {'التوقيت': 7.0});
+      expect(profile, isEmpty);
     });
   });
 }

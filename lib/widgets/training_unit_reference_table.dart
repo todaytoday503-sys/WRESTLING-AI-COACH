@@ -57,7 +57,7 @@ class TrainingUnitReferenceTable extends StatelessWidget {
     );
     final rows = <DataRow>[
       phaseRow('المرحلة التحضيرية', _value(session['warmup']), _minutes(warm)),
-      phaseRow('المرحلة الأساسية', _value(session['main_content']), _minutes(main)),
+      phaseRow('المرحلة الأساسية', exercises.isEmpty ? _value(session['main_content']) : 'التسلسل التفصيلي للتدريبات موضح في الصفوف التالية', _minutes(main)),
       ...exercises.map((exercise) {
         final sets = _value(exercise['sets']);
         final reps = _value(exercise['reps']);

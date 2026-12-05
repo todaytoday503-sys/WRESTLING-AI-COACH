@@ -574,8 +574,9 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           } catch (_) {}
           if (metadata['record_type'] == 'skill_assessment') {
             skillAssessments++;
-            final skillName = metadata['skill']?.toString() ??
-                record['test_name']?.toString() ?? 'مهارة غير مسماة';
+            final skillName = (metadata['skill_element'] ?? metadata['skill'])?.toString().trim().isNotEmpty == true
+                ? (metadata['skill_element'] ?? metadata['skill']).toString().trim()
+                : (record['test_name']?.toString() ?? 'مهارة غير مسماة');
             latestSkillByName.putIfAbsent(skillName, () => metadata);
           } else {
             physicalTests++;

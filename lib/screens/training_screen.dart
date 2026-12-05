@@ -205,7 +205,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
           TextField(controller: main, maxLines: 4, decoration: const InputDecoration(labelText: 'الجزء الرئيسي ومحتوياته *')),
           TextField(controller: cooldown, maxLines: 2, decoration: const InputDecoration(labelText: 'التهدئة')),
           TextField(controller: notes, maxLines: 2, decoration: const InputDecoration(labelText: 'ملاحظات المدرب')),
-          const Text('حفظ التعديل يلغي اعتماد الوحدة والبرنامج، ويعيد الوحدة إلى غير مكتملة حتى يراجعها المدرب ويعتمدها من جديد.',
+          const Text('حفظ التعديل يعيد الوحدة إلى غير مكتملة حتى يُعاد تنفيذها وتسجيل استجابتها. المدرب مسؤول عن ملاءمة التعديلات قبل التطبيق.',
             style: TextStyle(fontSize: 12, color: Colors.deepOrange)),
         ])),
         actions: [
@@ -251,7 +251,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
   Future<void> _addExerciseToSession(Map<String,Object?> unit) async {
     final available = await AppDatabase.instance.getExerciseLibrary(approvedOnly: false);
     if (available.isEmpty) {
-      _message('لا توجد تدريبات معتمدة من المدرب. راجع المكتبة واعتمد التدريب أولاً.');
+      _message('لا توجد تدريبات في المكتبة بعد. أضف تدريبات موثقة أولاً.');
       return;
     }
     int? selected = available.first['id'] as int;
@@ -781,7 +781,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
         intensity: selected,
         coachNote: 'اعتماد المدرب لتوصية بعد الوحدة ${completedUnit['id']}؛ متوسط RPE للاعبين ${averageRpe.toStringAsFixed(1)}/10.',
       );
-      _message('تم تسجيل اختيار المدرب. يلزم إعادة مراجعة واعتماد الوحدة التالية بعد تعديل شدتها.');
+      _message('تم تسجيل اختيار المدرب وتحديث شدة الوحدة التالية؛ يلزم تنفيذها من جديد بعد التعديل.');
       if (mounted) setState(_load);
     } catch (e) {
       _message('تعذر حفظ قرار المدرب: $e');

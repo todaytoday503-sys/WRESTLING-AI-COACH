@@ -2245,23 +2245,49 @@ class AppDatabase {
         where: 'rule_id = ?', whereArgs: [ruleId],
         orderBy: 'created_at DESC, id DESC');
 
-  /// Imports the built-in evidence-labelled catalog exactly once per catalog key.
-  /// Existing user entries and edits are preserved; missing seed entries are added idempotently.
+  /// Imports each built-in catalog version once. Existing edits/deletions are preserved.
+  /// A later catalog version adds only new catalog keys without duplicating user records.
   Future<int> ensureWrestlingExerciseSeed() async {
     final db = await database;
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS exercise_seed_registry(
+        seed_version INTEGER PRIMARY KEY,
+        imported_at TEXT NOT NULL,
+        item_count INTEGER NOT NULL
+      )
+    ''');
     await db.execute(
       'CREATE UNIQUE INDEX IF NOT EXISTS idx_exercise_library_catalog_key '
       'ON exercise_library(catalog_key) WHERE catalog_key IS NOT NULL',
     );
+    final version = WrestlingExerciseSeed.catalogVersion;
+    final imported = await db.query(
+      'exercise_seed_registry',
+      where: 'seed_version = ?',
+      whereArgs: [version],
+      limit: 1,
+    );
+    if (imported.isNotEmpty) return 0;
+
     var inserted = 0;
     final now = DateTime.now().toIso8601String();
     await db.transaction((txn) async {
+      final marker = await txn.query(
+        'exercise_seed_registry',
+        where: 'seed_version = ?',
+        whereArgs: [version],
+        limit: 1,
+      );
+      if (marker.isNotEmpty) return;
       for (final entry in WrestlingExerciseSeed.entries) {
         final key = entry['catalog_key']?.toString();
         if (key == null || key.isEmpty) continue;
         final existing = await txn.query(
-          'exercise_library', columns: ['id'],
-          where: 'catalog_key = ?', whereArgs: [key], limit: 1,
+          'exercise_library',
+          columns: ['id'],
+          where: 'catalog_key = ?',
+          whereArgs: [key],
+          limit: 1,
         );
         if (existing.isNotEmpty) continue;
         await txn.insert('exercise_library', {
@@ -2271,6 +2297,11 @@ class AppDatabase {
         }, conflictAlgorithm: ConflictAlgorithm.ignore);
         inserted++;
       }
+      await txn.insert('exercise_seed_registry', {
+        'seed_version': version,
+        'imported_at': now,
+        'item_count': inserted,
+      });
     });
     return inserted;
   }

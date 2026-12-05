@@ -45,14 +45,69 @@ class WrestlingExerciseSelectionEngine {
     }
   }
 
+  static int methodSuitabilityScore(
+    Map<String, Object?> exercise, {
+    required String trainingMethod,
+  }) {
+    final category = exercise['category']?.toString() ?? '';
+    final target = exercise['target_capacities']?.toString() ?? '';
+    final situation = exercise['wrestling_situation']?.toString() ?? '';
+    final focus = exercise['technical_focus']?.toString() ?? '';
+    final text = '$target $situation $focus';
+
+    switch (trainingMethod) {
+      case 'مستمر':
+        if (text.contains('تحمل')) return 5;
+        if (category == 'قدرات بدنية عامة' ||
+            category == 'استشفاء ووقاية') return 4;
+        if (category == 'تدريبات وظيفية') return 3;
+        return 1;
+      case 'فتري منخفض الشدة':
+        if (category == 'قدرات بدنية عامة' ||
+            category == 'قدرات بدنية خاصة' ||
+            category == 'تدريبات وظيفية') return 5;
+        if (category == 'مهارات فنية' ||
+            category == 'تدريبات تكتيكية') return 4;
+        return 1;
+      case 'فتري مرتفع الشدة':
+        if (category == 'قدرات بدنية خاصة' ||
+            category == 'تدريبات وظيفية') return 5;
+        if (category == 'مهارات فنية' ||
+            category == 'تدريبات تكتيكية') return 4;
+        return 1;
+      case 'تكراري':
+        if (text.contains('سرعة') || text.contains('قدرة') ||
+            text.contains('قوة') || text.contains('انفجارية')) return 5;
+        if (category == 'قدرات بدنية خاصة' ||
+            category == 'مهارات فنية') return 4;
+        return 1;
+      case 'تنافسي':
+        if (category == 'تدريبات تكتيكية' ||
+            category == 'مهارات فنية') return 5;
+        if (text.contains('هجوم') || text.contains('دفاع') ||
+            text.contains('مباراة') || text.contains('منازلة')) return 4;
+        return 1;
+      case 'مواقف مقيدة':
+        if (category == 'مهارات فنية' ||
+            category == 'تدريبات تكتيكية') return 5;
+        if (situation.isNotEmpty || focus.isNotEmpty) return 4;
+        return 1;
+      default:
+        return 0;
+    }
+  }
+
   static List<Map<String, Object?>> rankCandidates(
     List<Map<String, Object?>> candidates, {
     required String intensity,
+    String trainingMethod = 'فتري منخفض الشدة',
   }) {
     final indexed = candidates.asMap().entries.toList();
     indexed.sort((a, b) {
-      final scoreB = intensitySuitabilityScore(b.value, intensity: intensity);
-      final scoreA = intensitySuitabilityScore(a.value, intensity: intensity);
+      final scoreB = intensitySuitabilityScore(b.value, intensity: intensity) * 10 +
+          methodSuitabilityScore(b.value, trainingMethod: trainingMethod);
+      final scoreA = intensitySuitabilityScore(a.value, intensity: intensity) * 10 +
+          methodSuitabilityScore(a.value, trainingMethod: trainingMethod);
       final byScore = scoreB.compareTo(scoreA);
       return byScore != 0 ? byScore : a.key.compareTo(b.key);
     });

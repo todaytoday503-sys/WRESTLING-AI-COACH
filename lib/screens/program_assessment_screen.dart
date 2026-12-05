@@ -7,7 +7,8 @@ import '../services/program_assessment_pdf.dart';
 class ProgramAssessmentScreen extends StatefulWidget {
   final int programId;
   final String programName;
-  const ProgramAssessmentScreen({super.key, required this.programId, required this.programName});
+  final String initialStage;
+  const ProgramAssessmentScreen({super.key, required this.programId, required this.programName, this.initialStage = 'pre'});
 
   @override
   State<ProgramAssessmentScreen> createState() => _ProgramAssessmentScreenState();
@@ -17,7 +18,7 @@ class _ProgramAssessmentScreenState extends State<ProgramAssessmentScreen> {
   List<Map<String, Object?>> _athletes = [];
   List<Map<String, Object?>> _records = [];
   int? _athleteId;
-  String _stage = 'pre';
+  late String _stage = widget.initialStage;
   String _direction = 'higher';
   bool _loading = true;
   bool _saving = false;

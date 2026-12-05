@@ -216,7 +216,8 @@ class _TrainingScreenState extends State<TrainingScreen> {
               (int.tryParse(warmupMinutes.text.trim()) != null && int.tryParse(warmupMinutes.text.trim())! > 0 &&
                int.tryParse(mainMinutes.text.trim()) != null && int.tryParse(mainMinutes.text.trim())! > 0 &&
                int.tryParse(cooldownMinutes.text.trim()) != null && int.tryParse(cooldownMinutes.text.trim())! > 0 &&
-               int.tryParse(warmupMinutes.text.trim())! + int.tryParse(mainMinutes.text.trim())! + int.tryParse(cooldownMinutes.text.trim())! == int.tryParse(minutes.text.trim())))),
+               int.tryParse(warmupMinutes.text.trim())! + int.tryParse(mainMinutes.text.trim())! + int.tryParse(cooldownMinutes.text.trim())! == int.tryParse(minutes.text.trim()))) &&
+            (targetRpe.text.trim().isEmpty || ((double.tryParse(targetRpe.text.trim()) ?? -1) >= 0 && (double.tryParse(targetRpe.text.trim()) ?? 11) <= 10))),
             child: const Text('حفظ التعديلات')),
         ],
       )));
@@ -772,6 +773,13 @@ class _TrainingScreenState extends State<TrainingScreen> {
                         title: Text(athlete['name']?.toString() ?? 'مصارع'),
                         subtitle: Text(recorded
                             ? 'RPE: ${rpeValue!.toStringAsFixed(1)} / 10 • المدة: $durationValue د • الحمل: ${(load['session_load'] as num).toStringAsFixed(1)}'
+                              + ((unit['target_rpe'] is num)
+                                  ? '\\n' + (rpeValue > (unit['target_rpe'] as num).toDouble()
+                                      ? 'التوصية: الجهد أعلى من المستهدف؛ راجع خفض شدة/حجم الوحدة التالية لهذا المصارع.'
+                                      : rpeValue < (unit['target_rpe'] as num).toDouble()
+                                          ? 'التوصية: الجهد أقل من المستهدف؛ راجع إمكانية الزيادة تدريجيًا بعد التحقق من الاستشفاء.'
+                                          : 'التوصية: الجهد مطابق للمستهدف؛ يمكن الاستمرار بالخطة مع متابعة الاستجابة.')
+                                  : '\\nحدد RPE مستهدفًا للوحدة لعرض توصية مقارنة.')
                             : 'لم يتم تسجيل RPE لهذه الوحدة بعد'),
                         trailing: TextButton(
                           onPressed: () => _recordSessionLoad(unit, athlete),

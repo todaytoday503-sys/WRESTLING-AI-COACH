@@ -1235,7 +1235,6 @@ class _TrainingScreenState extends State<TrainingScreen> {
                   ]),
                 ),
                 _coachResponsibilityNotice('الوحدة التدريبية'),
-                _unitExecutionPanel(u, nextUnit),
                 FutureBuilder<List<Map<String,Object?>>>(future:AppDatabase.instance.getSessionExercises(u['id'] as int),builder:(context, exSnap) {
                   if (exSnap.connectionState != ConnectionState.done) return const LinearProgressIndicator();
                   if (exSnap.hasError) return Text('تعذر تحميل تدريبات الوحدة: ${exSnap.error}');
@@ -1294,16 +1293,33 @@ class _TrainingScreenState extends State<TrainingScreen> {
                   ]));
                 }),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      onPressed: (u['completed'] as int? ?? 0) == 1 ? null : () => _toggle(u, true),
-                      icon: Icon((u['completed'] as int? ?? 0) == 1 ? Icons.check_circle : Icons.play_arrow),
-                      label: Text((u['completed'] as int? ?? 0) == 1 ? 'تم تنفيذ الوحدة' : 'هل تم تنفيذ الوحدة؟ — نعم، تسجيل التنفيذ'),
-                    ),
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: (u['completed'] as int? ?? 0) == 1
+                              ? null
+                              : () {
+                                  _toggle(u, false);
+                                  _message('لم تُسجل الوحدة كمنفذة؛ ستظل بانتظار التنفيذ.');
+                                },
+                          icon: const Icon(Icons.pause_circle_outline),
+                          label: const Text('لا، لم تُنفذ'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: (u['completed'] as int? ?? 0) == 1 ? null : () => _toggle(u, true),
+                          icon: Icon((u['completed'] as int? ?? 0) == 1 ? Icons.check_circle : Icons.play_arrow),
+                          label: Text((u['completed'] as int? ?? 0) == 1 ? 'تم تنفيذ الوحدة' : 'نعم، تم التنفيذ'),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
+                _unitExecutionPanel(u, nextUnit),
               ])]));}).toList(),]);
             }),
           ],

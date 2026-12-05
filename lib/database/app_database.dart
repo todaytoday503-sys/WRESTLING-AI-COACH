@@ -19,7 +19,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach.db');
     _database = await openDatabase(
       dbPath,
-      version: 31,
+      version: 32,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -3018,6 +3018,32 @@ class AppDatabase {
         await _invalidateSessionReview(txn, id);
       }
       return result;
+    });
+  }
+
+  /// Applies a future unit intensity only after explicit coach confirmation.
+  /// The change invalidates its previous approval so the coach reviews the revised load.
+  Future<int> updateTrainingSessionIntensity({
+    required int id,
+    required String intensity,
+    String? coachNote,
+  }) async {
+    if (!{'منخفضة','متوسطة','مرتفعة','قصوى'}.contains(intensity)) {
+      throw ArgumentError('شدة الحمل المختارة غير صحيحة');
+    }
+    final db = await database;
+    return db.transaction((txn) async {
+      final rows = await txn.query('training_sessions',
+        columns: ['notes'], where: 'id = ?', whereArgs: [id], limit: 1);
+      if (rows.isEmpty) throw StateError('الوحدة التدريبية التالية غير موجودة');
+      final oldNotes = rows.first['notes']?.toString().trim() ?? '';
+      final newNotes = [oldNotes, coachNote?.trim()].where((v) => v.isNotEmpty).join('\\n');
+      final changed = await txn.update('training_sessions', {
+        'intensity': intensity,
+        'notes': newNotes.isEmpty ? null : newNotes,
+      }, where: 'id = ?', whereArgs: [id]);
+      if (changed > 0) await _invalidateSessionReview(txn, id);
+      return changed;
     });
   }
 

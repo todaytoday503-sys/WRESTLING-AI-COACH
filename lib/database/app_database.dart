@@ -2428,10 +2428,8 @@ class AppDatabase {
   }) async {
     final db = await database;
     final exercise = await db.query('exercise_library',
-      columns: ['id','review_status'], where: 'id = ?', whereArgs: [exerciseId], limit: 1);
-    if (exercise.isEmpty || exercise.first['review_status'] != 'coach_approved') {
-      throw StateError('لا يمكن ربط تدريب بالوحدة قبل اعتماد المدرب له');
-    }
+      columns: ['id'], where: 'id = ?', whereArgs: [exerciseId], limit: 1);
+    if (exercise.isEmpty) throw StateError('التدريب غير موجود في المكتبة');
     return db.transaction((txn) async {
       final result = await txn.insert('session_exercises', {
         'session_id': sessionId, 'exercise_id': exerciseId, 'order_index': orderIndex,
@@ -2472,17 +2470,13 @@ class AppDatabase {
     final db = await database;
     await db.transaction((txn) async {
       final linked = await txn.rawQuery('''
-        SELECT se.id, se.session_id, s.program_id, e.review_status
+        SELECT se.id, se.session_id, s.program_id
         FROM session_exercises se
         JOIN training_sessions s ON s.id = se.session_id
-        JOIN exercise_library e ON e.id = se.exercise_id
         WHERE se.id = ? LIMIT 1
       ''', [sessionExerciseId]);
       if (linked.isEmpty) throw StateError('التدريب المرتبط بالوحدة غير موجود');
       final row = linked.first;
-      if (row['review_status'] != 'coach_approved') {
-        throw StateError('لا يمكن تخصيص تدريب غير معتمد من المدرب');
-      }
       final sessionId = row['session_id'] as int;
       final programId = row['program_id'] as int;
 
@@ -3241,30 +3235,55 @@ class AppDatabase {
       return db.update('training_sessions', {'completed': 0},
         where: 'id = ?', whereArgs: [id]);
     }
-    final result = await db.transaction((txn) async {
-      final rows = await txn.query('training_sessions',
-        columns: ['program_id','review_status'],
+    return db.transaction((txn) async {
+      final sessions = await txn.query('training_sessions',
+        columns: ['duration_minutes','warmup_minutes','main_minutes','cooldown_minutes'],
         where: 'id = ?', whereArgs: [id], limit: 1);
-      if (rows.isEmpty) throw StateError('الوحدة التدريبية غير موجودة');
-      final programId = rows.first['program_id'] as int;
-      final program = await txn.query('training_programs',
-        columns: ['review_status'],
-        where: 'id = ?', whereArgs: [programId], limit: 1);
-      if (program.isEmpty || program.first['review_status'] != 'approved' ||
-          rows.first['review_status'] != 'approved') {
-        throw StateError('لا يمكن تسجيل تنفيذ الوحدة قبل اعتماد البرنامج والوحدة من المدرب');
+      if (sessions.isEmpty) throw StateError('الوحدة التدريبية غير موجودة');
+      final unit = sessions.first;
+      final exercises = await txn.query('session_exercises',
+        columns: ['section','sets','reps','work_seconds','rest_seconds','intensity'],
+        where: 'session_id = ?', whereArgs: [id]);
+      if (exercises.isEmpty) {
+        throw StateError('لا يمكن تسجيل التنفيذ: أضف تدريبات فعلية إلى الوحدة أولاً.');
       }
-      if (!await _approvalSnapshotsMatch(txn, programId, id)) {
-        await _invalidateSessionReview(txn, id);
-        return -1;
+      var totalSeconds = 0;
+      final sectionSeconds = <String,int>{'الإحماء':0,'الجزء الرئيسي':0,'التهدئة':0};
+      for (final exercise in exercises) {
+        final sets = (exercise['sets'] as num?)?.toInt();
+        final work = (exercise['work_seconds'] as num?)?.toInt();
+        final rest = (exercise['rest_seconds'] as num?)?.toInt();
+        final reps = exercise['reps']?.toString().trim() ?? '';
+        final intensity = exercise['intensity']?.toString().trim() ?? '';
+        if (sets == null || sets < 1 || work == null || work < 1 ||
+            rest == null || rest < 0 || reps.isEmpty || intensity.isEmpty) {
+          throw StateError('استكمل جرعة كل تدريب: المجموعات والتكرارات وزمن العمل والراحة والشدة.');
+        }
+        final exerciseSeconds = sets * work + (sets - 1) * rest;
+        totalSeconds += exerciseSeconds;
+        final section = exercise['section']?.toString() ?? 'الجزء الرئيسي';
+        sectionSeconds[section] = (sectionSeconds[section] ?? 0) + exerciseSeconds;
+      }
+      final targetSeconds = ((unit['duration_minutes'] as num).toInt()) * 60;
+      if (totalSeconds != targetSeconds) {
+        final diff = targetSeconds - totalSeconds;
+        final gap = diff.abs();
+        throw StateError('مجموع زمن التدريبات ${totalSeconds ~/ 60} د و${totalSeconds % 60} ث، بينما زمن الوحدة ${targetSeconds ~/ 60} د. الفرق $gap ثانية. عدّل الجرعات حتى يتطابقا تمامًا.');
+      }
+      const sectionFields = {
+        'الإحماء':'warmup_minutes',
+        'الجزء الرئيسي':'main_minutes',
+        'التهدئة':'cooldown_minutes',
+      };
+      for (final entry in sectionFields.entries) {
+        final expected = unit[entry.value] as num?;
+        if (expected != null && (sectionSeconds[entry.key] ?? 0) != expected.toInt() * 60) {
+          throw StateError('زمن تدريبات ${entry.key} لا يساوي الزمن المحدد لهذا الجزء.');
+        }
       }
       return txn.update('training_sessions', {'completed': 1},
         where: 'id = ?', whereArgs: [id]);
     });
-    if (result == -1) {
-      throw StateError('تغير محتوى البرنامج أو الوحدة بعد المراجعة؛ أُلغي الاعتماد ويلزم إعادة مراجعة المدرب.');
-    }
-    return result;
   }
 
   Future<int> deleteTrainingSession(int id) async {
@@ -3294,49 +3313,28 @@ class AppDatabase {
     if (actualDurationMinutes <= 0) throw ArgumentError('مدة الوحدة الفعلية يجب أن تكون أكبر من صفر');
     final db = await database;
     final now = DateTime.now().toIso8601String();
-    final result = await db.transaction((txn) async {
+    return db.transaction((txn) async {
       final sessions = await txn.rawQuery('''
-        SELECT s.review_status AS session_status,
-               s.completed AS completed,
-               s.program_id AS program_id,
-               p.review_status AS program_status,
-               EXISTS(
-                 SELECT 1 FROM training_program_athletes pa
-                 WHERE pa.program_id = s.program_id AND pa.athlete_id = ?
-               ) AS athlete_is_rostered
-        FROM training_sessions s
-        JOIN training_programs p ON p.id = s.program_id
-        WHERE s.id = ? LIMIT 1
+        SELECT s.completed AS completed,
+          EXISTS(SELECT 1 FROM training_program_athletes pa
+            WHERE pa.program_id = s.program_id AND pa.athlete_id = ?) AS athlete_is_rostered
+        FROM training_sessions s WHERE s.id = ? LIMIT 1
       ''', [athleteId, sessionId]);
       if (sessions.isEmpty) throw StateError('الوحدة التدريبية غير موجودة');
       final session = sessions.first;
       if ((session['athlete_is_rostered'] as int? ?? 0) != 1) {
         throw StateError('هذا المصارع غير مسجل ضمن قائمة مصارعي البرنامج المرتبط بهذه الوحدة');
       }
-      if (session['program_status'] != 'approved' || session['session_status'] != 'approved') {
-        throw StateError('لا يمكن تسجيل الحمل قبل اعتماد البرنامج والوحدة من المدرب');
-      }
       if ((session['completed'] as int? ?? 0) != 1) {
-        throw StateError('يجب تسجيل الوحدة كمكتملة بعد تنفيذها قبل إدخال الحمل التدريبي');
-      }
-      if (!await _approvalSnapshotsMatch(txn, session['program_id'] as int, sessionId)) {
-        await _invalidateSessionReview(txn, sessionId);
-        return -1;
+        throw StateError('سجل الوحدة كمكتملة بعد تنفيذها قبل إدخال الحمل التدريبي');
       }
       return txn.insert('training_load_records', {
-        'session_id': sessionId,
-        'athlete_id': athleteId,
-        'rpe': rpe,
+        'session_id': sessionId, 'athlete_id': athleteId, 'rpe': rpe,
         'actual_duration_minutes': actualDurationMinutes,
-        'session_load': rpe * actualDurationMinutes,
-        'notes': notes,
+        'session_load': rpe * actualDurationMinutes, 'notes': notes,
         'recorded_at': now,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
     });
-    if (result == -1) {
-      throw StateError('محتوى البرنامج أو الوحدة تغير بعد الاعتماد؛ أُلغي الاعتماد ويلزم إعادة المراجعة قبل تسجيل الحمل.');
-    }
-    return result;
   }
 
   /// Returns the recorded RPE and internal load for every athlete in one unit.

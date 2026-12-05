@@ -8,6 +8,7 @@ class WrestlingLoadDosageEngine {
     required String unitIntensity,
     required int timeBudgetSeconds,
     String section = 'الجزء الرئيسي',
+    String trainingMethod = 'فتري منخفض الشدة',
     String trainingLevel = 'غير محدد',
     double? averageExperienceYears,
     bool hasAssessmentData = false,
@@ -75,6 +76,42 @@ class WrestlingLoadDosageEngine {
 
     final isWarmup = section == 'الإحماء';
     final isCooldown = section == 'التهدئة';
+    // The coach-selected method governs the main section only. Warm-up and
+    // cool-down retain their own low-load physiological purpose.
+    if (!isWarmup && !isCooldown) {
+      switch (trainingMethod) {
+        case 'مستمر':
+          preferredSets = 1;
+          preferredReps = 1;
+          preferredRest = 0;
+          break;
+        case 'فتري منخفض الشدة':
+          preferredSets = 3;
+          preferredReps = 1;
+          preferredRest = 30;
+          break;
+        case 'فتري مرتفع الشدة':
+          preferredSets = 4;
+          preferredReps = 1;
+          preferredRest = 60;
+          break;
+        case 'تكراري':
+          preferredSets = 3;
+          preferredReps = 3;
+          preferredRest = 90;
+          break;
+        case 'تنافسي':
+          preferredSets = 3;
+          preferredReps = 1;
+          preferredRest = 45;
+          break;
+        case 'مواقف مقيدة':
+          preferredSets = 3;
+          preferredReps = 1;
+          preferredRest = 45;
+          break;
+      }
+    }
     if (isWarmup) {
       preferredSets = 2;
       preferredReps = 6;
@@ -95,18 +132,68 @@ class WrestlingLoadDosageEngine {
         : isWarmup
             ? <int>[preferredRest, 10, 5, 0]
             : <int>[preferredRest, 60, 45, 30, 20, 10, 0];
-    for (var sets = preferredSets; sets >= 1; sets--) {
-      final rests = sets == 1 ? <int>[0] : restOptions;
+    final minimumSets = !isWarmup && !isCooldown &&
+            trainingMethod != 'مستمر'
+        ? 2
+        : 1;
+    for (var sets = preferredSets; sets >= minimumSets; sets--) {
+      List<int> rests;
+      if (isWarmup || isCooldown || trainingMethod == 'مستمر') {
+        rests = sets == 1 ? <int>[0] : restOptions;
+      } else {
+        final maxRest = (timeBudgetSeconds / (sets - 1)).floor();
+        rests = List<int>.generate(
+          (maxRest.clamp(0, 180)) + 1,
+          (index) => index,
+        );
+        final targetRatio = switch (trainingMethod) {
+          'فتري منخفض الشدة' => 0.75,
+          'فتري مرتفع الشدة' => 1.5,
+          'تكراري' => 3.0,
+          'تنافسي' => 1.0,
+          'مواقف مقيدة' => 1.0,
+          _ => 1.0,
+        };
+        rests.sort((a, b) {
+          final activeA = timeBudgetSeconds - ((sets - 1) * a);
+          final activeB = timeBudgetSeconds - ((sets - 1) * b);
+          final workA = activeA > 0 && activeA % sets == 0
+              ? activeA ~/ sets
+              : 0;
+          final workB = activeB > 0 && activeB % sets == 0
+              ? activeB ~/ sets
+              : 0;
+          final ratioA = workA == 0 ? 999.0 : a / workA;
+          final ratioB = workB == 0 ? 999.0 : b / workB;
+          return (ratioA - targetRatio).abs()
+              .compareTo((ratioB - targetRatio).abs());
+        });
+      }
       for (final restBetweenSets in rests.toSet()) {
         final activeBudget = timeBudgetSeconds -
             ((sets - 1) * restBetweenSets);
         if (activeBudget <= 0 || activeBudget % sets != 0) continue;
         final workPerSet = activeBudget ~/ sets;
         if (workPerSet < 8) continue;
+        if (!isWarmup && !isCooldown && trainingMethod != 'مستمر') {
+          final ratio = restBetweenSets / workPerSet;
+          final validRatio = switch (trainingMethod) {
+            'فتري منخفض الشدة' => ratio >= 0.5 && ratio <= 1.0,
+            'فتري مرتفع الشدة' => ratio >= 1.0 && ratio <= 2.0,
+            'تكراري' => ratio >= 2.0 && ratio <= 5.0,
+            'تنافسي' => ratio >= 0.5 && ratio <= 1.5,
+            'مواقف مقيدة' => ratio >= 0.5 && ratio <= 1.5,
+            _ => false,
+          };
+          if (!validRatio) continue;
+        }
 
-        final repOptions = <int>[
-          preferredReps, 6, 5, 4, 3, 2, 1,
-        ].toSet().toList();
+        final repOptions = (!isWarmup && !isCooldown &&
+                trainingMethod != 'تكراري')
+            ? <int>[1]
+            : <int>[
+                preferredReps, 6, 5, 4, 3, 2, 1,
+              ].toSet().toList();
         for (final repsCount in repOptions) {
           if (repsCount < 1 || workPerSet % repsCount != 0) continue;
           final repWorkSeconds = workPerSet ~/ repsCount;
@@ -115,8 +202,14 @@ class WrestlingLoadDosageEngine {
               (sets - 1) * restBetweenSets;
           if (total != timeBudgetSeconds) continue;
 
-          final repsLabel = '$repsCount تكرارات × $repWorkSeconds ثانية'
-              ' (راحة بين التكرارات: 0 ثانية)';
+          final repsLabel = trainingMethod == 'مستمر' && !isWarmup && !isCooldown
+              ? 'أداء مستمر لمدة $workPerSet ثانية'
+              : trainingMethod == 'تنافسي' && !isWarmup && !isCooldown
+                  ? 'جولة موقف تنافسي لمدة $repWorkSeconds ثانية'
+                  : trainingMethod == 'مواقف مقيدة' && !isWarmup && !isCooldown
+                      ? 'مهمة مقيدة لمدة $repWorkSeconds ثانية'
+                      : '$repsCount تكرارات × $repWorkSeconds ثانية'
+                          ' (راحة بين التكرارات: 0 ثانية)';
           return <String, Object?>{
             'sets': sets,
             'reps': repsLabel,
@@ -132,6 +225,14 @@ class WrestlingLoadDosageEngine {
             'dose_basis': 'rule_based_generated_proposal',
             'dose_label': 'مقترح آلي قائم على قواعد تصنيفية؛ غير مستند إلى جرعة منشورة',
             'section': section,
+            'training_method': isWarmup
+                ? 'إحماء تدريجي'
+                : isCooldown
+                    ? 'تهدئة واستشفاء'
+                    : trainingMethod,
+            'training_method_note': isWarmup || isCooldown
+                ? 'الطريقة المختارة لا تغيّر طبيعة الإحماء أو التهدئة.'
+                : _methodNote(trainingMethod),
             'training_level_context': trainingLevel,
             'average_experience_years': averageExperienceYears,
             'assessment_context': hasAssessmentData
@@ -144,6 +245,25 @@ class WrestlingLoadDosageEngine {
       }
     }
     return null;
+  }
+
+  static String _methodNote(String method) {
+    switch (method) {
+      case 'مستمر':
+        return 'أداء متصل دون فواصل عمل/راحة داخلية.';
+      case 'فتري منخفض الشدة':
+        return 'فترات عمل متوسطة/منخفضة تتخللها راحة نسبية أقصر أو مقاربة للعمل.';
+      case 'فتري مرتفع الشدة':
+        return 'فترات عمل مرتفعة الشدة تتخللها راحة أطول نسبيًا لضبط جودة الأداء.';
+      case 'تكراري':
+        return 'تكرارات قليلة نسبيًا مع راحة أطول لاستعادة القدرة على الأداء.';
+      case 'تنافسي':
+        return 'جولات موقف تنافسي قصيرة نسبيًا مع راحة محددة بين الجولات.';
+      case 'مواقف مقيدة':
+        return 'مهام مصارعة ذات قيود محددة على المساحة أو الخيارات أو شروط بدء الموقف؛ يحدد المدرب القيد الفني.';
+      default:
+        return 'تنظيم جرعة قائم على اختيار المدرب.';
+    }
   }
 
   static int totalSeconds(Map<String, Object?> dose) {

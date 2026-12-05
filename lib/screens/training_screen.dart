@@ -265,7 +265,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
     String section = 'الجزء الرئيسي';
     final ok = await showDialog<bool>(context: context, builder: (ctx) =>
       StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
-        title: const Text('إضافة تدريب معتمد إلى الوحدة'),
+        title: const Text('إضافة تدريب إلى الوحدة'),
         content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
           DropdownButtonFormField<String>(value: section, decoration: const InputDecoration(labelText: 'جزء الوحدة'),
             items: const ['الإحماء','الجزء الرئيسي','التهدئة'].map((v) => DropdownMenuItem(value:v, child:Text(v))).toList(),
@@ -303,7 +303,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
           restSeconds: int.tryParse(rest.text), intensity: intensity == 'اختر الشدة' ? null : intensity, coachNotes: notes.text.trim(),
         );
         if (mounted) setState(_load);
-        _message('تم ربط التدريب بالوحدة');
+        _message('تم ربط التدريب. راجع مجموع زمن جرعات الوحدة حتى يساوي زمنها الكلي.');
       } catch (e) { _message('تعذر ربط التدريب: $e'); }
     }
     objective.dispose(); sets.dispose(); reps.dispose(); work.dispose(); rest.dispose(); notes.dispose();

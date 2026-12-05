@@ -965,7 +965,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
     child: Padding(
       padding: const EdgeInsets.all(12),
       child: Text(
-        'تنبيه مسؤولية: المدرب المسؤول عن $scope والبرنامج يتحمل مسؤولية مراجعة الأهداف والتدريبات والجرعات والشدة والتوزيع الزمني وملاءمتها للمصارعين وإجراءات السلامة قبل التطبيق.',
+        'تنبيه مسؤولية: المدرب المسؤول عن $scope والبرنامج يتحمل مسؤولية التأكد من ملاءمة الأهداف والتدريبات والجرعات والشدة والتوزيع الزمني للمصارعين، والالتزام بإجراءات السلامة قبل التطبيق.',
         style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.deepOrange),
       ),
     ),

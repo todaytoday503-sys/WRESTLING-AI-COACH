@@ -960,6 +960,14 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       final weeklyUnitCounts = <int, int>{};
       final weeklyEmptyUnitCounts = <int, int>{};
       final weeklyMissingBlocks = <int, int>{};
+      var totalPlannedUnits = 0;
+      for (var countWeek = 0; countWeek < totalWeeks; countWeek++) {
+        for (var countDay = 0; countDay < sessionsPerWeek; countDay++) {
+          final countOffset = countWeek * 7 + ((countDay * 7) / sessionsPerWeek).floor();
+          final countDate = _start.add(Duration(days: countOffset));
+          if (countDate.isBefore(endDate)) totalPlannedUnits++;
+        }
+      }
       for (var week = 0; week < totalWeeks; week++) {
         final phase = _phaseForWeek(week, phaseWeeks);
         final weekFocus = weeklyFocus.isEmpty ? '' : weeklyFocus[week % weeklyFocus.length];
@@ -974,6 +982,8 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             higherIntensity: _higherIntensity,
             lowerIntensity: _lowerIntensity,
             unitIndex: sessionNumber,
+            totalUnits: totalPlannedUnits,
+            seed: programId,
             phase: phase,
             allowMaximum: _ageGroup == 'ناشئين',
           );

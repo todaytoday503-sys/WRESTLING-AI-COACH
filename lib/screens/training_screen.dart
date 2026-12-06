@@ -1122,11 +1122,6 @@ class _TrainingScreenState extends State<TrainingScreen> {
           ...rows.map((row) => Container(
             margin: const EdgeInsets.symmetric(vertical: 3),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(0.45),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Theme.of(context).dividerColor),
-            ),
             child: Wrap(
               alignment: WrapAlignment.spaceBetween,
               crossAxisAlignment: WrapCrossAlignment.center,
@@ -1171,7 +1166,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
     }
     final parsedRows = groups.values.any((items) => items.isNotEmpty) || phaseRows.isNotEmpty;
     return Card(margin: const EdgeInsets.symmetric(vertical: 8), child: ExpansionTile(
-      initiallyExpanded: true, leading: const Icon(Icons.pie_chart_outline),
+      initiallyExpanded: false, leading: const Icon(Icons.pie_chart_outline),
       title: const Text('التوزيع الزمني الإجمالي للبرنامج التدريبي'),
       subtitle: const Text('توزيع الدقائق والنسب على أجزاء البرنامج ومراحله وأنواع الإعداد'),
       children: [Padding(padding: const EdgeInsets.fromLTRB(10, 0, 10, 12), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -1454,15 +1449,83 @@ class _TrainingScreenState extends State<TrainingScreen> {
                    title:Text('الوحدة التدريبية رقم ${unitIndex + 1}',style:const TextStyle(fontWeight:FontWeight.bold)),
                    subtitle:Text(_date(DateTime.parse(u['session_date'] as String).toLocal()) + ' • ' + (u['phase'] as String) + ' • الشدة: ' + (u['intensity'] as String)),
                    children:[Column(children:[
-                ListTile(
-                  isThreeLine:true,
-                  leading:Icon((u['completed'] as int? ?? 0)==1 ? Icons.check_circle : Icons.radio_button_unchecked,color:(u['completed'] as int? ?? 0)==1 ? Colors.green : Colors.blueGrey),
-                  title:Text(_date(DateTime.parse(u['session_date'] as String).toLocal()) + ' — ' + (u['phase'] as String)),
-                  subtitle:Text((u['objective'] as String) + '\n' + u['duration_minutes'].toString() + ' دقيقة • شدة ' + (u['intensity'] as String) + '\n' + ((u['warmup_minutes'] != null && u['main_minutes'] != null && u['cooldown_minutes'] != null) ? 'الإحماء ${u['warmup_minutes']} د • الرئيسي ${u['main_minutes']} د • التهدئة ${u['cooldown_minutes']} د\n' : '') + (u['main_content'] as String)),
-                  trailing:Wrap(children:[
-                    IconButton(tooltip:'تعديل بيانات الوحدة',icon:const Icon(Icons.edit_outlined),onPressed:()=>_editSession(u)),
-                    IconButton(tooltip:'حذف الوحدة',icon:const Icon(Icons.delete_outline),onPressed:()=>AppDatabase.instance.deleteTrainingSession(u['id'] as int).then((_){if(mounted)setState(_load);})),
-                  ]),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              (u['completed'] as int? ?? 0) == 1
+                                  ? Icons.check_circle
+                                  : Icons.radio_button_unchecked,
+                              color: (u['completed'] as int? ?? 0) == 1
+                                  ? Colors.green
+                                  : Colors.blueGrey,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _date(DateTime.parse(u['session_date'] as String).toLocal()) +
+                                    ' — ' + (u['phase'] as String),
+                                textAlign: TextAlign.right,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'الهدف: ' + (u['objective'] as String),
+                          textAlign: TextAlign.right,
+                          softWrap: true,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          u['duration_minutes'].toString() + ' دقيقة • شدة ' +
+                              (u['intensity'] as String),
+                          textAlign: TextAlign.right,
+                        ),
+                        if (u['warmup_minutes'] != null &&
+                            u['main_minutes'] != null &&
+                            u['cooldown_minutes'] != null)
+                          Text(
+                            'الإحماء ${u['warmup_minutes']} د • الرئيسي ${u['main_minutes']} د • التهدئة ${u['cooldown_minutes']} د',
+                            textAlign: TextAlign.right,
+                            softWrap: true,
+                          ),
+                        const SizedBox(height: 4),
+                        Text(
+                          u['main_content'] as String,
+                          textAlign: TextAlign.right,
+                          softWrap: true,
+                        ),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Wrap(
+                            children: [
+                              IconButton(
+                                tooltip: 'تعديل بيانات الوحدة',
+                                icon: const Icon(Icons.edit_outlined),
+                                onPressed: () => _editSession(u),
+                              ),
+                              IconButton(
+                                tooltip: 'حذف الوحدة',
+                                icon: const Icon(Icons.delete_outline),
+                                onPressed: () => AppDatabase.instance
+                                    .deleteTrainingSession(u['id'] as int)
+                                    .then((_) {
+                                  if (mounted) setState(_load);
+                                }),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
                 _coachResponsibilityNotice('الوحدة التدريبية'),
                 FutureBuilder<List<Map<String,Object?>>>(future:AppDatabase.instance.getSessionExercises(u['id'] as int),builder:(context, exSnap) {
@@ -1490,7 +1553,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                     return Card(
                       margin: const EdgeInsets.symmetric(vertical: 4),
                       child: ExpansionTile(
-                        initiallyExpanded: true,
+                        initiallyExpanded: false,
                         title: Text('جدول $section (${rows.length} تدريب)'),
                         childrenPadding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
                         children: rows.asMap().entries.map((entry) {

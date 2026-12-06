@@ -1042,12 +1042,12 @@ class _TrainingScreenState extends State<TrainingScreen> {
 
   Map<String, String>? _timeRow(String raw) {
     var line = raw.trim();
-    line = line.replaceFirst(RegExp(r'^[•\\-]+\\s*'), '').trim();
+    line = line.replaceFirst(RegExp(r'^[•\-]+\s*'), '').trim();
     final colon = line.indexOf(':');
     if (colon < 1) return null;
     final label = line.substring(0, colon).trim();
     final value = line.substring(colon + 1).trim();
-    final minutesMatch = RegExp(r'([0-9٠-٩]+(?:[.,٫][0-9٠-٩]+)?)\\s*دقيقة').firstMatch(value);
+    final minutesMatch = RegExp(r'([0-9٠-٩]+(?:[.,٫][0-9٠-٩]+)?)\s*دقيقة').firstMatch(value);
     if (minutesMatch == null) return null;
     String normalizeNumber(String input) => input
         .replaceAll('٠','0').replaceAll('١','1').replaceAll('٢','2')
@@ -1055,7 +1055,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
         .replaceAll('٦','6').replaceAll('٧','7').replaceAll('٨','8')
         .replaceAll('٩','9').replaceAll('٫','.').replaceAll(',', '.');
     final minutes = normalizeNumber(minutesMatch.group(1)!);
-    final percentMatch = RegExp(r'\\(([^()]*)\\)').firstMatch(value);
+    final percentMatch = RegExp(r'\(([^()]*)\)').firstMatch(value);
     final percent = percentMatch?.group(1)?.trim() ?? '—';
     if (double.tryParse(minutes) == null) return null;
     return {'label': label, 'minutes': minutes, 'percent': percent};
@@ -1268,7 +1268,14 @@ class _TrainingScreenState extends State<TrainingScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('البرامج والوحدات التدريبية')),
-    floatingActionButton: FloatingActionButton.extended(onPressed:_openPlanBuilder,icon:const Icon(Icons.auto_awesome),label:const Text('إنشاء برنامج سريع')),
+    bottomNavigationBar: SafeArea(
+      minimum: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+      child: FilledButton.icon(
+        onPressed: _openPlanBuilder,
+        icon: const Icon(Icons.auto_awesome),
+        label: const Text('إنشاء برنامج سريع'),
+      ),
+    ),
     body: FutureBuilder<List<Map<String,Object?>>>(future:programs,builder:(context,snap){
       if(snap.connectionState!=ConnectionState.done)return const Center(child:CircularProgressIndicator());
       if(snap.hasError)return Center(child:Text('تعذر تحميل البرامج: ' + snap.error.toString()));

@@ -14,6 +14,7 @@ class WrestlingExerciseSelectionEngine {
         target.contains('السرعة') ||
         target.contains('الرشاقة');
     switch (intensity) {
+      case 'منخفض':
       case 'منخفضة':
         if (category == 'استشفاء ووقاية') return 5;
         if (isMobilityOrControl) return 5;
@@ -21,17 +22,20 @@ class WrestlingExerciseSelectionEngine {
         if (category == 'مهارات فنية') return 3;
         if (category == 'تدريبات وظيفية') return 2;
         return 1;
+      case 'متوسط':
       case 'متوسطة':
         if (category == 'قدرات بدنية عامة' || category == 'تدريبات وظيفية') return 5;
         if (category == 'مهارات فنية') return 4;
         if (category == 'قدرات بدنية خاصة' || category == 'تدريبات تكتيكية') return 3;
         return 1;
+      case 'عالي':
       case 'مرتفعة':
         if (category == 'قدرات بدنية خاصة') return isPowerOrSpeed ? 5 : 4;
         if (category == 'تدريبات وظيفية' || category == 'مهارات فنية' ||
             category == 'تدريبات تكتيكية') return 4;
         if (category == 'قدرات بدنية عامة') return isPowerOrSpeed ? 4 : 3;
         return 0;
+      case 'أقصى':
       case 'قصوى':
         if (category == 'استشفاء ووقاية') return 0;
         if (category == 'قدرات بدنية خاصة' && isPowerOrSpeed) return 5;

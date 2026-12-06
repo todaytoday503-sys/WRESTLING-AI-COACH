@@ -13,6 +13,7 @@ on:
       - feature/program-execution-and-assessments
       - fix/program-tables-rendering-454
       - feature/v457-exercise-diversity-intensity-alignment
+      - feature/v458-main-exercise-intensity-diversity
   pull_request:
     branches:
       - main

@@ -150,8 +150,11 @@ class HomeScreen extends StatelessWidget {
               ),
             ),
 
-            // Each group starts collapsed. Existing destinations are preserved.
-            _MenuGroup(
+            // Two expandable category cards per row; sub-items appear on tap.
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: _MenuGroup(
               icon: Icons.groups_rounded,
               title: 'المصارعون والفرق',
               subtitle: 'إدارة اللاعبين والفرق والملفات والتجارب',
@@ -181,8 +184,9 @@ class HomeScreen extends StatelessWidget {
                   tap: () => _open(context, const DemoDataScreen()),
                 ),
               ],
-            ),
-            _MenuGroup(
+            )),
+                const SizedBox(width: 8),
+                Expanded(child: _MenuGroup(
               icon: Icons.assignment_rounded,
               title: 'الاختبارات والتقييم',
               subtitle: 'الاختبارات البدنية والمهارية وعناصر التطوير',
@@ -218,8 +222,13 @@ class HomeScreen extends StatelessWidget {
                   tap: () => _open(context, const TestCapacityMappingScreen()),
                 ),
               ],
+            )),
+              ],
             ),
-            _MenuGroup(
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: _MenuGroup(
               icon: Icons.calendar_month_rounded,
               title: 'البرامج والتدريب',
               subtitle: 'إنشاء البرامج والوحدات ومكتبة التدريبات والنماذج',
@@ -249,8 +258,9 @@ class HomeScreen extends StatelessWidget {
                   tap: () => _open(context, const DemoTrainingModelsScreen()),
                 ),
               ],
-            ),
-            _MenuGroup(
+            )),
+                const SizedBox(width: 8),
+                Expanded(child: _MenuGroup(
               icon: Icons.menu_book_rounded,
               title: 'المراجع والمعرفة العلمية',
               subtitle: 'المراجع المعتمدة وقاعدة المعرفة التدريبية',
@@ -268,8 +278,13 @@ class HomeScreen extends StatelessWidget {
                   tap: () => _open(context, const KnowledgeBaseScreen()),
                 ),
               ],
+            )),
+              ],
             ),
-            _MenuGroup(
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: _MenuGroup(
               icon: Icons.monitor_heart_rounded,
               title: 'متابعة الأداء والأحمال',
               subtitle: 'الحمل والاستجابة والاستشفاء والتطور',
@@ -299,8 +314,9 @@ class HomeScreen extends StatelessWidget {
                   tap: () => _open(context, const ProgressScreen()),
                 ),
               ],
-            ),
-            _MenuGroup(
+            )),
+                const SizedBox(width: 8),
+                Expanded(child: _MenuGroup(
               icon: Icons.description_rounded,
               title: 'التقارير وإدارة البيانات',
               subtitle: 'تقارير المصارعين والفرق والنسخ الاحتياطي',
@@ -324,8 +340,13 @@ class HomeScreen extends StatelessWidget {
                   tap: () => _open(context, const BackupScreen()),
                 ),
               ],
+            )),
+              ],
             ),
-            _MenuGroup(
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: _MenuGroup(
               icon: Icons.auto_awesome,
               title: 'أدوات مستقبلية',
               subtitle: 'الوظائف التي لم تدخل مرحلة التشغيل بعد',
@@ -336,6 +357,10 @@ class HomeScreen extends StatelessWidget {
                   sub: 'مرحلة لاحقة',
                   locked: true,
                 ),
+              ],
+            )),
+                const SizedBox(width: 8),
+                const Expanded(child: SizedBox.shrink()),
               ],
             ),
             const SizedBox(height: 18),

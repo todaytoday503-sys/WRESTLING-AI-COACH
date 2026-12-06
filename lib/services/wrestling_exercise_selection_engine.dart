@@ -104,10 +104,10 @@ class WrestlingExerciseSelectionEngine {
   }) {
     final indexed = candidates.asMap().entries.toList();
     indexed.sort((a, b) {
-      final scoreB = intensitySuitabilityScore(b.value, intensity: intensity) * 3 +
-          methodSuitabilityScore(b.value, trainingMethod: trainingMethod);
-      final scoreA = intensitySuitabilityScore(a.value, intensity: intensity) * 3 +
-          methodSuitabilityScore(a.value, trainingMethod: trainingMethod);
+      final scoreB = methodSuitabilityScore(b.value, trainingMethod: trainingMethod) * 10 +
+          intensitySuitabilityScore(b.value, intensity: intensity);
+      final scoreA = methodSuitabilityScore(a.value, trainingMethod: trainingMethod) * 10 +
+          intensitySuitabilityScore(a.value, intensity: intensity);
       final byScore = scoreB.compareTo(scoreA);
       return byScore != 0 ? byScore : a.key.compareTo(b.key);
     });

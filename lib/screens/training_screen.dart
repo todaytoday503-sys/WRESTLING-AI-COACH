@@ -1041,20 +1041,29 @@ class _TrainingScreenState extends State<TrainingScreen> {
   }
 
   Map<String, String>? _timeRow(String raw) {
-    final line = raw.replaceFirst('•', '').trim();
+    var line = raw.trim();
+    line = line.replaceFirst(RegExp(r'^[•\\-]+\\s*'), '').trim();
     final colon = line.indexOf(':');
     if (colon < 1) return null;
+    final label = line.substring(0, colon).trim();
     final value = line.substring(colon + 1).trim();
-    final minutesEnd = value.indexOf(' دقيقة');
-    final percentStart = value.indexOf('(');
-    final percentEnd = value.indexOf(')', percentStart + 1);
-    if (minutesEnd < 1 || percentStart < 0 || percentEnd < 0) return null;
-    return {'label': line.substring(0, colon).trim(), 'minutes': value.substring(0, minutesEnd).trim(), 'percent': value.substring(percentStart + 1, percentEnd).trim()};
+    final minutesMatch = RegExp(r'([0-9٠-٩]+(?:[.,٫][0-9٠-٩]+)?)\\s*دقيقة').firstMatch(value);
+    if (minutesMatch == null) return null;
+    String normalizeNumber(String input) => input
+        .replaceAll('٠','0').replaceAll('١','1').replaceAll('٢','2')
+        .replaceAll('٣','3').replaceAll('٤','4').replaceAll('٥','5')
+        .replaceAll('٦','6').replaceAll('٧','7').replaceAll('٨','8')
+        .replaceAll('٩','9').replaceAll('٫','.').replaceAll(',', '.');
+    final minutes = normalizeNumber(minutesMatch.group(1)!);
+    final percentMatch = RegExp(r'\\(([^()]*)\\)').firstMatch(value);
+    final percent = percentMatch?.group(1)?.trim() ?? '—';
+    if (double.tryParse(minutes) == null) return null;
+    return {'label': label, 'minutes': minutes, 'percent': percent};
   }
 
   Widget _timeDistributionTable(String title, List<String> lines) {
     final rows = lines.map(_timeRow).whereType<Map<String, String>>().toList();
-    if (rows.isEmpty) return const SizedBox.shrink();
+    if (rows.isEmpty) return Card(margin: const EdgeInsets.symmetric(vertical: 4), child: ListTile(leading: const Icon(Icons.info_outline), title: Text(title), subtitle: const Text('لا توجد بيانات زمنية صالحة للعرض في هذا القسم. راجع بيانات التوليد أو أعد إنشاء البرنامج.')));
     final totalMinutes = rows.fold<double>(0, (sum, row) => sum + (double.tryParse(row['minutes'] ?? '') ?? 0));
     rows.add({'label': 'الإجمالي', 'minutes': totalMinutes.toStringAsFixed(2), 'percent': '100%'});
     return Card(margin: const EdgeInsets.symmetric(vertical: 4), child: Padding(
@@ -1082,15 +1091,16 @@ class _TrainingScreenState extends State<TrainingScreen> {
     String? active;
     String? phase;
     for (final line in lines) {
-      final heading = headings[line];
+      final normalizedLine = line.trim();
+      final heading = headings[normalizedLine];
       if (heading != null) { active = heading; phase = null; continue; }
       if (active == null) {
-        if (line.startsWith('عدد الوحدات التدريبية:') || line.startsWith('إجمالي البرنامج:')) metadata.add(line);
+        if (normalizedLine.startsWith('عدد الوحدات التدريبية:') || normalizedLine.startsWith('إجمالي البرنامج:')) metadata.add(normalizedLine);
       } else if (active == 'داخل كل مرحلة') {
-        if (line.startsWith('•')) {
-          if (phase != null) phaseRows.putIfAbsent(phase, () => <String>[]).add(line);
-        } else if (line.trim().isNotEmpty) { phase = line.trim(); }
-      } else { groups[active]!.add(line); }
+        if (normalizedLine.startsWith('•') || normalizedLine.startsWith('-')) {
+          if (phase != null) phaseRows.putIfAbsent(phase, () => <String>[]).add(normalizedLine);
+        } else if (normalizedLine.isNotEmpty) { phase = normalizedLine; }
+      } else { groups[active]!.add(normalizedLine); }
     }
     return Card(margin: const EdgeInsets.symmetric(vertical: 8), child: ExpansionTile(
       initiallyExpanded: true, leading: const Icon(Icons.pie_chart_outline),
@@ -1381,10 +1391,21 @@ class _TrainingScreenState extends State<TrainingScreen> {
                   if (exSnap.connectionState != ConnectionState.done) return const LinearProgressIndicator();
                   if (exSnap.hasError) return Text('تعذر تحميل تدريبات الوحدة: ${exSnap.error}');
                   final attached = exSnap.data ?? [];
+                  String normalizeSection(Object? value) {
+                    final raw = (value?.toString() ?? '').trim().replaceAll('ـ', '');
+                    if (raw.contains('إحم') || raw.contains('احم')) return 'الإحماء';
+                    if (raw.contains('تهد')) return 'التهدئة';
+                    if (raw.contains('رئيس') || raw.contains('أساس')) return 'الجزء الرئيسي';
+                    return raw.isEmpty ? 'الجزء الرئيسي' : raw;
+                  }
                   Widget sectionTable(String section) {
-                    final rows = attached.where((item) => (item['section']?.toString() ?? 'الجزء الرئيسي') == section).toList();
-                    if (rows.isEmpty) return const SizedBox.shrink();
+                    final rows = attached.where((item) => normalizeSection(item['section']) == section).toList();
+                    if (rows.isEmpty) return Card(margin: const EdgeInsets.symmetric(vertical: 3), child: ListTile(
+                      dense: true, leading: const Icon(Icons.info_outline, color: Colors.blueGrey),
+                      title: Text('جدول $section'),
+                      subtitle: const Text('لا توجد تدريبات مسجلة في هذا الجزء من الوحدة.')));
                     return Card(margin: const EdgeInsets.symmetric(vertical: 3), child: ExpansionTile(
+                      initiallyExpanded: true,
                       title: Text('جدول $section (${rows.length} تدريب)'),
                       children: [SingleChildScrollView(scrollDirection: Axis.horizontal, child: DataTable(
                         columnSpacing: 14,
@@ -1421,7 +1442,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                       final index = entry.key, e = entry.value;
                       return Card(margin: const EdgeInsets.symmetric(vertical: 3), child: ListTile(
                         dense:true, leading:CircleAvatar(radius:14,child:Text('${index + 1}')),
-                        title:Text('${e['section'] ?? 'الجزء الرئيسي'} — ${e['exercise_name']}'),
+                        title:Text('${normalizeSection(e['section'])} — ${e['exercise_name']}'),
                         subtitle:Text(
                           [
                             'جزء الوحدة: ${e['section'] ?? 'الجزء الرئيسي'}',

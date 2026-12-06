@@ -296,6 +296,13 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
   List<Map<String, String>> _unitBlocks(Map<String, dynamic>? template, String phase) {
     const allowed = {'قدرات بدنية عامة','قدرات بدنية خاصة','تدريبات وظيفية',
       'مهارات فنية','تدريبات تكتيكية','استشفاء ووقاية'};
+    const phasePriority = <String, List<String>>{
+      'الإعداد العام': ['قدرات بدنية عامة','تدريبات وظيفية','مهارات فنية','قدرات بدنية خاصة','تدريبات تكتيكية','استشفاء ووقاية'],
+      'الإعداد الخاص': ['قدرات بدنية خاصة','مهارات فنية','تدريبات تكتيكية','تدريبات وظيفية','قدرات بدنية عامة','استشفاء ووقاية'],
+      'ما قبل المنافسات': ['مهارات فنية','تدريبات تكتيكية','قدرات بدنية خاصة','تدريبات وظيفية','قدرات بدنية عامة','استشفاء ووقاية'],
+      'المنافسات': ['تدريبات تكتيكية','مهارات فنية','استشفاء ووقاية','قدرات بدنية خاصة','تدريبات وظيفية','قدرات بدنية عامة'],
+      'المرحلة الانتقالية': ['استشفاء ووقاية','قدرات بدنية عامة','مهارات فنية','تدريبات وظيفية','قدرات بدنية خاصة','تدريبات تكتيكية'],
+    };
     final rawBlocks = template?['main_blocks'];
     if (rawBlocks is List) {
       // Preserve order and repeated categories: two blocks may serve different purposes.
@@ -305,7 +312,12 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           'purpose': item['purpose']?.toString().trim() ?? '',
         };
       }).where((item) => allowed.contains(item['category'])).toList();
-      if (blocks.isNotEmpty) return blocks;
+      if (blocks.isNotEmpty) {
+        // Keep the coach-approved template categories, but order them by phase suitability.
+        final priority = phasePriority[phase] ?? phasePriority['الإعداد الخاص']!;
+        blocks.sort((a, b) => priority.indexOf(a['category']!).compareTo(priority.indexOf(b['category']!)));
+        return blocks;
+      }
     }
     final categories = phase == 'الإعداد العام'
         ? const ['قدرات بدنية عامة', 'قدرات بدنية خاصة', 'مهارات فنية']
@@ -982,7 +994,12 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             final priorityCandidates = candidates.where((exercise) =>
               _exerciseMatchesTargets(exercise, selectedDevelopmentTargets)).toList();
             final rawPool = priorityCandidates.isNotEmpty ? priorityCandidates : candidates;
-            final candidatePool = WrestlingExerciseSelectionEngine.rankCandidates(rawPool, intensity: _unitIntensity, trainingMethod: _trainingMethod);
+            final candidatePool = WrestlingExerciseSelectionEngine.rankCandidates(
+              rawPool,
+              intensity: _unitIntensity,
+              trainingMethod: _trainingMethod,
+              phase: phase,
+            );
             final desiredPerBlock = minutes >= 75 ? 3 : minutes >= 45 ? 2 : 1;
             for (var offset = 0; offset < desiredPerBlock && candidatePool.isNotEmpty; offset++) {
               final index = (sessionNumber * desiredPerBlock + blockIndex + offset) % candidatePool.length;

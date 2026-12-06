@@ -1055,6 +1055,8 @@ class _TrainingScreenState extends State<TrainingScreen> {
   Widget _timeDistributionTable(String title, List<String> lines) {
     final rows = lines.map(_timeRow).whereType<Map<String, String>>().toList();
     if (rows.isEmpty) return const SizedBox.shrink();
+    final totalMinutes = rows.fold<double>(0, (sum, row) => sum + (double.tryParse(row['minutes'] ?? '') ?? 0));
+    rows.add({'label': 'الإجمالي', 'minutes': totalMinutes.toStringAsFixed(2), 'percent': '100%'});
     return Card(margin: const EdgeInsets.symmetric(vertical: 4), child: Padding(
       padding: const EdgeInsets.all(8), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),

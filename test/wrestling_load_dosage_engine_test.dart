@@ -1,0 +1,150 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:wrestling_ai_coach/services/wrestling_load_dosage_engine.dart';
+
+void main() {
+  const ageGroup = 'ناشئين';
+
+  Map<String, Object?> exercise(String category, String target) => {
+        'category': category,
+        'target_capacities': target,
+      };
+
+  group('WrestlingLoadDosageEngine exact section-time accounting', () {
+    test('warm-up dose exactly consumes allocation and counts inter-set rest', () {
+      const budget = 300;
+      final dose = WrestlingLoadDosageEngine.generate(
+        exercise: exercise('إحماء', 'تهيئة حركية'),
+        ageGroup: ageGroup,
+        unitIntensity: 'مرتفعة',
+        section: 'الإحماء',
+        timeBudgetSeconds: budget,
+      );
+
+      expect(dose, isNotNull);
+      expect(dose!['intensity'].toString(), contains('منخفضة'));
+      expect(dose['rest_between_reps_seconds'], 0);
+      expect(dose['total_seconds'], budget);
+      expect(dose['remaining_schedule_seconds'], 0);
+      expect(WrestlingLoadDosageEngine.totalSeconds(dose), budget);
+      if ((dose['sets'] as int) > 1) {
+        expect(dose['rest_between_sets_seconds'], greaterThan(0));
+      }
+    });
+
+    test('cool-down dose exactly consumes its allocation as low-intensity recovery', () {
+      const budget = 300;
+      final dose = WrestlingLoadDosageEngine.generate(
+        exercise: exercise('استشفاء ووقاية', 'استعادة'),
+        ageGroup: ageGroup,
+        unitIntensity: 'قصوى',
+        section: 'التهدئة',
+        timeBudgetSeconds: budget,
+      );
+
+      expect(dose, isNotNull);
+      expect(dose!['sets'], 1);
+      expect(dose['rest_seconds'], 0);
+      expect(dose['intensity'].toString(), contains('منخفضة جدًا'));
+      expect(dose['total_seconds'], budget);
+      expect(WrestlingLoadDosageEngine.totalSeconds(dose), budget);
+    });
+
+    test('main-section dose exactly consumes work plus inter-set rest', () {
+      const budget = 150;
+      final dose = WrestlingLoadDosageEngine.generate(
+        exercise: exercise('قدرات بدنية خاصة', 'قوة عضلية'),
+        ageGroup: ageGroup,
+        unitIntensity: 'متوسطة',
+        section: 'الجزء الرئيسي',
+        timeBudgetSeconds: budget,
+      );
+
+      expect(dose, isNotNull);
+      expect(dose!['sets'], greaterThan(0));
+      expect(dose['work_seconds'], greaterThanOrEqualTo(8));
+      expect(dose['total_seconds'], budget);
+      expect(WrestlingLoadDosageEngine.totalSeconds(dose), budget);
+      expect(dose['remaining_schedule_seconds'], 0);
+    });
+
+    test('coach-selected methods change the main-section structure and preserve exact time', () {
+      const budget = 120;
+      Map<String, Object?>? generate(String method) =>
+          WrestlingLoadDosageEngine.generate(
+            exercise: exercise('قدرات بدنية خاصة', 'تحمل خاص'),
+            ageGroup: ageGroup,
+            unitIntensity: 'متوسطة',
+            trainingMethod: method,
+            timeBudgetSeconds: budget,
+          );
+
+      final continuous = generate('مستمر');
+      final interval = generate('فتري منخفض الشدة');
+      final repetition = generate('تكراري');
+
+      expect(continuous, isNotNull);
+      expect(interval, isNotNull);
+      expect(repetition, isNotNull);
+      expect(continuous!['sets'], 1);
+      expect(continuous['rest_between_sets_seconds'], 0);
+      expect(interval!['sets'], greaterThanOrEqualTo(2));
+      expect(repetition!['sets'], greaterThanOrEqualTo(2));
+      expect(continuous['training_method'], 'مستمر');
+      expect(interval['training_method'], 'فتري منخفض الشدة');
+      expect(repetition['training_method'], 'تكراري');
+      for (final dose in [continuous, interval, repetition]) {
+        expect(WrestlingLoadDosageEngine.totalSeconds(dose), budget);
+        expect(dose['remaining_schedule_seconds'], 0);
+      }
+      expect(
+        repetition['rest_between_sets_seconds'],
+        greaterThan(interval['rest_between_sets_seconds'] as int),
+      );
+    });
+
+    test('selected main method does not change warm-up or cool-down rules', () {
+      final warmup = WrestlingLoadDosageEngine.generate(
+        exercise: exercise('إحماء', 'تهيئة حركية'),
+        ageGroup: ageGroup,
+        unitIntensity: 'مرتفعة',
+        section: 'الإحماء',
+        trainingMethod: 'تكراري',
+        timeBudgetSeconds: 300,
+      );
+      final cooldown = WrestlingLoadDosageEngine.generate(
+        exercise: exercise('استشفاء ووقاية', 'استعادة'),
+        ageGroup: ageGroup,
+        unitIntensity: 'مرتفعة',
+        section: 'التهدئة',
+        trainingMethod: 'فتري مرتفع الشدة',
+        timeBudgetSeconds: 300,
+      );
+      expect(warmup, isNotNull);
+      expect(cooldown, isNotNull);
+      expect(warmup!['training_method'], 'إحماء تدريجي');
+      expect(cooldown!['training_method'], 'تهدئة واستشفاء');
+      expect(warmup['intensity'].toString(), contains('منخفضة'));
+      expect(cooldown['intensity'].toString(), contains('منخفضة جدًا'));
+    });
+
+    test('inter-set rest is counted as sets minus one', () {
+      final dose = <String, Object?>{
+        'sets': 3,
+        'work_seconds': 80,
+        'rest_between_sets_seconds': 60,
+      };
+      expect(WrestlingLoadDosageEngine.totalSeconds(dose), 360);
+    });
+
+    test('returns no dose when the allocated time cannot form a valid work bout', () {
+      final dose = WrestlingLoadDosageEngine.generate(
+        exercise: exercise('إحماء', 'تهيئة'),
+        ageGroup: ageGroup,
+        unitIntensity: 'متوسطة',
+        section: 'الإحماء',
+        timeBudgetSeconds: 7,
+      );
+      expect(dose, isNull);
+    });
+  });
+}

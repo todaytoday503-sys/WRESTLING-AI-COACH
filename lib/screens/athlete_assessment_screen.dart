@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../database/app_database.dart';
 import '../models/athlete.dart';
+import '../services/skill_assessment_analysis.dart';
 
 class AthleteAssessmentScreen extends StatefulWidget {
   const AthleteAssessmentScreen({super.key});
@@ -115,37 +116,6 @@ class _AthleteAssessmentScreenState extends State<AthleteAssessmentScreen> {
     return result;
   }
 
-  Map<String, double> _latestSkillCriterionProfile(
-      Iterable<Map<String, Object?>> skillRows) {
-    final latestBySkill = <String, Map<String, Object?>>{};
-    for (final row in skillRows) {
-      final metadata = _metadata(row);
-      final skill = metadata['skill']?.toString().trim() ?? '';
-      if (skill.isEmpty) continue;
-      final previous = latestBySkill[skill];
-      if (previous == null ||
-          (row['recorded_at']?.toString() ?? '')
-              .compareTo(previous['recorded_at']?.toString() ?? '') > 0) {
-        latestBySkill[skill] = row;
-      }
-    }
-    final totals = <String, double>{};
-    final counts = <String, int>{};
-    for (final row in latestBySkill.values) {
-      final ratings = _metadata(row)['ratings'];
-      if (ratings is! Map) continue;
-      for (final entry in ratings.entries) {
-        if (entry.value is! num) continue;
-        final key = entry.key.toString();
-        totals[key] = (totals[key] ?? 0) + (entry.value as num).toDouble();
-        counts[key] = (counts[key] ?? 0) + 1;
-      }
-    }
-    return {
-      for (final entry in totals.entries)
-        entry.key: entry.value / counts[entry.key]!,
-    };
-  }
 
   Map<String, int> _categoryCounts(Iterable<Map<String, Object?>> rows) {
     final counts = <String, int>{};
@@ -263,16 +233,23 @@ class _AthleteAssessmentScreenState extends State<AthleteAssessmentScreen> {
                           style: Theme.of(context).textTheme.titleMedium),
                       const SizedBox(height: 6),
                       const Text(
-                        'يعتمد الملخص المهاري على أحدث تقييم لكل مهارة ومتوسط محكات التقدير المسجلة من المدرب. ويعتمد الملخص البدني على اتجاه آخر قياسين فقط؛ لذلك فهو وصف للبيانات المتاحة وليس حكمًا معياريًا.',
+                        'يعتمد الملخص المهاري على أحدث تقييم لكل عنصر مهاري، ويعرض محكات التقدير الأعلى والأقل مقارنة بمتوسط محكات المصارع نفسه على مقياس 0–10؛ وهذه مقارنة داخلية وصفية وليست معيارًا خارجيًا أو حدًا فاصلًا للحكم على المستوى. ويعتمد الملخص البدني على اتجاه آخر قياسين فقط.',
                         style: TextStyle(color: Colors.blueGrey),
                       ),
                       const SizedBox(height: 8),
                       Builder(builder: (context) {
-                        final profile = _latestSkillCriterionProfile(skills);
-                        final strong = profile.entries.where((e) => e.value >= 4).toList()
-                          ..sort((a, b) => b.value.compareTo(a.value));
-                        final followUp = profile.entries.where((e) => e.value <= 2).toList()
-                          ..sort((a, b) => a.value.compareTo(b.value));
+                        final profile = SkillAssessmentAnalysis.latestCriterionProfile(skills);
+                        final profileMean = profile.isEmpty
+                            ? 0.0
+                            : profile.values.reduce((a, b) => a + b) / profile.length;
+                        final relativelyHigher = profile.isEmpty
+                            ? <MapEntry<String, double>>[]
+                            : profile.entries.where((e) => e.value > profileMean).toList()
+                              ..sort((a, b) => b.value.compareTo(a.value));
+                        final relativelyLower = profile.isEmpty
+                            ? <MapEntry<String, double>>[]
+                            : profile.entries.where((e) => e.value < profileMean).toList()
+                              ..sort((a, b) => a.value.compareTo(b.value));
                         final physicalImproving = trends.where((t) => !t.isSkill && t.improved == true).toList();
                         final physicalDeclining = trends.where((t) => !t.isSkill && t.improved == false).toList();
                         final skillImproving = trends.where((t) => t.isSkill && t.improved == true).toList();
@@ -300,10 +277,10 @@ class _AthleteAssessmentScreenState extends State<AthleteAssessmentScreen> {
                                 Text('المؤشرات المهارية من أحدث التقييمات',
                                   style: Theme.of(context).textTheme.titleSmall),
                                 const SizedBox(height: 7),
-                                line('محكات مرتفعة نسبيًا (4–5/5)',
-                                  strong.map((e) => '${e.key} (${e.value.toStringAsFixed(1)}/5)').toList()),
-                                line('محكات تستحق المتابعة (1–2/5)',
-                                  followUp.map((e) => '${e.key} (${e.value.toStringAsFixed(1)}/5)').toList(),
+                                line('محكات أعلى من متوسط ملف المصارع',
+                                  relativelyHigher.map((e) => '${e.key} (${e.value.toStringAsFixed(1)}/10)').toList()),
+                                line('محكات أقل من متوسط ملف المصارع',
+                                  relativelyLower.map((e) => '${e.key} (${e.value.toStringAsFixed(1)}/10)').toList(),
                                   warning: true),
                                 const Divider(),
                                 Text('اتجاه الاختبارات البدنية', style: Theme.of(context).textTheme.titleSmall),

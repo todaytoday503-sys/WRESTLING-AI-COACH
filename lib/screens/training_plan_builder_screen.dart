@@ -5,9 +5,13 @@ import '../database/app_database.dart';
 import '../models/athlete.dart';
 import '../services/development_target_evidence.dart';
 import '../services/individual_exercise_assignment_planner.dart';
+import '../services/wrestling_exercise_selection_engine.dart';
+import '../services/wrestling_load_dosage_engine.dart';
+import '../services/training_section_time_allocator.dart';
+import '../services/training_intensity_pattern.dart';
 
 /// Creates an editable draft schedule from coach-selected constraints.
-/// Only coach-approved exercises are attached; no unverified dosage is invented.
+/// The full age/style-matched library is searched; evidence and unknown dose fields are preserved.
 class TrainingPlanBuilderScreen extends StatefulWidget {
   const TrainingPlanBuilderScreen({super.key});
 
@@ -21,19 +25,39 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
   final _months = TextEditingController(text: '3');
   final _sessions = TextEditingController(text: '3');
   final _minutes = TextEditingController(text: '90');
+  final _warmupMinutes = TextEditingController(text: '15');
+  final _cooldownMinutes = TextEditingController(text: '5');
   DateTime _start = DateTime.now();
   String _ageGroup = 'ناشئين';
   String _style = 'حرة';
+  String _intensityPattern = '1:1';
+  String _higherIntensity = 'عالي';
+  String _lowerIntensity = 'متوسط';
+  String _trainingMethod = 'فتري منخفض الشدة';
   bool _busy = false;
   bool _athletesLoading = true;
   List<Athlete> _athletes = <Athlete>[];
   final Set<int> _selectedAthleteIds = <int>{};
   String _status = '';
+  static const Map<String, String> _phaseLabels = {
+    'الإعداد العام': 'الإعداد العام',
+    'الإعداد الخاص': 'الإعداد الخاص',
+    'ما قبل المنافسات': 'ما قبل المنافسات',
+    'المنافسات': 'المنافسات',
+    'المرحلة الانتقالية': 'المرحلة الانتقالية',
+  };
 
   @override
   void initState() {
     super.initState();
+    _minutes.addListener(_refreshTimePreview);
+    _warmupMinutes.addListener(_refreshTimePreview);
+    _cooldownMinutes.addListener(_refreshTimePreview);
     _loadAthletes();
+  }
+
+  void _refreshTimePreview() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _loadAthletes() async {
@@ -53,6 +77,8 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
     _months.dispose();
     _sessions.dispose();
     _minutes.dispose();
+    _warmupMinutes.dispose();
+    _cooldownMinutes.dispose();
     super.dispose();
   }
 
@@ -96,21 +122,131 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
     return <String>[];
   }
 
-  String _phaseFor(int week, int totalWeeks, List<Map<String, dynamic>> schedule) {
-    if (schedule.isNotEmpty) {
-      final progress = ((week + 1) / totalWeeks) * 100;
-      var cumulative = 0.0;
-      for (final phase in schedule) {
-        cumulative += double.parse('${phase['duration_percent']}');
-        if (progress <= cumulative + 0.0001) return phase['name'].toString();
-      }
-      return schedule.last['name'].toString();
+  String _phaseForWeek(int week, Map<String, int> phaseWeeks) {
+    var cursor = 0;
+    for (final entry in phaseWeeks.entries) {
+      final end = cursor + entry.value;
+      if (week >= cursor && week < end) return entry.key;
+      cursor = end;
     }
-    final ratio = (week + 1) / totalWeeks;
-    if (ratio <= 0.34) return 'الإعداد العام';
-    if (ratio <= 0.67) return 'الإعداد الخاص';
-    return 'ما قبل المنافسات';
+    throw StateError('الأسبوع ${week + 1} غير موزع على أي مرحلة تدريبية.');
   }
+
+  Future<Map<String, int>?> _choosePhaseDistribution(int totalWeeks) async {
+    final defaultPhaseCount = totalWeeks >= 3 ? 3 : totalWeeks;
+    final base = totalWeeks ~/ defaultPhaseCount;
+    final remainder = totalWeeks % defaultPhaseCount;
+    final defaultPhases = ['الإعداد العام', 'الإعداد الخاص', 'ما قبل المنافسات'];
+    final selected = <String, bool>{
+      for (var i = 0; i < defaultPhases.length; i++) defaultPhases[i]: i < defaultPhaseCount,
+      'المنافسات': false, 'المرحلة الانتقالية': false,
+    };
+    final counts = <String, int>{
+      for (var i = 0; i < defaultPhases.length; i++)
+        defaultPhases[i]: i < defaultPhaseCount ? base + (i < remainder ? 1 : 0) : 0,
+      'المنافسات': 0, 'المرحلة الانتقالية': 0,
+    };
+    return showDialog<Map<String, int>>(
+      context: context, barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, refresh) {
+          final assigned = counts.entries.where((e) => selected[e.key] == true)
+              .fold<int>(0, (sum, e) => sum + e.value);
+          final remaining = totalWeeks - assigned;
+          return AlertDialog(
+            title: const Text('توزيع أسابيع مراحل البرنامج'),
+            content: SizedBox(width: 520, child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('مدة البرنامج: $totalWeeks أسبوعًا. اختر المراحل المناسبة ووزع جميع الأسابيع عليها.'),
+                const SizedBox(height: 8),
+                for (final phase in _phaseLabels.keys) ...[
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero, dense: true,
+                    value: selected[phase], title: Text(phase),
+                    subtitle: Text(phase == 'المنافسات' || phase == 'المرحلة الانتقالية' ? 'مرحلة اختيارية' : 'مرحلة تدريبية'),
+                    onChanged: (v) => refresh(() {
+                      selected[phase] = v == true;
+                      if (v != true) counts[phase] = 0;
+                      else if (counts[phase] == 0) counts[phase] = 1;
+                    }),
+                  ),
+                  if (selected[phase] == true)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(start: 16, bottom: 8),
+                      child: TextFormField(
+                        key: ValueKey('phase-$phase'),
+                        initialValue: counts[phase].toString(),
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'عدد الأسابيع', isDense: true, border: OutlineInputBorder()),
+                        onChanged: (v) => refresh(() { counts[phase] = int.tryParse(v) ?? 0; }),
+                      ),
+                    ),
+                ],
+                const Divider(),
+                Text('الأسابيع الموزعة: $assigned من $totalWeeks'),
+                Text('الأسابيع المتبقية: $remaining', style: TextStyle(color: remaining == 0 ? Colors.green : Colors.orange)),
+                if (assigned > totalWeeks) const Text('تجاوزت مدة البرنامج؛ صحح التوزيع.', style: TextStyle(color: Colors.red)),
+              ]),
+            )),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إلغاء')),
+              FilledButton(
+                onPressed: selected.values.every((v) => !v) ||
+                    selected.entries.any((e) => e.value && (counts[e.key] ?? 0) < 1) ||
+                    assigned != totalWeeks ? null : () => Navigator.pop(dialogContext, {
+                      for (final phase in _phaseLabels.keys) if (selected[phase] == true) phase: counts[phase]!,
+                    }),
+                child: const Text('اعتماد توزيع المراحل'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  // Phase-specific emphasis is a transparent generator heuristic, not a
+  // research-validated percentage prescription. Actual minutes and shares
+  // are calculated from the exercises and exact time allocation in each unit.
+  int _phaseExerciseMultiplier(String phase, String category) {
+    switch (phase) {
+      case 'الإعداد العام':
+        return category == 'قدرات بدنية عامة' || category == 'تدريبات وظيفية' ? 2 : 1;
+      case 'الإعداد الخاص':
+        return category == 'قدرات بدنية خاصة' || category == 'مهارات فنية' ? 2 : 1;
+      case 'ما قبل المنافسات':
+      case 'المنافسات':
+        return category == 'مهارات فنية' || category == 'تدريبات تكتيكية' ? 2 : 1;
+      case 'المرحلة الانتقالية':
+        if (category == 'تدريبات تكتيكية') return 0;
+        return category == 'استشفاء ووقاية' || category == 'قدرات بدنية عامة' ? 2 : 1;
+      default:
+        return 1;
+    }
+  }
+
+  String _preparationTypeFor(Map<String, Object?> exercise, String phase) {
+    final category = exercise['_unit_block_category']?.toString() ?? exercise['category']?.toString() ?? '';
+    if (category == 'قدرات بدنية عامة') return 'الإعداد البدني العام';
+    if (category == 'قدرات بدنية خاصة') return 'الإعداد البدني الخاص';
+    if (category == 'مهارات فنية') return 'الإعداد المهاري';
+    if (category == 'تدريبات تكتيكية') return 'الإعداد الخططي';
+    if (category == 'تدريبات وظيفية') return phase == 'الإعداد العام' ? 'الإعداد البدني العام' : 'الإعداد البدني الخاص';
+    if (category == 'استشفاء ووقاية') return 'الإعداد البدني العام';
+    final c = category.toLowerCase();
+    if (c.contains('خطط') || c.contains('تكتيك')) return 'الإعداد الخططي';
+    if (c.contains('مهار') || c.contains('فني')) return 'الإعداد المهاري';
+    if (c.contains('بدني') || c.contains('قوة') || c.contains('تحمل')) return phase == 'الإعداد العام' ? 'الإعداد البدني العام' : 'الإعداد البدني الخاص';
+    return 'الإعداد المهاري';
+  }
+
+  String _minutesText(int seconds) {
+    final value = seconds / 60;
+    return value == value.roundToDouble() ? value.toStringAsFixed(0) : value.toStringAsFixed(2);
+  }
+
+  String _percentText(int seconds, int total) =>
+      total <= 0 ? '0.00%' : '${(seconds * 100 / total).toStringAsFixed(2)}%';
 
   Map<String, int>? _approvedTimeDistribution(List<Map<String, Object?>> templates, int durationMinutes) {
     for (final template in templates.where((t) => t['status'] == 'approved')) {
@@ -148,8 +284,18 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           ? 'تنمية القوة والقدرة والتحمل الخاص في مواقف المصارعة'
           : 'تطوير الربط بين الأداء البدني والمهارات الفنية الهجومية والدفاعية';
     }
+    if (phase == 'المنافسات') {
+      return sessionNumber.isEven
+          ? 'المحافظة على الجاهزية البدنية والمهارية والخططية خلال فترة المنافسات'
+          : 'تدريب مواقف تنافسية محددة مع تنظيم الحمل والاستشفاء وفق جدول المنافسات';
+    }
+    if (phase == 'المرحلة الانتقالية') {
+      return sessionNumber.isEven
+          ? 'استعادة النشاط وخفض أعباء التدريب مع المحافظة على اللياقة العامة'
+          : 'أنشطة بدنية ومهارية متنوعة منخفضة الحمل وفق حالة المصارع';
+    }
     return sessionNumber.isEven
-        ? 'تطوير كفاءة الأداء الفني والتكتيكي في مواقف قريبة من المنافسة'
+        ? 'تطوير الكفاءة الفنية والخططية في مواقف قريبة من المنافسة'
         : 'تنمية الانتقال بين الهجوم والدفاع واتخاذ القرار في مواقف المصارعة';
   }
 
@@ -173,6 +319,13 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
   List<Map<String, String>> _unitBlocks(Map<String, dynamic>? template, String phase) {
     const allowed = {'قدرات بدنية عامة','قدرات بدنية خاصة','تدريبات وظيفية',
       'مهارات فنية','تدريبات تكتيكية','استشفاء ووقاية'};
+    const phasePriority = <String, List<String>>{
+      'الإعداد العام': ['قدرات بدنية عامة','تدريبات وظيفية','مهارات فنية','قدرات بدنية خاصة','تدريبات تكتيكية','استشفاء ووقاية'],
+      'الإعداد الخاص': ['قدرات بدنية خاصة','مهارات فنية','تدريبات تكتيكية','تدريبات وظيفية','قدرات بدنية عامة','استشفاء ووقاية'],
+      'ما قبل المنافسات': ['مهارات فنية','تدريبات تكتيكية','قدرات بدنية خاصة','تدريبات وظيفية','قدرات بدنية عامة','استشفاء ووقاية'],
+      'المنافسات': ['تدريبات تكتيكية','مهارات فنية','استشفاء ووقاية','قدرات بدنية خاصة','تدريبات وظيفية','قدرات بدنية عامة'],
+      'المرحلة الانتقالية': ['استشفاء ووقاية','قدرات بدنية عامة','مهارات فنية','تدريبات وظيفية','قدرات بدنية خاصة','تدريبات تكتيكية'],
+    };
     final rawBlocks = template?['main_blocks'];
     if (rawBlocks is List) {
       // Preserve order and repeated categories: two blocks may serve different purposes.
@@ -182,13 +335,22 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           'purpose': item['purpose']?.toString().trim() ?? '',
         };
       }).where((item) => allowed.contains(item['category'])).toList();
-      if (blocks.isNotEmpty) return blocks;
+      if (blocks.isNotEmpty) {
+        // Keep the coach-approved template categories, but order them by phase suitability.
+        final priority = phasePriority[phase] ?? phasePriority['الإعداد الخاص']!;
+        blocks.sort((a, b) => priority.indexOf(a['category']!).compareTo(priority.indexOf(b['category']!)));
+        return blocks;
+      }
     }
     final categories = phase == 'الإعداد العام'
-        ? const ['قدرات بدنية خاصة', 'تدريبات وظيفية', 'مهارات فنية']
+        ? const ['قدرات بدنية عامة', 'قدرات بدنية خاصة', 'مهارات فنية']
         : phase == 'الإعداد الخاص'
             ? const ['قدرات بدنية خاصة', 'مهارات فنية', 'تدريبات تكتيكية']
-            : const ['مهارات فنية', 'تدريبات تكتيكية', 'استشفاء ووقاية'];
+            : phase == 'المنافسات'
+                ? const ['قدرات بدنية خاصة', 'مهارات فنية', 'تدريبات تكتيكية']
+                : phase == 'المرحلة الانتقالية'
+                    ? const ['قدرات بدنية عامة', 'مهارات فنية', 'استشفاء ووقاية']
+                    : const ['مهارات فنية', 'تدريبات تكتيكية', 'قدرات بدنية خاصة'];
     return categories.map((category) => <String, String>{
       'category': category,
       'purpose': '',
@@ -208,6 +370,14 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
     }
     return _objectiveFor(phase, sessionNumber);
   }
+
+  List<Map<String, Object?>> _allocatePhaseTime(
+    List<Map<String, Object?>> exercises,
+    int totalSeconds,
+  ) => TrainingSectionTimeAllocator.allocate(
+    exercises: exercises,
+    totalSeconds: totalSeconds,
+  );
 
   bool _exerciseMatchesTargets(Map<String, Object?> exercise, Set<String> targets) {
     final raw = exercise['target_capacities']?.toString() ?? '';
@@ -473,31 +643,51 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
   }
 
   Future<void> _generate() async {
+    if (_higherIntensity == 'أقصى' && _ageGroup != 'ناشئين') {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('الشدة القصوى متاحة لفئة الناشئين فقط بعد مراجعة جاهزية كل مصارع.')));
+      return;
+    }
     final months = int.tryParse(_months.text.trim()) ?? 0;
     final sessionsPerWeek = int.tryParse(_sessions.text.trim()) ?? 0;
     final minutes = int.tryParse(_minutes.text.trim()) ?? 0;
+    final warmupMinutes = int.tryParse(_warmupMinutes.text.trim()) ?? 0;
+    final cooldownMinutes = int.tryParse(_cooldownMinutes.text.trim()) ?? 0;
+    final mainMinutes = minutes - warmupMinutes - cooldownMinutes;
     if (_name.text.trim().isEmpty || _objective.text.trim().isEmpty ||
         _selectedAthleteIds.isEmpty || months < 1 || months > 12 ||
         sessionsPerWeek < 1 || sessionsPerWeek > 7 ||
-        minutes < 20 || minutes > 240) {
+        minutes < 20 || minutes > 240 || warmupMinutes < 1 ||
+        cooldownMinutes < 1 || mainMinutes < 1) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('راجع الاسم والهدف، واختر مصارعًا واحدًا على الأقل، ثم تحقق من المدة وعدد الوحدات وزمن الوحدة.')),
+        const SnackBar(content: Text('راجع الاسم والهدف والمصارعين، وتأكد أن زمن الإحماء والجزء الرئيسي والتهدئة أكبر من صفر ومجموعها يساوي زمن الوحدة.')),
       );
       return;
     }
 
+    final phaseEndDate = DateTime(_start.year, _start.month + months, _start.day);
+    final phaseTotalWeeks = (phaseEndDate.difference(_start).inDays / 7).ceil();
+    if (phaseTotalWeeks < 1) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('مدة البرنامج لا تكفي لتكوين أسبوع تدريبي كامل.')));
+      return;
+    }
+    final phaseWeeks = await _choosePhaseDistribution(phaseTotalWeeks);
+    if (phaseWeeks == null) return;
+    if (phaseWeeks.values.fold<int>(0, (sum, value) => sum + value) != phaseTotalWeeks) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('يجب توزيع جميع أسابيع البرنامج دون ترك أي أسبوع.')));
+      return;
+    }
     setState(() { _busy = true; _status = 'جارٍ فحص بيانات المصارعين والعناصر النشطة والتدريبات والقواعد العلمية المعتمدة...'; });
     try {
       final db = AppDatabase.instance;
       final exercises = await db.getExerciseLibrary(
-        approvedOnly: true,
+        approvedOnly: false,
         wrestlingStyle: _style,
         ageGroup: _ageGroup,
       );
-      final suitableExercises = exercises.where((e) =>
-        (e['wrestling_situation']?.toString().trim().isNotEmpty ?? false) &&
-        (e['technical_focus']?.toString().trim().isNotEmpty ?? false)
-      ).toList();
+      // Keep all age/style-matched library drills available to the planner.
+      // Missing situation/focus metadata is surfaced to the coach rather than
+      // silently excluding the exercise and leaving the unit empty.
+      final suitableExercises = exercises;
       final rules = await db.getKnowledgeRules(
         reviewStatus: 'approved',
         ageGroup: _ageGroup,
@@ -525,20 +715,18 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       );
       final unitTemplate = unitTemplateRecord.isEmpty ? null : _approvedUnitTemplate([unitTemplateRecord]);
       // Keep the displayed source title tied to the exact valid template used.
-      final phaseTemplate = programTemplates.firstWhere(
-        (t) => t['status'] == 'approved' && _approvedPhaseSchedule([t]).isNotEmpty,
-        orElse: () => <String, Object?>{},
-      );
-      final phaseSchedule = phaseTemplate.isEmpty
-          ? <Map<String, dynamic>>[]
-          : _approvedPhaseSchedule([phaseTemplate]);
+      // توزيع الأسابيع الذي حدده المدرب هو المرجع الحاكم لمراحل هذا البرنامج.
       final timeTemplate = timeTemplates.firstWhere(
         (t) => t['status'] == 'approved' && _approvedTimeDistribution([t], minutes) != null,
         orElse: () => <String, Object?>{},
       );
-      final timeDistribution = timeTemplate.isEmpty
-          ? null
-          : _approvedTimeDistribution([timeTemplate], minutes);
+      // Coach-entered time split is authoritative and shared by every unit.
+      // The main block is the exact remainder; legacy time templates are not used.
+      final timeDistribution = <String, int>{
+        'warmup': warmupMinutes,
+        'main': mainMinutes,
+        'cooldown': cooldownMinutes,
+      };
       final selectedAthletes = _athletes
           .where((a) => a.id != null && _selectedAthleteIds.contains(a.id))
           .toList();
@@ -567,8 +755,9 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           } catch (_) {}
           if (metadata['record_type'] == 'skill_assessment') {
             skillAssessments++;
-            final skillName = metadata['skill']?.toString() ??
-                record['test_name']?.toString() ?? 'مهارة غير مسماة';
+            final skillName = (metadata['skill_element'] ?? metadata['skill'])?.toString().trim().isNotEmpty == true
+                ? (metadata['skill_element'] ?? metadata['skill']).toString().trim()
+                : (record['test_name']?.toString() ?? 'مهارة غير مسماة');
             latestSkillByName.putIfAbsent(skillName, () => metadata);
           } else {
             physicalTests++;
@@ -724,15 +913,11 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       final endDate = DateTime(_start.year, _start.month + months, _start.day);
       final totalDays = endDate.difference(_start).inDays;
       final totalWeeks = (totalDays / 7).ceil();
-      final methodologyNote = phaseSchedule.isEmpty
-          ? 'لم يُعثر على نموذج برنامج معتمد قابل للقراءة؛ تقسيم المراحل المستخدم هيكل تنظيمي مؤقت تقريبي 34/33/33، وليس توزيعًا علميًا معتمدًا.'
-          : 'تم استخدام نموذج المراحل المعتمد: ${phaseTemplate['title']}.';
+      final methodologyNote = 'توزيع المراحل وفق اختيار المدرب: ${phaseWeeks.entries.map((e) => '${e.key} (${e.value} أسبوع)').join('، ')}. لا توجد نسب مراحل ثابتة مفروضة.';
       final weeklyMethodologyNote = weeklyFocus.isEmpty
           ? 'لا يوجد نموذج معتمد لتركيز الأسابيع؛ يراجع المدرب تسلسل أهداف الوحدات أسبوعيًا.'
           : 'تم استخدام تركيزات الأسابيع من النموذج المعتمد: ${weeklyTemplate['title']}؛ تُكرر قائمة التركيزات بالتتابع إذا زاد عدد أسابيع البرنامج عليها.';
-      final timingNote = timeDistribution == null
-          ? 'لا يوجد نموذج توزيع زمني معتمد مطابق لزمن الوحدة؛ تُترك أزمنة الأجزاء للمدرب.'
-          : 'تم استخدام نموذج التوزيع الزمني المعتمد: ${timeTemplate['title']}.';
+      final timingNote = 'توزيع زمني حدده المدرب ويطبق على جميع الوحدات: إحماء $warmupMinutes دقيقة + رئيسي $mainMinutes دقيقة + تهدئة وختام $cooldownMinutes دقيقة = $minutes دقيقة. يجب أن يكون الفرق صفرًا.';
       final unitMethodologyNote = unitTemplateRecord.isEmpty
           ? 'لا يوجد نموذج وحدة معتمد صالح؛ تُستخدم بنية مسودة تحتاج مراجعة المدرب.'
           : 'تم استخدام نموذج الوحدة المعتمد: ${unitTemplateRecord['title']}.';
@@ -740,7 +925,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
         final athlete = selectedAthletes.firstWhere((item) => item.id == entry.key);
         return '${athlete.name}: ${entry.value.join('، ')}';
       }).join('\n');
-      final programObjective = '${_objective.text.trim()}\nالفئة: $_ageGroup • الأسلوب: $_style\n$methodologyNote\n$timingNote\n$unitMethodologyNote\n\nعناصر التطوير التي اختارها المدرب للبرنامج المشترك:\n${selectedDevelopmentTargets.join('، ')}\n\nالأهداف الفردية التي اختارها المدرب:\n${individualObjectiveSummary.isEmpty ? 'لم تُحدد أهداف فردية إضافية.' : individualObjectiveSummary}\n\nتحليل بيانات المصارعين المختارين (عدد السجلات وأحدث نتائج الاختبارات والتقييمات المهارية؛ للاطلاع والمراجعة دون تصنيف معياري):\n$assessmentContext\n\nملاحظة تحليلية: هذه البيانات تصف القياسات المسجلة فقط؛ لا تستنتج مستوى معياريًا أو نضجًا بيولوجيًا، ولا تُستخدم وحدها لتحديد الشدة أو الجرعات. يُستخدم ربط الاختبار بعنصر التطوير فقط عند وجود ربط علمي معتمد واحد متوافق مع الوحدة والفئة والأسلوب؛ ولا ينتج ذلك ترشيحًا آليًا للضعف أو جرعات تدريبية. مسودة تخطيط أولية قابلة للتعديل وليست وصفة تدريبية معتمدة.';
+      final programObjective = '${_objective.text.trim()}\nزمن الوحدة الموحد لكل الوحدات: $minutes دقيقة (إحماء $warmupMinutes، رئيسي $mainMinutes، تهدئة وختام $cooldownMinutes).\nالفئة: $_ageGroup • الأسلوب: $_style\n$methodologyNote\n$timingNote\n$unitMethodologyNote\n\nعناصر التطوير التي اختارها المدرب للبرنامج المشترك:\n${selectedDevelopmentTargets.join('، ')}\n\nالأهداف الفردية التي اختارها المدرب:\n${individualObjectiveSummary.isEmpty ? 'لم تُحدد أهداف فردية إضافية.' : individualObjectiveSummary}\n\nتحليل بيانات المصارعين المختارين (عدد السجلات وأحدث نتائج الاختبارات والتقييمات المهارية؛ للاطلاع والمراجعة دون تصنيف معياري):\n$assessmentContext\n\nملاحظة تحليلية: هذه البيانات تصف القياسات المسجلة فقط؛ لا تستنتج مستوى معياريًا أو نضجًا بيولوجيًا، ولا تُستخدم وحدها لتحديد الشدة أو الجرعات. يُستخدم ربط الاختبار بعنصر التطوير فقط عند وجود ربط علمي معتمد واحد متوافق مع الوحدة والفئة والأسلوب؛ ولا ينتج ذلك ترشيحًا آليًا للضعف أو جرعات تدريبية. مسودة تخطيط أولية قابلة للتعديل وليست وصفة تدريبية معتمدة.';
       final programId = await db.addTrainingProgram(
         name: _name.text.trim(),
         startDate: _start.toIso8601String(),
@@ -753,39 +938,107 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
 
       var createdUnits = 0;
       var attachedExercises = 0;
+      final sectionSeconds = <String, int>{'الإحماء': 0, 'الجزء الرئيسي': 0, 'التهدئة': 0};
+      final preparationSeconds = <String, int>{
+        'الإعداد البدني العام': 0, 'الإعداد البدني الخاص': 0,
+        'الإعداد المهاري': 0, 'الإعداد الخططي': 0,
+      };
+      final phaseSeconds = <String, int>{for (final phase in phaseWeeks.keys) phase: 0};
+      final phasePreparationSeconds = <String, Map<String, int>>{
+        for (final phase in phaseWeeks.keys) phase: <String, int>{
+          'الإعداد البدني العام': 0, 'الإعداد البدني الخاص': 0,
+          'الإعداد المهاري': 0, 'الإعداد الخططي': 0,
+        },
+      };
       final weeklyUnitCounts = <int, int>{};
       final weeklyEmptyUnitCounts = <int, int>{};
       final weeklyMissingBlocks = <int, int>{};
       for (var week = 0; week < totalWeeks; week++) {
-        final phase = _phaseFor(week, totalWeeks, phaseSchedule);
+        final phase = _phaseForWeek(week, phaseWeeks);
         final weekFocus = weeklyFocus.isEmpty ? '' : weeklyFocus[week % weeklyFocus.length];
         for (var day = 0; day < sessionsPerWeek; day++) {
           final offset = week * 7 + ((day * 7) / sessionsPerWeek).floor();
           final date = _start.add(Duration(days: offset));
           if (!date.isBefore(endDate)) continue;
+          phaseSeconds[phase] = (phaseSeconds[phase] ?? 0) + minutes * 60;
           final sessionNumber = week * sessionsPerWeek + day;
+          final unitIntensity = TrainingIntensityPattern.intensityFor(
+            pattern: _intensityPattern,
+            higherIntensity: _higherIntensity,
+            lowerIntensity: _lowerIntensity,
+            unitIndex: sessionNumber,
+            phase: phase,
+          );
           final baseObjective = _unitObjective(unitTemplate, phase, sessionNumber);
           final objective = weekFocus.isEmpty
               ? baseObjective
               : '$baseObjective — تركيز الأسبوع ${week + 1}: $weekFocus';
           final unitBlocks = _unitBlocks(unitTemplate, phase);
+          final warmupNames = <String>[
+            'جري في المكان مع دوران الكتفين',
+            'تحريك مفصل الورك والكتف قبل الوحدة',
+            'اتزان ديناميكي على خط',
+            'Pummeling إحمائي',
+            'تحريك لوح الكتف والذراع',
+          ];
+          final cooldownNames = <String>[
+            'تنفس واستعادة بعد الجهد',
+            'حركة مرونة للورك في وضع نصف ركوع',
+            'مد ساق واحدة مع تلامس باطني القدمين',
+          ];
+          List<Map<String, Object?>> namedPhaseExercises(List<String> names) {
+            final found = suitableExercises.where((exercise) =>
+              names.contains(exercise['exercise_name']?.toString())).toList();
+            found.sort((a, b) => names.indexOf(a['exercise_name'].toString())
+                .compareTo(names.indexOf(b['exercise_name'].toString())));
+            return found;
+          }
+          final warmupPool = namedPhaseExercises(warmupNames);
+          final cooldownPool = namedPhaseExercises(cooldownNames);
+          if (warmupPool.isEmpty || cooldownPool.isEmpty) {
+            throw StateError('لا تتوفر تدريبات إحماء أو تهدئة مناسبة في المكتبة؛ أضف تدريبًا مناسبًا قبل التوليد.');
+          }
+          // The warm-up contains one or two genuine warm-up drills at most;
+          // the cool-down normally contains one recovery drill.
+          final warmupChosen = _allocatePhaseTime(
+            warmupPool.take(2).toList(), warmupMinutes * 60);
+          final cooldownChosen = _allocatePhaseTime(
+            cooldownPool.take(1).toList(), cooldownMinutes * 60);
+          final reservedPhaseIds = <int>{
+            ...warmupChosen.map((item) => item['id'] as int),
+            ...cooldownChosen.map((item) => item['id'] as int),
+          };
           final chosen = <Map<String, Object?>>[];
           for (var blockIndex = 0; blockIndex < unitBlocks.length; blockIndex++) {
             final block = unitBlocks[blockIndex];
             final category = block['category']!;
             final purpose = block['purpose'] ?? '';
-            final candidates = suitableExercises.where((e) => e['category'] == category).toList();
-            // Skill matching remains explicit; a block purpose is shown to the coach,
-            // not treated as proof that an exercise is suitable.
-            final priorityCandidates = candidates.where((exercise) {
-              return _exerciseMatchesTargets(exercise, selectedDevelopmentTargets);
-            }).toList();
-            final candidatePool = priorityCandidates;
-            if (candidatePool.isNotEmpty) {
-              final index = (sessionNumber + blockIndex) % candidatePool.length;
+            final categoryCandidates = suitableExercises.where((e) =>
+              e['category'] == category && !reservedPhaseIds.contains(e['id'])).toList();
+            // Select a small, rotating group of distinct library exercises for each block.
+            // Target matches are preferred; category fallback prevents an empty unit when
+            // the coach-selected target has no exact library tag.
+            final candidates = categoryCandidates.isNotEmpty
+                ? categoryCandidates
+                : suitableExercises.where((e) => !reservedPhaseIds.contains(e['id'])).toList();
+            final priorityCandidates = candidates.where((exercise) =>
+              _exerciseMatchesTargets(exercise, selectedDevelopmentTargets)).toList();
+            final rawPool = priorityCandidates.isNotEmpty ? priorityCandidates : candidates;
+            final candidatePool = WrestlingExerciseSelectionEngine.rankCandidates(
+              rawPool,
+              intensity: unitIntensity,
+              trainingMethod: _trainingMethod,
+              phase: phase,
+            );
+            final basePerBlock = minutes >= 75 ? 3 : minutes >= 45 ? 2 : 1;
+            final phaseMultiplier = _phaseExerciseMultiplier(phase, category);
+            final desiredPerBlock = basePerBlock * phaseMultiplier;
+            for (var offset = 0; offset < desiredPerBlock && candidatePool.isNotEmpty; offset++) {
+              final index = (sessionNumber * desiredPerBlock + blockIndex + offset) % candidatePool.length;
               final candidate = Map<String, Object?>.from(candidatePool[index])
                 ..['_unit_block_category'] = category
                 ..['_unit_block_purpose'] = purpose;
+              candidate['_preparation_type'] = _preparationTypeFor(candidate, phase);
               if (!chosen.any((x) => x['id'] == candidate['id'])) chosen.add(candidate);
             }
           }
@@ -804,11 +1057,13 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             final block = matchingBlocks.isEmpty
                 ? <String, String>{'category': exercise['category']?.toString() ?? 'غير محدد', 'purpose': 'تدريب فردي'}
                 : matchingBlocks.first;
-            chosen.add(Map<String, Object?>.from(exercise)
+            final individualExercise = Map<String, Object?>.from(exercise)
               ..['_unit_block_category'] = block['category']
               ..['_unit_block_purpose'] = block['purpose'] ?? ''
               ..['_individual_objectives_by_athlete'] = plan.value
-              ..['_is_individual_only'] = true);
+              ..['_is_individual_only'] = true;
+            individualExercise['_preparation_type'] = _preparationTypeFor(individualExercise, phase);
+            chosen.add(individualExercise);
           }
 
           final sharedChosen = chosen.where((exercise) =>
@@ -837,6 +1092,86 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           weeklyUnitCounts[week + 1] = (weeklyUnitCounts[week + 1] ?? 0) + 1;
           if (chosen.isEmpty) weeklyEmptyUnitCounts[week + 1] = (weeklyEmptyUnitCounts[week + 1] ?? 0) + 1;
           weeklyMissingBlocks[week + 1] = (weeklyMissingBlocks[week + 1] ?? 0) + missingBlocks.length;
+          final mainAllocated = _allocatePhaseTime(chosen, mainMinutes * 60);
+          chosen
+            ..clear()
+            ..addAll(mainAllocated);
+          final warmupTotal = warmupChosen.fold<int>(0, (sum, item) => sum + (item['allocated_seconds'] as int));
+          final mainTotal = chosen.fold<int>(0, (sum, item) => sum + (item['allocated_seconds'] as int));
+          final cooldownTotal = cooldownChosen.fold<int>(0, (sum, item) => sum + (item['allocated_seconds'] as int));
+          if (chosen.isEmpty || chosen.any((item) => (item['allocated_seconds'] as int) < 20) ||
+              warmupTotal != warmupMinutes * 60 || mainTotal != mainMinutes * 60 ||
+              cooldownTotal != cooldownMinutes * 60 || warmupTotal + mainTotal + cooldownTotal != minutes * 60) {
+            throw StateError('لا يمكن توزيع زمن الوحدة بدقة وبشكل عملي على التدريبات المختارة؛ عدّل زمن الجزء الرئيسي أو عدد الأجزاء.');
+          }
+          sectionSeconds['الإحماء'] = (sectionSeconds['الإحماء'] ?? 0) + warmupTotal;
+          sectionSeconds['الجزء الرئيسي'] = (sectionSeconds['الجزء الرئيسي'] ?? 0) + mainTotal;
+          sectionSeconds['التهدئة'] = (sectionSeconds['التهدئة'] ?? 0) + cooldownTotal;
+          for (final exercise in chosen) {
+            final type = exercise['_preparation_type']?.toString() ?? 'الإعداد المهاري';
+            final seconds = (exercise['allocated_seconds'] as int?) ?? 0;
+            preparationSeconds[type] = (preparationSeconds[type] ?? 0) + seconds;
+            phasePreparationSeconds[phase]![type] = (phasePreparationSeconds[phase]![type] ?? 0) + seconds;
+          }
+          final generatedDoses = <int, Map<String, Object?>>{};
+          final doseTargets = <MapEntry<Map<String, Object?>, String>>[
+            ...warmupChosen.map((exercise) => MapEntry(exercise, 'الإحماء')),
+            ...chosen.map((exercise) => MapEntry(exercise, 'الجزء الرئيسي')),
+            ...cooldownChosen.map((exercise) => MapEntry(exercise, 'التهدئة')),
+          ];
+          final experienceValues = selectedAthletes
+              .map((athlete) => athlete.trainingExperienceYears)
+              .whereType<double>()
+              .toList();
+          final averageExperienceYears = experienceValues.isEmpty
+              ? null
+              : experienceValues.reduce((a, b) => a + b) / experienceValues.length;
+          for (final target in doseTargets) {
+            final exercise = target.key;
+            final exerciseId = exercise['id'];
+            if (exerciseId is! int) continue;
+            final proposal = WrestlingLoadDosageEngine.generate(
+              exercise: exercise,
+              ageGroup: _ageGroup,
+              unitIntensity: unitIntensity,
+              section: target.value,
+              timeBudgetSeconds: (exercise['allocated_seconds'] as int?) ?? 0,
+              trainingMethod: _trainingMethod,
+              trainingLevel: selectedAthletes.isEmpty
+                  ? 'غير محدد'
+                  : 'خبرة تدريبية مسجلة للاعبين؛ يراجع المدرب الفروق الفردية',
+              averageExperienceYears: averageExperienceYears,
+              hasAssessmentData: assessmentLines.isNotEmpty,
+            );
+            if (proposal != null) generatedDoses[exerciseId] = proposal;
+          }
+          bool phaseDoseMatchesExactly(List<Map<String, Object?>> exercises) {
+            if (exercises.isEmpty) return false;
+            var prescribedTotal = 0;
+            var allocatedTotal = 0;
+            for (final exercise in exercises) {
+              final dose = generatedDoses[exercise['id']];
+              if (dose == null) return false;
+              prescribedTotal += WrestlingLoadDosageEngine.totalSeconds(dose);
+              allocatedTotal += (exercise['allocated_seconds'] as int?) ?? 0;
+            }
+            return prescribedTotal == allocatedTotal;
+          }
+          if (!phaseDoseMatchesExactly(warmupChosen) ||
+              !phaseDoseMatchesExactly(chosen) ||
+              !phaseDoseMatchesExactly(cooldownChosen)) {
+            throw StateError('تعذر بناء جرعات تستهلك الزمن المحدد بالكامل مع احتساب العمل والراحة بين المجموعات والتكرارات؛ لم تُنشأ الوحدة بجرعات غير مكتملة. راجع عدد التدريبات أو الزمن المتاح.');
+          }
+          String phaseDoseSummary(List<Map<String, Object?>> exercises, String section) {
+            return exercises.map((exercise) {
+              final dose = generatedDoses[exercise['id']];
+              final allocated = (exercise['allocated_seconds'] as int?) ?? 0;
+              final detail = dose == null
+                  ? 'تعذر توليد مقترح جرعة ضمن الزمن المتاح؛ يلزم تعديل التوزيع.'
+                  : '${dose['sets']} مجموعة؛ ${dose['reps']}؛ عمل ${dose['work_seconds']} ث لكل مجموعة؛ راحة بين المجموعات ${dose['rest_seconds']} ث؛ راحة بين التكرارات ${dose['rest_between_reps_seconds'] ?? 0} ث؛ شدة ${dose['intensity']}؛ زمن الجرعة ${dose['total_seconds']} ث؛ متبقٍ من الزمن: ${dose['remaining_schedule_seconds'] ?? 0} ث';
+              return '• ${exercise['exercise_name']} — ${section}: زمن مخصص ${allocated} ث — ${detail}';
+            }).join('\\n');
+          }
           final chosenSummary = chosen.map((exercise) {
             final blockPurpose = exercise['_unit_block_purpose']?.toString().trim() ?? '';
             final blockCategory = exercise['_unit_block_category']?.toString() ?? exercise['category']?.toString() ?? 'غير محدد';
@@ -848,12 +1183,20 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                     return '$athleteName: ${entry.value}';
                   }).join('، ')
                 : '';
-            return '• ${exercise['exercise_name'] ?? 'تدريب'} — جزء الوحدة: $blockCategory'
+            final evidence = exercise['evidence_class']?.toString() ?? 'غير محدد';
+            final dose = generatedDoses[exercise['id']];
+            final allocatedSeconds = (exercise['allocated_seconds'] as int?) ?? 0;
+            final doseText = dose == null
+                ? 'تعذر توليد جرعة ضمن الحصة الزمنية المتاحة؛ يلزم تعديل عدد التدريبات أو الزمن.'
+                : '${dose['sets']} مجموعات × ${dose['reps']}؛ عمل ${dose['work_seconds']} ث لكل مجموعة؛ راحة بين المجموعات ${dose['rest_seconds']} ث؛ راحة بين التكرارات ${dose['rest_between_reps_seconds'] ?? 0} ث؛ شدة ${dose['intensity']}؛ كثافة ${dose['density']}؛ زمن الجرعة الفعلي ${dose['total_seconds']} ث (مقترح آلي قائم على قواعد، غير مرجعي)';
+            return '• ${exercise['exercise_name'] ?? 'تدريب'} — تصنيف الإعداد: ${exercise['_preparation_type'] ?? 'الإعداد المهاري'} — جزء الوحدة: $blockCategory'
                 '${blockPurpose.isNotEmpty ? ' — غرض الجزء: $blockPurpose' : ''}'
                 '${individualText.isNotEmpty ? ' — تخصيص فردي: $individualText' : ''}'
                 ' — الموقف: ${exercise['wrestling_situation']}'
                 ' — التركيز الفني: ${exercise['technical_focus']}'
-                ' — المستهدف: ${exercise['target_capacities'] ?? 'غير محدد'}';
+                ' — المستهدف: ${exercise['target_capacities'] ?? 'غير محدد'}'
+                ' — الزمن المخصص داخل الجزء الرئيسي: $allocatedSeconds ثانية'
+                ' — الدليل: $evidence — الجرعة المقترحة: $doseText — شدة الوحدة: $unitIntensity';
           }).join('\\n');
           final templateMain = (unitTemplate?['main_content'] ?? unitTemplate?['main'] ?? '').toString().trim();
           final templateWarmup = (unitTemplate?['warmup_content'] ?? unitTemplate?['warmup'] ?? '').toString().trim();
@@ -861,12 +1204,15 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           final content = [
             if (weekFocus.isNotEmpty) 'تركيز الأسبوع ${week + 1}: $weekFocus',
             if (templateMain.isNotEmpty) 'محتوى الجزء الرئيسي وفق نموذج الوحدة المعتمد:\n$templateMain',
-            if (chosen.isNotEmpty) 'التدريبات المختارة من المكتبة المعتمدة لهذه المسودة:\n$chosenSummary',
-            if (chosen.isEmpty) 'مسودة محتوى: حدد المدرب التدريبات من مكتبة المصارعة المعتمدة، ثم راجع الجرعات والتدرج قبل اعتماد الوحدة.',
-            if (missingBlocks.isNotEmpty) 'أجزاء لم تجد تدريبًا مطابقًا في المكتبة المعتمدة: ${missingBlocks.map((block) => '${block['category']}${(block['purpose'] ?? '').isNotEmpty ? ' — ${block['purpose']}' : ''}').join('، ')}. يلزم استكمال المكتبة أو اختيار التدريب يدويًا.',
+            'طريقة التدريب المختارة للجزء الرئيسي: $_trainingMethod. تطبق على جميع تدريبات الجزء الرئيسي في وحدات البرنامج؛ الإحماء والتهدئة يظلان وفق طبيعتهما الخاصة.',
+            'مقترحات جرعات الإحماء:\n${phaseDoseSummary(warmupChosen, 'الإحماء')}',
+            if (chosen.isNotEmpty) 'التدريبات المختارة من مكتبة المصارعة لهذه المسودة:\n$chosenSummary',
+            'مقترحات جرعات التهدئة:\n${phaseDoseSummary(cooldownChosen, 'التهدئة')}',
+            if (chosen.isEmpty) 'لم يتوفر تدريب مناسب في المكتبة لهذه الوحدة؛ راجع الأهداف أو أضف تدريبات مناسبة.',
+            if (missingBlocks.isNotEmpty) 'أجزاء لم تجد تدريبًا مطابقًا في المكتبة: ${missingBlocks.map((block) => '${block['category']}${(block['purpose'] ?? '').isNotEmpty ? ' — ${block['purpose']}' : ''}').join('، ')}. يلزم استكمال المكتبة أو اختيار التدريب يدويًا.',
             if (chosenPrioritySkills.isNotEmpty) 'ارتباط أولي بأولويات مشتركة في التقييم: ${chosenPrioritySkills.join('، ')}. تحقق من ملاءمة هذا الارتباط قبل الاعتماد.',
             if (individualDevelopmentTargets.isNotEmpty) 'التدريبات الفردية المخصصة في هذه الوحدة تظهر بأسماء المصارعين وأهدافهم؛ راجع التخصيص قبل الاعتماد.',
-            if (missingIndividualTargets.isNotEmpty) 'لم يتوفر تدريب معتمد مطابق للأهداف الفردية التالية: ${missingIndividualTargets.join('، ')}. لم يُنشأ بديل غير موثق؛ استكمل المكتبة أو اختر تدريبًا يدويًا.',
+            if (missingIndividualTargets.isNotEmpty) 'لم يتوفر تدريب مطابق للأهداف الفردية التالية: ${missingIndividualTargets.join('، ')}. لم يُنشأ بديل غير موثق؛ استكمل المكتبة أو اختر تدريبًا يدويًا.',
             'راجع ترتيب التدريبات والجرعات والأحمال قبل الاعتماد.',
           ].join('\n\n');
           final ruleNotes = rules.take(2).map((r) => '• ${r['title']}: ${r['rule_text']}').join('\n');
@@ -876,7 +1222,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             phase: phase,
             objective: objective,
             durationMinutes: minutes,
-            intensity: 'غير محددة - يراجعها المدرب',
+            intensity: unitIntensity,
             warmup: templateWarmup.isEmpty
                 ? 'يحدد المدرب الإحماء العام والخاص بما يتناسب مع هدف الوحدة وحالة المصارعين.'
                 : templateWarmup,
@@ -887,9 +1233,29 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             warmupMinutes: timeDistribution?['warmup'],
             mainMinutes: timeDistribution?['main'],
             cooldownMinutes: timeDistribution?['cooldown'],
-            notes: 'مسودة مولدة تنظيميًا. $methodologyNote $weeklyMethodologyNote $timingNote $unitMethodologyNote ${weekFocus.isNotEmpty ? 'تركيز الأسبوع ${week + 1}: $weekFocus. ' : ''}الشدة والجرعات يحددها المدرب بعد مراجعة المصارعين ومحتوى الوحدة. راجع نتائج المصارعين المختارين في وصف البرنامج قبل تحديد الجرعات.\n$ruleNotes',
+            notes: 'مسودة مولدة تنظيميًا. طريقة التدريب التي اختارها المدرب للجزء الرئيسي: $_trainingMethod. تطبق على تدريبات الجزء الرئيسي في جميع الوحدات. $methodologyNote $weeklyMethodologyNote $timingNote $unitMethodologyNote ${weekFocus.isNotEmpty ? 'تركيز الأسبوع ${week + 1}: $weekFocus. ' : ''}نمط الشدة الذي اختاره المدرب: $_intensityPattern؛ الشدة المطبقة على هذه الوحدة: $unitIntensity. الجرعات المعروضة مقترحات آلية أولية قائمة على قواعد تصنيفية وليست جرعات منشورة أو ناتجة عن نموذج تعلم آلي/لغوي؛ يراجع المدرب ملاءمتها للمصارعين ومحتوى الوحدة. راجع نتائج المصارعين المختارين في وصف البرنامج قبل الاعتماد.\n$ruleNotes',
           );
           createdUnits++;
+          for (var i = 0; i < warmupChosen.length; i++) {
+            final exercise = warmupChosen[i];
+            await db.addExerciseToSession(
+              sessionId: sessionId,
+              exerciseId: exercise['id'] as int,
+              orderIndex: i,
+              section: 'الإحماء',
+              objectiveLink: 'إحماء عام وديناميكي تدريجي',
+              sets: (generatedDoses[exercise['id']]?['sets'] as num?)?.toInt(),
+              reps: generatedDoses[exercise['id']]?['reps']?.toString(),
+              workSeconds: (generatedDoses[exercise['id']]?['work_seconds'] as num?)?.toInt(),
+              restSeconds: (generatedDoses[exercise['id']]?['rest_seconds'] as num?)?.toInt(),
+              allocatedSeconds: exercise['allocated_seconds'] as int,
+              intensity: generatedDoses[exercise['id']]?['intensity']?.toString() ?? 'منخفضة',
+              coachNotes: generatedDoses[exercise['id']] == null
+                  ? 'تعذر توليد مقترح جرعة للإحماء ضمن الزمن المخصص؛ يلزم مراجعة المدرب.'
+                  : 'مقترح إحماء منخفض الشدة. الجرعة الفعلية منفصلة عن زمن التنظيم والانتقال. الأساس: rule_based_generated_proposal؛ يراجع المدرب ملاءمتها.',
+            );
+            attachedExercises++;
+          }
           for (var i = 0; i < chosen.length; i++) {
             final exercise = chosen[i];
             final sessionExerciseId = await db.addExerciseToSession(
@@ -901,16 +1267,26 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                   'جزء الوحدة: ${exercise['_unit_block_category']}',
                 if ((exercise['_unit_block_purpose']?.toString().trim().isNotEmpty ?? false))
                   'غرض الجزء: ${exercise['_unit_block_purpose']}',
+                'تصنيف الإعداد: ${exercise['_preparation_type'] ?? 'الإعداد المهاري'}',
                 exercise['wrestling_situation']?.toString() ?? '',
                 exercise['technical_focus']?.toString() ?? '',
               ].where((value) => value.trim().isNotEmpty).join(' • '),
+              sets: (generatedDoses[exercise['id']]?['sets'] as num?)?.toInt(),
+              reps: generatedDoses[exercise['id']]?['reps']?.toString(),
+              workSeconds: (generatedDoses[exercise['id']]?['work_seconds'] as num?)?.toInt(),
+              restSeconds: (generatedDoses[exercise['id']]?['rest_seconds'] as num?)?.toInt(),
+              allocatedSeconds: exercise['allocated_seconds'] as int?,
+              intensity: generatedDoses[exercise['id']]?['intensity']?.toString() ?? unitIntensity,
               coachNotes: [
-                'اختيار أولي من المكتبة المعتمدة؛ يراجع المدرب توافق التدريب مع هدف الوحدة وغرض الجزء والموقف المصارعي.',
+                'اختيار من مكتبة التدريبات؛ راجع ارتباط التدريب بهدف الوحدة والموقف المصارعي.',
+                if (generatedDoses[exercise['id']] != null)
+                  'مقترح جرعة آلي قائم على قواعد تصنيفية داخل التطبيق، وليس نموذج تعلم آلي/لغوي ولا جرعة منشورة أو مثبتة علميًا. الأساس: ${generatedDoses[exercise['id']]!['dose_basis']}. الكثافة: ${generatedDoses[exercise['id']]!['density']}. إجمالي الزمن المحسوب: ${generatedDoses[exercise['id']]!['total_seconds']} ثانية. ${generatedDoses[exercise['id']]!['assessment_context']} يعتمد التنفيذ النهائي على مراجعة المدرب.',
+                if (generatedDoses[exercise['id']] == null)
+                  'لم تتوفر حصة زمنية كافية لتوليد جرعة آلية؛ لا تُستخدم أرقام بديلة تلقائيًا.',
                 if (chosenPrioritySkills.isNotEmpty)
                   'تطابق نصي صريح مع مهارة مشتركة تحتاج متابعة: ${chosenPrioritySkills.join('، ')}. هذه قرينة تنظيمية أولية وليست إثباتًا لفاعلية التدريب.',
                 if (exercise['_individual_objectives_by_athlete'] is Map)
                   'التخصيص الفردي تنظيمي وفق تطابق اسم الهدف مع الهدف المسجل للمصارع؛ يراجع المدرب ملاءمة التدريب ولا يعد ذلك إثباتًا للفاعلية.',
-                'يحدد المدرب المجموعات والتكرارات والعمل والراحة والشدة والتدرج قبل الاعتماد.',
               ].join(' '),
             );
             final individualObjectives = exercise['_individual_objectives_by_athlete'];
@@ -932,6 +1308,26 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             }
             attachedExercises++;
           }
+          for (var i = 0; i < cooldownChosen.length; i++) {
+            final exercise = cooldownChosen[i];
+            await db.addExerciseToSession(
+              sessionId: sessionId,
+              exerciseId: exercise['id'] as int,
+              orderIndex: i,
+              section: 'التهدئة',
+              objectiveLink: 'تهدئة واستشفاء تدريجي',
+              sets: (generatedDoses[exercise['id']]?['sets'] as num?)?.toInt(),
+              reps: generatedDoses[exercise['id']]?['reps']?.toString(),
+              workSeconds: (generatedDoses[exercise['id']]?['work_seconds'] as num?)?.toInt(),
+              restSeconds: (generatedDoses[exercise['id']]?['rest_seconds'] as num?)?.toInt(),
+              allocatedSeconds: exercise['allocated_seconds'] as int,
+              intensity: generatedDoses[exercise['id']]?['intensity']?.toString() ?? 'منخفضة جدًا',
+              coachNotes: generatedDoses[exercise['id']] == null
+                  ? 'تعذر توليد مقترح جرعة للتهدئة ضمن الزمن المخصص؛ يلزم مراجعة المدرب.'
+                  : 'مقترح تهدئة واستعادة منخفضة جدًا. الجرعة الفعلية منفصلة عن زمن التنظيم والانتقال. الأساس: rule_based_generated_proposal؛ يراجع المدرب ملاءمتها.',
+            );
+            attachedExercises++;
+          }
         }
       }
 
@@ -942,6 +1338,33 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           }).join('\\n');
       final totalEmptyUnits = weeklyEmptyUnitCounts.values.fold<int>(0, (sum, value) => sum + value);
       final totalMissingBlocks = weeklyMissingBlocks.values.fold<int>(0, (sum, value) => sum + value);
+      final totalSeconds = sectionSeconds.values.fold<int>(0, (sum, value) => sum + value);
+      final sectionReport = sectionSeconds.entries.map((e) => '${e.key}: ${_minutesText(e.value)} دقيقة (${_percentText(e.value, totalSeconds)})').join('\\n');
+      final preparationReport = preparationSeconds.entries.map((e) => '${e.key}: ${_minutesText(e.value)} دقيقة (${_percentText(e.value, totalSeconds)})').join('\\n');
+      final phaseReport = phaseWeeks.keys.map((phase) => '$phase — ${phaseWeeks[phase]} أسبوع: ${_minutesText(phaseSeconds[phase] ?? 0)} دقيقة (${_percentText(phaseSeconds[phase] ?? 0, totalSeconds)})').join('\\n');
+      final phaseTypeReport = phaseWeeks.keys.map((phase) {
+        final rows = phasePreparationSeconds[phase]!.entries.map((e) =>
+          '  • ${e.key}: ${_minutesText(e.value)} دقيقة (${_percentText(e.value, phaseSeconds[phase] ?? 0)})').join('\\n');
+        return '$phase\\n$rows';
+      }).join('\\n');
+      if (sectionSeconds['الإحماء']! + sectionSeconds['الجزء الرئيسي']! + sectionSeconds['التهدئة']! != totalSeconds ||
+          preparationSeconds.values.fold<int>(0, (sum, value) => sum + value) != sectionSeconds['الجزء الرئيسي'] ||
+          phaseSeconds.values.fold<int>(0, (sum, value) => sum + value) != totalSeconds) {
+        throw StateError('فشل التحقق من التطابق الحسابي لأزمنة البرنامج؛ لم تُحفظ المجاميع غير المتطابقة.');
+      }
+      final timeSummary = '\\n\\nالتوزيع الزمني الإجمالي للبرنامج التدريبي (بالدقائق):'
+          '\\nعدد الوحدات التدريبية: $createdUnits وحدة.'
+          '\\nإجمالي البرنامج: ${_minutesText(totalSeconds)} دقيقة (${(totalSeconds / 3600).toStringAsFixed(2)} ساعة).'
+          '\\nأجزاء الوحدات:\\n$sectionReport'
+          '\\nأنواع الإعداد داخل الجزء الرئيسي:\\n$preparationReport'
+          '\\nالمراحل التدريبية:\\n$phaseReport'
+          '\\nتصنيفات الإعداد داخل كل مرحلة:\\n$phaseTypeReport';
+      await db.updateTrainingProgram(programId,
+        name: _name.text.trim(),
+        season: 'خطة ${_months.text} شهر - $_ageGroup - $_style',
+        startDate: _start.toIso8601String(),
+        endDate: endDate.toIso8601String(),
+        objective: '$programObjective$timeSummary');
       if (!mounted) return;
       setState(() { _busy = false; _status = ''; });
       await showDialog<void>(
@@ -950,13 +1373,13 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           title: const Text('تم إنشاء المسودة التدريبية'),
           content: Text(
             'تم إنشاء البرنامج «${_name.text.trim()}» مع $createdUnits وحدة تدريبية.\n'
-            'التدريبات المرتبطة من المكتبة المعتمدة: $attachedExercises.\n'
+            'التدريبات المرتبطة من مكتبة المصارعة: $attachedExercises.\n'
             'القواعد العلمية المعتمدة المتاحة: ${rules.length}.\n'            'عناصر التطوير النشطة المطابقة للفئة والأسلوب: ${applicableCapacities.length}.\n'
             '$methodologyNote\n$weeklyMethodologyNote\n$timingNote\n$unitMethodologyNote\n\n'
             'مراجعة التغطية الأسبوعية (مؤشر تنظيمي للمراجعة):\n$weeklyCoverageLines\n'
             'الإجمالي: وحدات بلا تدريبات $totalEmptyUnits، وأجزاء بلا تدريب مطابق $totalMissingBlocks.\n\n'
-            '${suitableExercises.isEmpty ? 'تنبيه: لا توجد تدريبات معتمدة مستوفية للموقف المصارعي والتركيز الفني؛ أضفها واعتمدها من مكتبة التدريبات ثم اربطها بالوحدات.' : 'راجع التدريبات والجرعات داخل كل وحدة قبل إرسالها للاعتماد.'}\n\n'
-            'تُعرض التقييمات المهارية المسجلة بوصفها بيانات وصفية للمراجعة فقط؛ لا يصدر النظام توصيات آلية أو تصنيفًا للمستوى دون سلم تقييم موثق ومعتمد. لم يتم اعتماد البرنامج أو الوحدات تلقائيًا، وتظل مطابقة التدريب والجرعات والشدة والتدرج مسؤولية المدرب.',
+            '${suitableExercises.isEmpty ? 'تنبيه: لم توجد تدريبات ملائمة في مكتبة المصارعة رغم وجود محتوى؛ راجع أهداف البرنامج والأسلوب والفئة.' : 'استكمل جرعات التدريبات داخل كل وحدة؛ لا يمكن تسجيل تنفيذ الوحدة حتى يساوي مجموع أزمنة العمل والراحة زمنها الكلي.'}\n\n'
+            'تُعرض التقييمات المهارية المسجلة بوصفها بيانات وصفية للمراجعة فقط؛ لا يصدر النظام توصيات آلية أو تصنيفًا للمستوى دون سلم تقييم موثق ومعتمد. تظل ملاءمة التدريبات والجرعات والشدة والتدرج وإجراءات السلامة مسؤولية المدرب قبل التطبيق.',
           ),
           actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('حسنًا'))],
         ),
@@ -983,7 +1406,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             child: Padding(
               padding: EdgeInsets.all(12),
               child: Text(
-                'حدد عناصر التخطيط التي يقررها المدرب. ينشئ WAC برنامجًا ووحدات كمسودات، ويستخدم التدريبات والقواعد المعتمدة فقط. لا يحدد جرعات نهائية ولا يعتمد أي محتوى تلقائيًا.',
+                'حدد عناصر التخطيط التي يقررها المدرب. يختار WAC تدريبات من المكتبة وفق الفئة والأسلوب وأهداف التطوير، ويعرض مستوى الدليل. الجرعات غير المنشورة لا تُخترع، وتظل مسؤولية المدرب مراجعة ملاءمة الاختيار والجرعة والسلامة.',
               ),
             ),
           ),
@@ -1003,6 +1426,18 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           const SizedBox(height: 10),
           TextField(controller: _minutes, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن الوحدة بالدقائق (20–240)')),
           const SizedBox(height: 10),
+          TextField(controller: _warmupMinutes, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن الإحماء بالدقائق — يطبق على جميع الوحدات')),
+          const SizedBox(height: 10),
+          TextField(controller: _cooldownMinutes, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن التهدئة والختام بالدقائق — يطبق على جميع الوحدات')),
+          const SizedBox(height: 6),
+          Builder(builder: (context) {
+            final total = int.tryParse(_minutes.text) ?? 0;
+            final warm = int.tryParse(_warmupMinutes.text) ?? 0;
+            final cool = int.tryParse(_cooldownMinutes.text) ?? 0;
+            final main = total - warm - cool;
+            return Text('الجزء الرئيسي المتاح تلقائيًا: ${main > 0 ? main : 0} دقيقة | المعادلة: $warm + ${main > 0 ? main : 0} + $cool = ${warm + (main > 0 ? main : 0) + cool} دقيقة', style: const TextStyle(fontSize: 12, color: Colors.blueGrey));
+          }),
+          const SizedBox(height: 10),
           DropdownButtonFormField<String>(
             value: _ageGroup,
             decoration: const InputDecoration(labelText: 'الفئة العمرية المستهدفة'),
@@ -1015,6 +1450,84 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             decoration: const InputDecoration(labelText: 'أسلوب المصارعة'),
             items: const ['حرة', 'رومانية'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
             onChanged: _busy ? null : (v) => setState(() => _style = v ?? _style),
+          ),
+          const SizedBox(height: 10),
+          DropdownButtonFormField<String>(
+            value: _intensityPattern,
+            decoration: const InputDecoration(
+              labelText: 'نمط توزيع شدة الوحدات',
+              helperText: 'الرقم الأيسر للوحدات متوسطة/منخفضة، والأيمن للوحدات عالية/أقصى.',
+            ),
+            items: const ['1:1', '1:2', '1:3', '2:1']
+                .map((v) => DropdownMenuItem(value: v, child: Text(v)))
+                .toList(),
+            onChanged: _busy ? null : (v) => setState(() => _intensityPattern = v ?? _intensityPattern),
+          ),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            value: _higherIntensity,
+            decoration: const InputDecoration(labelText: 'شدة مجموعة الوحدات الأعلى'),
+            items: const ['عالي', 'أقصى']
+                .map((v) => DropdownMenuItem(value: v, child: Text(v)))
+                .toList(),
+            onChanged: _busy ? null : (v) => setState(() => _higherIntensity = v ?? _higherIntensity),
+          ),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            value: _lowerIntensity,
+            decoration: const InputDecoration(labelText: 'شدة مجموعة الوحدات الأقل'),
+            items: const ['متوسط', 'منخفض']
+                .map((v) => DropdownMenuItem(value: v, child: Text(v)))
+                .toList(),
+            onChanged: _busy ? null : (v) => setState(() => _lowerIntensity = v ?? _lowerIntensity),
+          ),
+          const Padding(
+            padding: EdgeInsets.only(top: 6),
+            child: Text(
+              'يبدأ النمط بالوحدات الأعلى ثم الأقل ويتكرر. الشدة المنخفضة لا تُطبق إلا في المرحلة الانتقالية؛ وفي بقية المراحل تُحوّل المجموعة الأقل إلى متوسطة. هذه آلية تنظيم يختارها المدرب وليست وصفة علمية ثابتة.',
+              style: TextStyle(fontSize: 12, color: Colors.blueGrey),
+            ),
+          ),
+          const SizedBox(height: 10),
+          DropdownButtonFormField<String>(
+            value: _trainingMethod,
+            decoration: const InputDecoration(
+              labelText: 'طريقة التدريب للجزء الرئيسي',
+              helperText: 'يطبق الاختيار على جميع تدريبات الجزء الرئيسي في البرنامج.',
+            ),
+            items: const [
+              'مستمر',
+              'فتري منخفض الشدة',
+              'فتري مرتفع الشدة',
+              'تكراري',
+              'تنافسي',
+              'مواقف مقيدة',
+            ].map((method) => DropdownMenuItem(
+              value: method,
+              child: Text(method),
+            )).toList(),
+            onChanged: _busy
+                ? null
+                : (value) => setState(() {
+                    _trainingMethod = value ?? _trainingMethod;
+                  }),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              _trainingMethod == 'مستمر'
+                  ? 'عمل متصل دون فواصل بينية داخل الجرعة.'
+                  : _trainingMethod == 'فتري منخفض الشدة'
+                      ? 'فترات عمل تتخللها راحة نسبية قصيرة أو مقاربة لزمن العمل.'
+                      : _trainingMethod == 'فتري مرتفع الشدة'
+                          ? 'فترات عمل مرتفعة الشدة تتخللها راحة أطول نسبيًا.'
+                          : _trainingMethod == 'تكراري'
+                              ? 'تكرارات قليلة نسبيًا مع راحة أطول لاستعادة القدرة.'
+                              : _trainingMethod == 'تنافسي'
+                                  ? 'جولات من مواقف تنافسية محددة، مع راحة بين الجولات.'
+                                  : 'مهام مصارعة بقيود يحددها المدرب مثل المساحة أو خيارات الهجوم أو وضع البداية.',
+              style: const TextStyle(fontSize: 12, color: Colors.blueGrey),
+            ),
           ),
           const SizedBox(height: 14),
           Card(

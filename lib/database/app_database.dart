@@ -5,6 +5,7 @@ import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../models/athlete.dart';
+import '../data/wrestling_exercise_seed.dart';
 import '../services/training_compatibility_engine.dart';
 
 class AppDatabase {
@@ -19,7 +20,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach.db');
     _database = await openDatabase(
       dbPath,
-      version: 29,
+      version: 36,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -35,6 +36,8 @@ class AppDatabase {
         await _ensureSessionReviewColumns(db);
         await _ensureProgramReviewColumns(db);
         await _ensureSessionTimingColumns(db);
+        await _ensureSessionExerciseSectionColumns(db);
+        await _ensureSessionExerciseAllocationColumns(db);
         await _ensureReferenceFileColumns(db);
         await _ensureApprovalSnapshotColumns(db);
         await _ensureApprovalHistoryTable(db);
@@ -45,6 +48,8 @@ class AppDatabase {
     await ensureTrainingCapacityDefaults();
     await ensureDemoDataset();
     await ensureReferenceCatalogEntries();
+    await ensureLoadRegulationReferenceEntries();
+    await ensureWrestlingExerciseSeed();
     return _database!;
   }
 
@@ -159,6 +164,7 @@ class AppDatabase {
         objective TEXT NOT NULL,
         duration_minutes INTEGER NOT NULL,
         intensity TEXT NOT NULL,
+        target_rpe REAL CHECK(target_rpe IS NULL OR (target_rpe >= 0 AND target_rpe <= 10)),
         warmup TEXT,
         main_content TEXT NOT NULL,
         cooldown TEXT,
@@ -256,6 +262,11 @@ class AppDatabase {
         wrestling_style TEXT NOT NULL DEFAULT 'كلاهما',
         equipment TEXT,
         dosage_notes TEXT,
+        recommended_sets INTEGER,
+        recommended_reps TEXT,
+        recommended_work_seconds INTEGER,
+        recommended_rest_seconds INTEGER,
+        recommended_intensity TEXT,
         safety_notes TEXT,
         source_title TEXT,
         source_author TEXT,
@@ -270,6 +281,10 @@ class AppDatabase {
         progression TEXT,
         regression TEXT,
         contraindications TEXT,
+        catalog_key TEXT,
+        evidence_class TEXT NOT NULL DEFAULT 'coach_adaptation',
+        evidence_note TEXT,
+        dose_basis TEXT NOT NULL DEFAULT 'not_reported',
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       )
@@ -301,11 +316,13 @@ class AppDatabase {
         session_id INTEGER NOT NULL,
         exercise_id INTEGER NOT NULL,
         order_index INTEGER NOT NULL DEFAULT 0,
+        section TEXT NOT NULL DEFAULT 'الجزء الرئيسي',
         objective_link TEXT,
         sets INTEGER,
         reps TEXT,
         work_seconds INTEGER,
         rest_seconds INTEGER,
+        allocated_seconds INTEGER,
         intensity TEXT,
         coach_notes TEXT,
         created_at TEXT NOT NULL,
@@ -515,6 +532,33 @@ class AppDatabase {
       )
     ''');
 
+    // Program-scoped assessments are deliberately separate from the athlete's
+    // general test history. Existing test_records are never copied here.
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS program_test_records(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        program_id INTEGER NOT NULL,
+        athlete_id INTEGER NOT NULL,
+        test_key TEXT NOT NULL,
+        test_name TEXT NOT NULL,
+        measurement_stage TEXT NOT NULL CHECK(measurement_stage IN ('pre','post')),
+        result_value REAL NOT NULL CHECK(result_value >= 0),
+        unit TEXT NOT NULL,
+        direction TEXT NOT NULL CHECK(direction IN ('higher','lower','neutral')),
+        measured_at TEXT NOT NULL,
+        notes TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(program_id, athlete_id, test_key, measurement_stage),
+        FOREIGN KEY(program_id, athlete_id)
+          REFERENCES training_program_athletes(program_id, athlete_id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_program_test_records_lookup
+      ON program_test_records(program_id, athlete_id, test_key, measurement_stage)
+    ''');
+
     await db.execute('''
       CREATE TABLE IF NOT EXISTS training_capacity_catalog(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -626,6 +670,15 @@ class AppDatabase {
       'progression': 'TEXT',
       'regression': 'TEXT',
       'contraindications': 'TEXT',
+      'recommended_sets': 'INTEGER',
+      'recommended_reps': 'TEXT',
+      'recommended_work_seconds': 'INTEGER',
+      'recommended_rest_seconds': 'INTEGER',
+      'recommended_intensity': 'TEXT',
+      'catalog_key': 'TEXT',
+      'evidence_class': "TEXT NOT NULL DEFAULT 'coach_adaptation'",
+      'evidence_note': 'TEXT',
+      'dose_basis': "TEXT NOT NULL DEFAULT 'not_reported'",
     };
     for (final entry in additions.entries) {
       if (!columns.contains(entry.key)) {
@@ -698,11 +751,27 @@ class AppDatabase {
       'warmup_minutes': 'INTEGER',
       'main_minutes': 'INTEGER',
       'cooldown_minutes': 'INTEGER',
+      'target_rpe': 'REAL',
     };
     for (final entry in additions.entries) {
       if (!columns.contains(entry.key)) {
         await db.execute('ALTER TABLE training_sessions ADD COLUMN ${entry.key} ${entry.value}');
       }
+    }
+  }
+
+  Future<void> _ensureSessionExerciseAllocationColumns(DatabaseExecutor db) async {
+    final columns = await db.rawQuery('PRAGMA table_info(session_exercises)');
+    if (!columns.any((column) => column['name'] == 'allocated_seconds')) {
+      await db.execute('ALTER TABLE session_exercises ADD COLUMN allocated_seconds INTEGER');
+    }
+  }
+
+  Future<void> _ensureSessionExerciseSectionColumns(DatabaseExecutor db) async {
+    final rows = await db.rawQuery('PRAGMA table_info(session_exercises)');
+    final columns = rows.map((row) => row['name'] as String).toSet();
+    if (!columns.contains('section')) {
+      await db.execute("ALTER TABLE session_exercises ADD COLUMN section TEXT NOT NULL DEFAULT 'الجزء الرئيسي'");
     }
   }
 
@@ -1692,6 +1761,103 @@ class AppDatabase {
 
   /// Scientific sources are stored separately from exercise entries.
   /// A source is never treated as approved evidence until its metadata is checked.
+
+  /// Adds the curated load-regulation bibliography once.
+  /// Entries remain pending review; they are not automatically approved evidence.
+  Future<void> ensureLoadRegulationReferenceEntries() async {
+    final db = _database!;
+    final now = DateTime.now().toIso8601String();
+    const sources = <Map<String, Object?>>[
+      {
+        'title': 'Youth resistance training: Updated position statement paper from the National Strength and Conditioning Association',
+        'authors': 'Faigenbaum, A. D., Kraemer, W. J., Blimkie, C. J. R., Jeffreys, I., Micheli, L. J., Nitka, M., & Rowland, T. W.',
+        'year': 2009,
+        'publisher': 'Journal of Strength and Conditioning Research, 23(5 Suppl), S60–S79',
+        'doi': '10.1519/JSC.0b013e31819df407',
+        'url': 'https://doi.org/10.1519/JSC.0b013e31819df407',
+        'age': 'الأطفال والناشئون',
+        'relevance': 'مرجع أساسي لتكييف تدريب المقاومة للناشئين، والتدرج، والكفاءة الفنية، والإشراف والسلامة. لا تُنقل جرعاته آليًا دون فحص السياق.',
+        'notes': 'مرجع موقف علمي صادر عن NSCA. بياناته الببليوجرافية متحققة. يُسجل قيد المراجعة حتى فحص النص الكامل والصفحات ذات الصلة قبل استخراج قواعد تقنين محددة.',
+      },
+      {
+        'title': 'American College of Sports Medicine position stand. Progression models in resistance training for healthy adults',
+        'authors': 'Kraemer, W. J., Adams, K., Cafarelli, E., Dudley, G. A., Dooly, C., Feigenbaum, M. S., Fleck, S. J., Franklin, B., Fry, A. C., Hoffman, J. R., Newton, R. U., Potteiger, J., Stone, M. H., Ratamess, N. A., & Triplett-McBride, T.',
+        'year': 2002,
+        'publisher': 'Medicine & Science in Sports & Exercise, 34(2), 364–380',
+        'doi': '10.1097/00005768-200202000-00027',
+        'url': 'https://doi.org/10.1097/00005768-200202000-00027',
+        'age': 'البالغون الأصحاء',
+        'relevance': 'مرجع عام لمبادئ التدرج وتقنين المقاومة؛ يستخدم للمبادئ العامة فقط، ولا تُنقل توصيات جرعات البالغين إلى الناشئين.',
+        'notes': 'مرجع ACSM للفئات البالغة. لا يستخدم بوصفه مصدر جرعات مباشرة لمصارعي الناشئين. يلزم مراجعة النص الكامل وتحديد القواعد القابلة للتعميم بحذر.',
+      },
+      {
+        'title': 'Methods of monitoring internal and external loads and their relationships with physical qualities, injury, or illness in adolescent athletes: A systematic review and best-evidence synthesis',
+        'authors': 'Dudley, C., Johnston, R., Jones, B., Till, K., Westbrook, H., & Weakley, J.',
+        'year': 2023,
+        'publisher': 'Sports Medicine, 53(8), 1559–1593',
+        'doi': '10.1007/s40279-023-01844-x',
+        'url': 'https://doi.org/10.1007/s40279-023-01844-x',
+        'age': 'الرياضيون المراهقون',
+        'relevance': 'مراجعة منهجية لوسائل متابعة الحمل الداخلي والخارجي وعلاقتها بالصفات البدنية والإصابة والمرض لدى الرياضيين المراهقين.',
+        'notes': 'مراجعة منهجية منشورة ومتاحة بنظام الوصول المفتوح. تصلح لتأسيس طبقة متابعة الحمل والاستجابة، ولا تقدم وصفة موحدة لكل تمرين.',
+      },
+      {
+        'title': 'Relationship Between Training Load, Neuromuscular Fatigue, and Daily Well-Being in Elite Young Wrestlers',
+        'authors': 'Yildiz, M., Akyildiz, Z., Gunay, M., & Clemente, F. M.',
+        'year': 2024,
+        'publisher': 'Research Quarterly for Exercise and Sport, 95(2), 303–312',
+        'doi': '10.1080/02701367.2023.2198575',
+        'url': 'https://doi.org/10.1080/02701367.2023.2198575',
+        'age': 'المصارعون الناشئون/الشباب النخبة',
+        'relevance': 'دراسة مباشرة في المصارعة تربط مؤشرات حمل التدريب بالتعب العصبي العضلي والرفاه اليومي.',
+        'notes': 'نُشر إلكترونيًا في 27 يونيو 2023 وصدر ضمن مجلد 2024. بيانات المؤلفين والمجلد والصفحات متحققة. يجب مراجعة المنهج والعينة قبل تحويل النتائج إلى قواعد.',
+      },
+      {
+        'title': 'Weekly Variations in the Workload of Turkish National Youth Wrestlers: A Season of Complete Preparation',
+        'authors': 'Nobari, H., Silva, R., Clemente, F. M., Akyildiz, Z., Ardigò, L. P., & Pérez-Gómez, J.',
+        'year': 2021,
+        'publisher': 'International Journal of Environmental Research and Public Health, 18(7), 3832',
+        'doi': '10.3390/ijerph18073832',
+        'url': 'https://doi.org/10.3390/ijerph18073832',
+        'age': 'مصارعو المنتخب التركي للناشئين تحت 17 سنة',
+        'relevance': 'دراسة طولية مباشرة في المصارعة لمتابعة الحمل الأسبوعي باستخدام الجهد المدرك ومؤشرات الحمل عبر موسم الإعداد.',
+        'notes': 'دراسة مفتوحة النص، تابعت عشرة مصارعين ناشئين على مدى 32 أسبوعًا. بياناتها الببليوجرافية متحققة. يجب عدم تعميم الجرعات أو مؤشرات الحمل خارج سياق العينة دون مراجعة.',
+      },
+    ];
+
+    await db.transaction((txn) async {
+      for (final source in sources) {
+        final doi = source['doi']! as String;
+        final existing = await txn.query(
+          'scientific_references',
+          columns: ['id'],
+          where: 'doi = ?',
+          whereArgs: [doi],
+          limit: 1,
+        );
+        if (existing.isNotEmpty) continue;
+        await txn.insert('scientific_references', {
+          'title': source['title'],
+          'authors': source['authors'],
+          'publication_year': source['year'],
+          'publisher': source['publisher'],
+          'reference_type': 'بحث محكم',
+          'topic': 'تقنين الأحمال',
+          'age_scope': source['age'],
+          'wrestling_relevance': source['relevance'],
+          'doi': doi,
+          'source_url': source['url'],
+          'quality_notes': source['notes'],
+          'processing_status': 'metadata_only',
+          'extracted_character_count': 0,
+          'review_status': 'pending_review',
+          'created_at': now,
+          'updated_at': now,
+        });
+      }
+    });
+  }
+
   Future<int> addScientificReference({
     required String title,
     required String authors,
@@ -2186,7 +2352,81 @@ class AppDatabase {
         where: 'rule_id = ?', whereArgs: [ruleId],
         orderBy: 'created_at DESC, id DESC');
 
+  /// Imports each built-in catalog version once. Existing edits/deletions are preserved.
+  /// A later catalog version adds only new catalog keys without duplicating user records.
+  Future<int> ensureWrestlingExerciseSeed() async {
+    final db = await database;
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS exercise_seed_registry(
+        seed_version INTEGER PRIMARY KEY,
+        imported_at TEXT NOT NULL,
+        item_count INTEGER NOT NULL
+      )
+    ''');
+    await db.execute(
+      'CREATE UNIQUE INDEX IF NOT EXISTS idx_exercise_library_catalog_key '
+      'ON exercise_library(catalog_key) WHERE catalog_key IS NOT NULL',
+    );
+    final version = WrestlingExerciseSeed.catalogVersion;
+    final imported = await db.query(
+      'exercise_seed_registry',
+      where: 'seed_version = ?',
+      whereArgs: [version],
+      limit: 1,
+    );
+    if (imported.isNotEmpty) return 0;
+
+    var inserted = 0;
+    final now = DateTime.now().toIso8601String();
+    await db.transaction((txn) async {
+      final marker = await txn.query(
+        'exercise_seed_registry',
+        where: 'seed_version = ?',
+        whereArgs: [version],
+        limit: 1,
+      );
+      if (marker.isNotEmpty) return;
+      for (final entry in WrestlingExerciseSeed.entries) {
+        final key = entry['catalog_key']?.toString();
+        if (key == null || key.isEmpty) continue;
+        final existing = await txn.query(
+          'exercise_library',
+          columns: ['id'],
+          where: 'catalog_key = ?',
+          whereArgs: [key],
+          limit: 1,
+        );
+        if (existing.isNotEmpty) continue;
+        await txn.insert('exercise_library', {
+          ...entry,
+          'created_at': now,
+          'updated_at': now,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+        inserted++;
+      }
+      await txn.insert('exercise_seed_registry', {
+        'seed_version': version,
+        'imported_at': now,
+        'item_count': inserted,
+      });
+    });
+    return inserted;
+  }
+
   /// New entries remain unreviewed until a coach verifies the source and content.
+  void _validateRecommendedExerciseDose({
+    int? sets, String? reps, int? workSeconds, int? restSeconds, String? intensity,
+  }) {
+    final values = [sets, reps?.trim().isNotEmpty == true, workSeconds, restSeconds, intensity?.trim().isNotEmpty == true];
+    final hasAny = values.any((value) => value != null && value != false);
+    if (!hasAny) return;
+    if (sets == null || sets < 1 || reps?.trim().isNotEmpty != true ||
+        workSeconds == null || workSeconds < 1 || restSeconds == null || restSeconds < 0 ||
+        !{'منخفضة','متوسطة','مرتفعة','قصوى'}.contains(intensity)) {
+      throw ArgumentError('الجرعة المقترحة يجب أن تشمل المجموعات والتكرارات وزمن العمل والراحة والشدة معًا');
+    }
+  }
+
   Future<int> addExerciseLibraryEntry({
     required String exerciseName, required String category,
     String? description, String? executionSteps, String? targetCapacities,
@@ -2196,7 +2436,14 @@ class AppDatabase {
     String? sourcePage, String? sourceUrl, String? coachNotes,
     String? wrestlingSituation, String? technicalFocus, String? commonErrors,
     String? progression, String? regression, String? contraindications,
+    int? recommendedSets, String? recommendedReps, int? recommendedWorkSeconds,
+    int? recommendedRestSeconds, String? recommendedIntensity,
   }) async {
+    _validateRecommendedExerciseDose(
+      sets: recommendedSets, reps: recommendedReps,
+      workSeconds: recommendedWorkSeconds, restSeconds: recommendedRestSeconds,
+      intensity: recommendedIntensity,
+    );
     const categories = {'قدرات بدنية عامة','قدرات بدنية خاصة','تدريبات وظيفية','مهارات فنية','تدريبات تكتيكية','استشفاء ووقاية'};
     if (!categories.contains(category)) throw ArgumentError('تصنيف التدريب غير صحيح');
     if (exerciseName.trim().isEmpty) throw ArgumentError('اسم التدريب مطلوب');
@@ -2206,7 +2453,11 @@ class AppDatabase {
       'description': description, 'execution_steps': executionSteps,
       'target_capacities': targetCapacities, 'age_group': ageGroup,
       'wrestling_style': wrestlingStyle, 'equipment': equipment,
-      'dosage_notes': dosageNotes, 'safety_notes': safetyNotes,
+      'dosage_notes': dosageNotes,
+      'recommended_sets': recommendedSets, 'recommended_reps': recommendedReps?.trim(),
+      'recommended_work_seconds': recommendedWorkSeconds, 'recommended_rest_seconds': recommendedRestSeconds,
+      'recommended_intensity': recommendedIntensity,
+      'safety_notes': safetyNotes,
       'source_title': sourceTitle, 'source_author': sourceAuthor,
       'source_year': sourceYear, 'source_page': sourcePage,
       'source_url': sourceUrl, 'review_status': 'needs_review',
@@ -2347,7 +2598,14 @@ class AppDatabase {
     String? equipment, String? dosageNotes, String? safetyNotes,
     String? sourceTitle, String? sourceAuthor, int? sourceYear,
     String? sourcePage, String? sourceUrl,
+    int? recommendedSets, String? recommendedReps, int? recommendedWorkSeconds,
+    int? recommendedRestSeconds, String? recommendedIntensity,
   }) async {
+    _validateRecommendedExerciseDose(
+      sets: recommendedSets, reps: recommendedReps,
+      workSeconds: recommendedWorkSeconds, restSeconds: recommendedRestSeconds,
+      intensity: recommendedIntensity,
+    );
     if (exerciseName.trim().isEmpty) throw ArgumentError('اسم التدريب مطلوب');
     final allowed = {'قدرات بدنية عامة','قدرات بدنية خاصة','تدريبات وظيفية','مهارات فنية','تدريبات تكتيكية','استشفاء ووقاية'};
     if (!allowed.contains(category)) throw ArgumentError('تصنيف التدريب غير صحيح');
@@ -2361,7 +2619,11 @@ class AppDatabase {
         'wrestling_situation': wrestlingSituation, 'technical_focus': technicalFocus,
         'common_errors': commonErrors, 'progression': progression,
         'regression': regression, 'contraindications': contraindications,
-        'equipment': equipment, 'dosage_notes': dosageNotes, 'safety_notes': safetyNotes,
+        'equipment': equipment, 'dosage_notes': dosageNotes,
+        'recommended_sets': recommendedSets, 'recommended_reps': recommendedReps?.trim(),
+        'recommended_work_seconds': recommendedWorkSeconds, 'recommended_rest_seconds': recommendedRestSeconds,
+        'recommended_intensity': recommendedIntensity,
+        'safety_notes': safetyNotes,
         'source_title': sourceTitle, 'source_author': sourceAuthor,
         'source_year': sourceYear, 'source_page': sourcePage, 'source_url': sourceUrl,
         'review_status': 'needs_review',
@@ -2384,21 +2646,19 @@ class AppDatabase {
 
   Future<int> addExerciseToSession({
     required int sessionId, required int exerciseId, required int orderIndex,
-    String? objectiveLink, int? sets, String? reps, int? workSeconds,
-    int? restSeconds, String? intensity, String? coachNotes,
+    String? objectiveLink, String section = 'الجزء الرئيسي', int? sets, String? reps, int? workSeconds,
+    int? restSeconds, int? allocatedSeconds, String? intensity, String? coachNotes,
   }) async {
     final db = await database;
     final exercise = await db.query('exercise_library',
-      columns: ['id','review_status'], where: 'id = ?', whereArgs: [exerciseId], limit: 1);
-    if (exercise.isEmpty || exercise.first['review_status'] != 'coach_approved') {
-      throw StateError('لا يمكن ربط تدريب بالوحدة قبل اعتماد المدرب له');
-    }
+      columns: ['id'], where: 'id = ?', whereArgs: [exerciseId], limit: 1);
+    if (exercise.isEmpty) throw StateError('التدريب غير موجود في المكتبة');
     return db.transaction((txn) async {
       final result = await txn.insert('session_exercises', {
         'session_id': sessionId, 'exercise_id': exerciseId, 'order_index': orderIndex,
-        'objective_link': objectiveLink, 'sets': sets, 'reps': reps,
+        'section': section, 'objective_link': objectiveLink, 'sets': sets, 'reps': reps,
         'work_seconds': workSeconds, 'rest_seconds': restSeconds,
-        'intensity': intensity, 'coach_notes': coachNotes,
+        'allocated_seconds': allocatedSeconds, 'intensity': intensity, 'coach_notes': coachNotes,
         'created_at': DateTime.now().toIso8601String(),
       }, conflictAlgorithm: ConflictAlgorithm.replace);
       await _invalidateSessionReview(txn, sessionId);
@@ -2419,7 +2679,7 @@ class AppDatabase {
         FROM session_exercises se
         JOIN exercise_library e ON e.id = se.exercise_id
         WHERE se.session_id = ?
-        ORDER BY se.order_index ASC, se.id ASC
+        ORDER BY CASE se.section WHEN 'الإحماء' THEN 0 WHEN 'الجزء الرئيسي' THEN 1 WHEN 'التهدئة' THEN 2 ELSE 3 END, se.order_index ASC, se.id ASC
       ''', [sessionId]);
 
   /// Assigns an already approved unit exercise to specific athletes using
@@ -2433,17 +2693,13 @@ class AppDatabase {
     final db = await database;
     await db.transaction((txn) async {
       final linked = await txn.rawQuery('''
-        SELECT se.id, se.session_id, s.program_id, e.review_status
+        SELECT se.id, se.session_id, s.program_id
         FROM session_exercises se
         JOIN training_sessions s ON s.id = se.session_id
-        JOIN exercise_library e ON e.id = se.exercise_id
         WHERE se.id = ? LIMIT 1
       ''', [sessionExerciseId]);
       if (linked.isEmpty) throw StateError('التدريب المرتبط بالوحدة غير موجود');
       final row = linked.first;
-      if (row['review_status'] != 'coach_approved') {
-        throw StateError('لا يمكن تخصيص تدريب غير معتمد من المدرب');
-      }
       final sessionId = row['session_id'] as int;
       final programId = row['program_id'] as int;
 
@@ -2492,7 +2748,7 @@ class AppDatabase {
   ''', [sessionExerciseId]);
 
   Future<int> updateSessionExercise(int id, {
-    required String objectiveLink, int? sets, String? reps,
+    required String objectiveLink, String section = 'الجزء الرئيسي', int? sets, String? reps,
     int? workSeconds, int? restSeconds, String? intensity,
     String? coachNotes,
   }) async {
@@ -2506,7 +2762,7 @@ class AppDatabase {
       final rows = await txn.query('session_exercises', columns: ['session_id'], where: 'id = ?', whereArgs: [id], limit: 1);
       if (rows.isEmpty) return 0;
       final result = await txn.update('session_exercises', {
-        'objective_link': objectiveLink.trim(), 'sets': sets, 'reps': reps?.trim(),
+        'section': section, 'objective_link': objectiveLink.trim(), 'sets': sets, 'reps': reps?.trim(),
         'work_seconds': workSeconds, 'rest_seconds': restSeconds,
         'intensity': intensity?.trim(), 'coach_notes': coachNotes?.trim(),
       }, where: 'id = ?', whereArgs: [id]);
@@ -2715,7 +2971,7 @@ class AppDatabase {
       ..remove('completed')
       ..remove('actual_rpe');
     final exercises = await txn.rawQuery('''
-      SELECT se.id, se.exercise_id, se.order_index, se.objective_link,
+      SELECT se.id, se.exercise_id, se.order_index, se.section, se.objective_link,
              se.sets, se.reps, se.work_seconds, se.rest_seconds,
              se.intensity, se.coach_notes,
              e.exercise_name, e.category, e.description, e.execution_steps,
@@ -2727,7 +2983,7 @@ class AppDatabase {
       FROM session_exercises se
       JOIN exercise_library e ON e.id = se.exercise_id
       WHERE se.session_id = ?
-      ORDER BY se.order_index ASC, se.id ASC
+      ORDER BY CASE se.section WHEN 'الإحماء' THEN 0 WHEN 'الجزء الرئيسي' THEN 1 WHEN 'التهدئة' THEN 2 ELSE 3 END, se.order_index ASC, se.id ASC
     ''', [sessionId]);
     final individualAssignments = await txn.rawQuery('''
       SELECT sea.id, sea.session_exercise_id, sea.session_id, sea.program_id,
@@ -2941,13 +3197,17 @@ class AppDatabase {
     required String objective, required int durationMinutes, required String intensity,
     String? warmup, required String mainContent, String? cooldown, String? notes,
     int? warmupMinutes, int? mainMinutes, int? cooldownMinutes,
+    double? targetRpe,
   }) async {
+    if (targetRpe != null && (targetRpe < 0 || targetRpe > 10)) {
+      throw ArgumentError('RPE المستهدف يجب أن يكون بين 0 و10');
+    }
     final db = await database;
     return db.transaction((txn) async {
       final id = await txn.insert('training_sessions', {
         'program_id': programId, 'session_date': sessionDate, 'phase': phase,
         'objective': objective.trim(), 'duration_minutes': durationMinutes,
-        'intensity': intensity, 'warmup': warmup, 'main_content': mainContent.trim(),
+        'intensity': intensity, 'target_rpe': targetRpe, 'warmup': warmup, 'main_content': mainContent.trim(),
         'cooldown': cooldown, 'warmup_minutes': warmupMinutes,
         'main_minutes': mainMinutes, 'cooldown_minutes': cooldownMinutes,
         'notes': notes, 'created_at': DateTime.now().toIso8601String(),
@@ -2972,7 +3232,11 @@ class AppDatabase {
     int? warmupMinutes,
     int? mainMinutes,
     int? cooldownMinutes,
+    double? targetRpe,
   }) async {
+    if (targetRpe != null && (targetRpe < 0 || targetRpe > 10)) {
+      throw ArgumentError('RPE المستهدف يجب أن يكون بين 0 و10');
+    }
     if (objective.trim().isEmpty || mainContent.trim().isEmpty || durationMinutes <= 0) {
       throw ArgumentError('الهدف والمحتوى الرئيسي والزمن الصحيح للوحدة مطلوبون');
     }
@@ -2984,6 +3248,7 @@ class AppDatabase {
         'objective': objective.trim(),
         'duration_minutes': durationMinutes,
         'intensity': intensity,
+        'target_rpe': targetRpe,
         'warmup': warmup?.trim(),
         'main_content': mainContent.trim(),
         'cooldown': cooldown?.trim(),
@@ -2997,6 +3262,32 @@ class AppDatabase {
         await _invalidateSessionReview(txn, id);
       }
       return result;
+    });
+  }
+
+  /// Applies a future unit intensity only after explicit coach confirmation.
+  /// The change invalidates its previous approval so the coach reviews the revised load.
+  Future<int> updateTrainingSessionIntensity({
+    required int id,
+    required String intensity,
+    String? coachNote,
+  }) async {
+    if (!{'منخفضة','متوسطة','مرتفعة','قصوى'}.contains(intensity)) {
+      throw ArgumentError('شدة الحمل المختارة غير صحيحة');
+    }
+    final db = await database;
+    return db.transaction((txn) async {
+      final rows = await txn.query('training_sessions',
+        columns: ['notes'], where: 'id = ?', whereArgs: [id], limit: 1);
+      if (rows.isEmpty) throw StateError('الوحدة التدريبية التالية غير موجودة');
+      final oldNotes = rows.first['notes']?.toString().trim() ?? '';
+      final newNotes = [oldNotes, if (coachNote != null && coachNote.trim().isNotEmpty) coachNote.trim()].where((v) => v.isNotEmpty).join('\\n');
+      final changed = await txn.update('training_sessions', {
+        'intensity': intensity,
+        'notes': newNotes.isEmpty ? null : newNotes,
+      }, where: 'id = ?', whereArgs: [id]);
+      if (changed > 0) await _invalidateSessionReview(txn, id);
+      return changed;
     });
   }
 
@@ -3167,30 +3458,79 @@ class AppDatabase {
       return db.update('training_sessions', {'completed': 0},
         where: 'id = ?', whereArgs: [id]);
     }
-    final result = await db.transaction((txn) async {
-      final rows = await txn.query('training_sessions',
-        columns: ['program_id','review_status'],
+    return db.transaction((txn) async {
+      final sessions = await txn.query('training_sessions',
+        columns: ['duration_minutes','warmup_minutes','main_minutes','cooldown_minutes'],
         where: 'id = ?', whereArgs: [id], limit: 1);
-      if (rows.isEmpty) throw StateError('الوحدة التدريبية غير موجودة');
-      final programId = rows.first['program_id'] as int;
-      final program = await txn.query('training_programs',
-        columns: ['review_status'],
-        where: 'id = ?', whereArgs: [programId], limit: 1);
-      if (program.isEmpty || program.first['review_status'] != 'approved' ||
-          rows.first['review_status'] != 'approved') {
-        throw StateError('لا يمكن تسجيل تنفيذ الوحدة قبل اعتماد البرنامج والوحدة من المدرب');
+      if (sessions.isEmpty) throw StateError('الوحدة التدريبية غير موجودة');
+      final unit = sessions.first;
+      final exercises = await txn.query('session_exercises',
+        columns: ['section','sets','reps','work_seconds','rest_seconds','intensity'],
+        where: 'session_id = ?', whereArgs: [id]);
+      if (exercises.isEmpty) {
+        throw StateError('لا يمكن تسجيل التنفيذ: أضف تدريبات فعلية إلى الوحدة أولاً.');
       }
-      if (!await _approvalSnapshotsMatch(txn, programId, id)) {
-        await _invalidateSessionReview(txn, id);
-        return -1;
+      var totalExerciseSeconds = 0;
+      final sectionSeconds = <String,int>{'الإحماء':0,'الجزء الرئيسي':0,'التهدئة':0};
+      final sectionCounts = <String,int>{'الإحماء':0,'الجزء الرئيسي':0,'التهدئة':0};
+      for (final exercise in exercises) {
+        final sets = (exercise['sets'] as num?)?.toInt();
+        final work = (exercise['work_seconds'] as num?)?.toInt();
+        final rest = (exercise['rest_seconds'] as num?)?.toInt();
+        final reps = exercise['reps']?.toString().trim() ?? '';
+        final intensity = exercise['intensity']?.toString().trim() ?? '';
+        if (sets == null || sets < 1 || work == null || work < 1 ||
+            rest == null || rest < 0 || reps.isEmpty || intensity.isEmpty) {
+          throw StateError('استكمل جرعة كل تدريب: المجموعات والتكرارات وزمن العمل والراحة والشدة.');
+        }
+        final exerciseSeconds = sets * work + (sets - 1) * rest;
+        totalExerciseSeconds += exerciseSeconds;
+        final section = exercise['section']?.toString() ?? 'الجزء الرئيسي';
+        sectionSeconds[section] = (sectionSeconds[section] ?? 0) + exerciseSeconds;
+        sectionCounts[section] = (sectionCounts[section] ?? 0) + 1;
+      }
+      final targetSeconds = ((unit['duration_minutes'] as num).toInt()) * 60;
+      final segmentFields = <String,String>{
+        'الإحماء':'warmup_minutes',
+        'الجزء الرئيسي':'main_minutes',
+        'التهدئة':'cooldown_minutes',
+      };
+      final segmentValues = segmentFields.map((section, field) =>
+        MapEntry(section, (unit[field] as num?)?.toInt()));
+      final hasAnySegment = segmentValues.values.any((value) => value != null);
+      var effectiveSeconds = totalExerciseSeconds;
+      if (hasAnySegment) {
+        if (segmentValues.values.any((value) => value == null || value! <= 0)) {
+          throw StateError('يجب تحديد أزمنة الإحماء والرئيسي والتهدئة جميعًا أو ترك التوزيع الزمني كله فارغًا.');
+        }
+        final plannedTotal = segmentValues.values.fold<int>(0, (sum, value) => sum + value! * 60);
+        if (plannedTotal != targetSeconds) {
+          throw StateError('مجموع أزمنة أجزاء الوحدة لا يساوي الزمن الكلي للوحدة.');
+        }
+        for (final entry in segmentValues.entries) {
+          final section = entry.key;
+          final expectedSeconds = entry.value! * 60;
+          final count = sectionCounts[section] ?? 0;
+          if (count > 0) {
+            if (sectionSeconds[section] != expectedSeconds) {
+              throw StateError('زمن تدريبات ${section} لا يساوي الزمن المحدد لهذا الجزء.');
+            }
+          } else if (section == 'الجزء الرئيسي') {
+            throw StateError('أضف تدريبًا واحدًا على الأقل للجزء الرئيسي.');
+          } else {
+            // Warm-up and cool-down may remain as detailed timed prescriptions
+            // in the unit text; their allocated minutes still count toward the unit.
+            effectiveSeconds += expectedSeconds;
+          }
+        }
+      }
+      if (effectiveSeconds != targetSeconds) {
+        final gap = (targetSeconds - effectiveSeconds).abs();
+        throw StateError('الزمن المحسوب للوحدة ${effectiveSeconds ~/ 60} د و${effectiveSeconds % 60} ث، بينما الزمن المطلوب ${targetSeconds ~/ 60} د. الفرق $gap ثانية. عدّل الجرعات حتى يتطابقا تمامًا.');
       }
       return txn.update('training_sessions', {'completed': 1},
         where: 'id = ?', whereArgs: [id]);
     });
-    if (result == -1) {
-      throw StateError('تغير محتوى البرنامج أو الوحدة بعد المراجعة؛ أُلغي الاعتماد ويلزم إعادة مراجعة المدرب.');
-    }
-    return result;
   }
 
   Future<int> deleteTrainingSession(int id) async {
@@ -3220,49 +3560,39 @@ class AppDatabase {
     if (actualDurationMinutes <= 0) throw ArgumentError('مدة الوحدة الفعلية يجب أن تكون أكبر من صفر');
     final db = await database;
     final now = DateTime.now().toIso8601String();
-    final result = await db.transaction((txn) async {
+    return db.transaction((txn) async {
       final sessions = await txn.rawQuery('''
-        SELECT s.review_status AS session_status,
-               s.completed AS completed,
-               s.program_id AS program_id,
-               p.review_status AS program_status,
-               EXISTS(
-                 SELECT 1 FROM training_program_athletes pa
-                 WHERE pa.program_id = s.program_id AND pa.athlete_id = ?
-               ) AS athlete_is_rostered
-        FROM training_sessions s
-        JOIN training_programs p ON p.id = s.program_id
-        WHERE s.id = ? LIMIT 1
+        SELECT s.completed AS completed,
+          EXISTS(SELECT 1 FROM training_program_athletes pa
+            WHERE pa.program_id = s.program_id AND pa.athlete_id = ?) AS athlete_is_rostered
+        FROM training_sessions s WHERE s.id = ? LIMIT 1
       ''', [athleteId, sessionId]);
       if (sessions.isEmpty) throw StateError('الوحدة التدريبية غير موجودة');
       final session = sessions.first;
       if ((session['athlete_is_rostered'] as int? ?? 0) != 1) {
         throw StateError('هذا المصارع غير مسجل ضمن قائمة مصارعي البرنامج المرتبط بهذه الوحدة');
       }
-      if (session['program_status'] != 'approved' || session['session_status'] != 'approved') {
-        throw StateError('لا يمكن تسجيل الحمل قبل اعتماد البرنامج والوحدة من المدرب');
-      }
       if ((session['completed'] as int? ?? 0) != 1) {
-        throw StateError('يجب تسجيل الوحدة كمكتملة بعد تنفيذها قبل إدخال الحمل التدريبي');
-      }
-      if (!await _approvalSnapshotsMatch(txn, session['program_id'] as int, sessionId)) {
-        await _invalidateSessionReview(txn, sessionId);
-        return -1;
+        throw StateError('سجل الوحدة كمكتملة بعد تنفيذها قبل إدخال الحمل التدريبي');
       }
       return txn.insert('training_load_records', {
-        'session_id': sessionId,
-        'athlete_id': athleteId,
-        'rpe': rpe,
+        'session_id': sessionId, 'athlete_id': athleteId, 'rpe': rpe,
         'actual_duration_minutes': actualDurationMinutes,
-        'session_load': rpe * actualDurationMinutes,
-        'notes': notes,
+        'session_load': rpe * actualDurationMinutes, 'notes': notes,
         'recorded_at': now,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
     });
-    if (result == -1) {
-      throw StateError('محتوى البرنامج أو الوحدة تغير بعد الاعتماد؛ أُلغي الاعتماد ويلزم إعادة المراجعة قبل تسجيل الحمل.');
-    }
-    return result;
+  }
+
+  /// Returns the recorded RPE and internal load for every athlete in one unit.
+  Future<List<Map<String, Object?>>> getSessionTrainingLoads(int sessionId) async {
+    return (await database).rawQuery('''
+      SELECT l.*, a.name AS athlete_name
+      FROM training_load_records l
+      JOIN athletes a ON a.id = l.athlete_id
+      WHERE l.session_id = ?
+      ORDER BY a.name COLLATE NOCASE
+    ''', [sessionId]);
   }
 
   Future<List<Map<String, Object?>>> getAthleteTrainingLoads(int athleteId, {int limit = 30}) async {
@@ -3445,5 +3775,84 @@ class AppDatabase {
       whereArgs: [athleteId],
       orderBy: 'recorded_at DESC',
     );
+  }
+
+  /// Returns only measurements explicitly recorded for this exact program.
+  Future<List<Map<String, Object?>>> getProgramTestRecords(int programId) async =>
+      (await database).rawQuery('''
+        SELECT ptr.*, a.name AS athlete_name
+        FROM program_test_records ptr
+        JOIN athletes a ON a.id = ptr.athlete_id
+        WHERE ptr.program_id = ?
+        ORDER BY a.name COLLATE NOCASE, ptr.test_name COLLATE NOCASE,
+          CASE ptr.measurement_stage WHEN 'pre' THEN 0 ELSE 1 END
+      ''', [programId]);
+
+  /// Saves or replaces one stage for a test within a program/athlete pair.
+  /// Post measurements require a program-specific baseline for that same test.
+  Future<int> saveProgramTestRecord({
+    required int programId,
+    required int athleteId,
+    required String testKey,
+    required String testName,
+    required String measurementStage,
+    required double resultValue,
+    required String unit,
+    required String direction,
+    required String measuredAt,
+    String? notes,
+  }) async {
+    if (testKey.trim().isEmpty || testName.trim().isEmpty || unit.trim().isEmpty) {
+      throw ArgumentError('اسم الاختبار ووحدة القياس ومفتاح الاختبار مطلوبة');
+    }
+    if (!{'pre', 'post'}.contains(measurementStage)) {
+      throw ArgumentError('مرحلة القياس غير صحيحة');
+    }
+    if (!{'higher', 'lower', 'neutral'}.contains(direction)) {
+      throw ArgumentError('اتجاه التحسن غير صحيح');
+    }
+    if (!resultValue.isFinite || resultValue < 0) {
+      throw ArgumentError('قيمة القياس يجب أن تكون رقمًا غير سالب');
+    }
+    final db = await database;
+    return db.transaction((txn) async {
+      final linked = await txn.query('training_program_athletes',
+        columns: ['athlete_id'],
+        where: 'program_id = ? AND athlete_id = ?',
+        whereArgs: [programId, athleteId], limit: 1);
+      if (linked.isEmpty) {
+        throw StateError('المصارع غير مرتبط بهذا البرنامج التدريبي');
+      }
+      if (measurementStage == 'post') {
+        final baseline = await txn.query('program_test_records',
+          columns: ['id', 'unit', 'direction'],
+          where: 'program_id = ? AND athlete_id = ? AND test_key = ? AND measurement_stage = ?',
+          whereArgs: [programId, athleteId, testKey.trim(), 'pre'], limit: 1);
+        if (baseline.isEmpty) {
+          throw StateError('سجل القياس القبلي لهذا الاختبار داخل البرنامج أولاً');
+        }
+        if (baseline.first['unit']?.toString() != unit.trim()) {
+          throw StateError('يجب أن تتطابق وحدة القياس البعدي مع القياس القبلي');
+        }
+        if (baseline.first['direction']?.toString() != direction) {
+          throw StateError('يجب أن يتطابق اتجاه التحسن مع تعريف الاختبار في القياس القبلي');
+        }
+      }
+      final now = DateTime.now().toIso8601String();
+      return txn.insert('program_test_records', {
+        'program_id': programId,
+        'athlete_id': athleteId,
+        'test_key': testKey.trim(),
+        'test_name': testName.trim(),
+        'measurement_stage': measurementStage,
+        'result_value': resultValue,
+        'unit': unit.trim(),
+        'direction': direction,
+        'measured_at': measuredAt,
+        'notes': notes?.trim(),
+        'created_at': now,
+        'updated_at': now,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    });
   }
 }

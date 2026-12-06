@@ -1,27 +1,35 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'screens/home_screen.dart';
-import 'screens/onboarding_screen.dart';
-import 'screens/wac_cinematic_splash_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final preferences = await SharedPreferences.getInstance();
-  final showIntroduction =
-      !(preferences.getBool('wac_introduction_completed') ?? false);
-  runApp(WrestlingAiCoachApp(showIntroduction: showIntroduction));
+  runApp(const WrestlingAiCoachApp());
 }
 
 class WrestlingAiCoachApp extends StatelessWidget {
-  final bool showIntroduction;
-  const WrestlingAiCoachApp({super.key, required this.showIntroduction});
+  const WrestlingAiCoachApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    const navy = Color(0xFF0B1730);
-    const blue = Color(0xFF087CFF);
-    const red = Color(0xFFFF3B30);
+    const navy = Color(0xFF14243A);
+    const blue = Color(0xFF2563EB);
+    const teal = Color(0xFF0D9488);
+    const amber = Color(0xFFF59E0B);
+    const canvas = Color(0xFFF4F7FB);
+    const border = Color(0xFFE5EAF2);
+
+    final colorScheme = ColorScheme.fromSeed(
+      seedColor: blue,
+      brightness: Brightness.light,
+    ).copyWith(
+      primary: blue,
+      secondary: teal,
+      tertiary: amber,
+      surface: Colors.white,
+      onSurface: navy,
+    );
+
     return MaterialApp(
       title: 'WAC - Wrestling AI Coach',
       debugShowCheckedModeBanner: false,
@@ -30,38 +38,84 @@ class WrestlingAiCoachApp extends StatelessWidget {
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: ThemeData(
         useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: blue,
-          brightness: Brightness.light,
-        ).copyWith(
-          primary: blue,
-          secondary: red,
-          tertiary: const Color(0xFFFFA51F),
-        ),
-        scaffoldBackgroundColor: const Color(0xFFF2F5FA),
+        colorScheme: colorScheme,
+        scaffoldBackgroundColor: canvas,
         appBarTheme: const AppBarTheme(
-          backgroundColor: navy,
-          foregroundColor: Colors.white,
+          backgroundColor: Colors.white,
+          foregroundColor: navy,
           centerTitle: true,
           elevation: 0,
+          scrolledUnderElevation: 1,
+          surfaceTintColor: Colors.white,
+          titleTextStyle: TextStyle(
+            color: navy,
+            fontSize: 18,
+            fontWeight: FontWeight.w800,
+          ),
+          iconTheme: IconThemeData(color: navy),
         ),
         cardTheme: CardThemeData(
           color: Colors.white,
-          elevation: 1.5,
+          elevation: 0.6,
+          shadowColor: const Color(0xFF14243A).withValues(alpha: .06),
           margin: EdgeInsets.zero,
+          surfaceTintColor: Colors.white,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(18),
+            side: const BorderSide(color: border, width: .8),
           ),
         ),
-        inputDecorationTheme: const InputDecorationTheme(
-          border: OutlineInputBorder(),
+        inputDecorationTheme: InputDecorationTheme(
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: border),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: border),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: blue, width: 1.6),
+          ),
           filled: true,
           fillColor: Colors.white,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            backgroundColor: blue,
+            foregroundColor: Colors.white,
+            minimumSize: const Size(48, 48),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            textStyle: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+        ),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: blue,
+            minimumSize: const Size(46, 46),
+            side: const BorderSide(color: Color(0xFFCBD8EA)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+        ),
+        dividerTheme: const DividerThemeData(
+          color: border,
+          thickness: .8,
+          space: 1,
+        ),
+        snackBarTheme: SnackBarThemeData(
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
         ),
       ),
-      home: WacCinematicSplashScreen(
-        destination: showIntroduction ? const OnboardingScreen() : const HomeScreen(),
-      ),
+      home: const HomeScreen(),
     );
   }
 }

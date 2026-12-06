@@ -61,14 +61,14 @@ class WrestlingLoadDosageEngine {
       preferredSets = preferredSets.clamp(1, 2).toInt();
       if (isSpeedPower) preferredRest = preferredRest < 60 ? 60 : preferredRest;
     }
-    if (unitIntensity == 'قصوى' && isYouth &&
+    if ((unitIntensity == 'أقصى' || unitIntensity == 'قصوى') && isYouth &&
         (averageExperienceYears == null || averageExperienceYears < 3)) {
       intensity = 'مرتفعة (خفض تلقائي لعدم كفاية بيانات الخبرة/الجاهزية)';
-    } else if (unitIntensity == 'قصوى') {
+    } else if (unitIntensity == 'أقصى' || unitIntensity == 'قصوى') {
       intensity = isYouth ? 'مرتفعة (مقيدة للفئة السنية)' : 'قصوى مقترحة';
-    } else if (unitIntensity == 'مرتفعة') {
+    } else if (unitIntensity == 'عالي' || unitIntensity == 'مرتفعة') {
       intensity = isYouth ? 'متوسطة إلى مرتفعة' : 'مرتفعة مقترحة';
-    } else if (unitIntensity == 'متوسطة') {
+    } else if (unitIntensity == 'متوسط' || unitIntensity == 'متوسطة') {
       intensity = 'متوسطة مقترحة';
     } else {
       intensity = 'منخفضة مقترحة';

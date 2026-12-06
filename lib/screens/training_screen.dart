@@ -1378,8 +1378,32 @@ class _TrainingScreenState extends State<TrainingScreen> {
                   if (exSnap.connectionState != ConnectionState.done) return const LinearProgressIndicator();
                   if (exSnap.hasError) return Text('تعذر تحميل تدريبات الوحدة: ${exSnap.error}');
                   final attached = exSnap.data ?? [];
+                  Widget sectionTable(String section) {
+                    final rows = attached.where((item) => (item['section']?.toString() ?? 'الجزء الرئيسي') == section).toList();
+                    if (rows.isEmpty) return const SizedBox.shrink();
+                    return Card(margin: const EdgeInsets.symmetric(vertical: 3), child: ExpansionTile(
+                      title: Text('جدول $section (${rows.length} تدريب)'),
+                      children: [SingleChildScrollView(scrollDirection: Axis.horizontal, child: DataTable(
+                        columnSpacing: 14,
+                        columns: const [DataColumn(label: Text('التدريب')), DataColumn(label: Text('التصنيف')), DataColumn(label: Text('الزمن')), DataColumn(label: Text('الشدة'))],
+                        rows: rows.map((item) {
+                          final seconds = (item['allocated_seconds'] as num?)?.toInt();
+                          final time = seconds == null ? '—' : '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')} د';
+                          return DataRow(cells: [
+                            DataCell(Text(item['exercise_name']?.toString() ?? '—')),
+                            DataCell(Text(item['category']?.toString() ?? '—')),
+                            DataCell(Text(time)),
+                            DataCell(Text(item['intensity']?.toString() ?? '—')),
+                          ]);
+                        }).toList(),
+                      ))],
+                    ));
+                  }
                   return Padding(padding:const EdgeInsets.fromLTRB(12,0,12,8),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
                     if(attached.isNotEmpty) _unitExerciseSummary(attached, u),
+                    sectionTable('الإحماء'),
+                    sectionTable('الجزء الرئيسي'),
+                    sectionTable('التهدئة'),
                     if(attached.isEmpty) Card(
                       child: ListTile(
                         leading: const Icon(Icons.info_outline, color: Colors.deepOrange),
@@ -1387,7 +1411,10 @@ class _TrainingScreenState extends State<TrainingScreen> {
                         subtitle: const Text('افتح مكتبة التدريبات وأضف التدريبات المناسبة، ثم أكمل الجرعات حتى يتطابق زمنها مع زمن الوحدة.'),
                       ),
                     ),
-                    if(attached.isNotEmpty) ...attached.asMap().entries.map((entry) {
+                    if(attached.isNotEmpty) ExpansionTile(
+                      title: const Text('تفاصيل التدريبات والجرعات — افتح التدريب لعرض بياناته'),
+                      children: [
+                      ...attached.asMap().entries.map((entry) {
                       final index = entry.key, e = entry.value;
                       return Card(margin: const EdgeInsets.symmetric(vertical: 3), child: ListTile(
                         dense:true, leading:CircleAvatar(radius:14,child:Text('${index + 1}')),
@@ -1428,6 +1455,8 @@ class _TrainingScreenState extends State<TrainingScreen> {
                         ]),
                       ));
                     }),
+                      ],
+                    ),
                     Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()=>_addExerciseToSession(u),icon:const Icon(Icons.add),label:const Text('إضافة تدريب من مكتبة التدريبات'))),
                   ]));
                 }),

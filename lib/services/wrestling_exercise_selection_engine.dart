@@ -100,13 +100,19 @@ class WrestlingExerciseSelectionEngine {
   static List<Map<String, Object?>> rankCandidates(
     List<Map<String, Object?>> candidates, {
     required String intensity,
-    String trainingMethod = 'فتري منخفض الشدة',
+    String? trainingMethod,
   }) {
     final indexed = candidates.asMap().entries.toList();
     indexed.sort((a, b) {
-      final scoreB = methodSuitabilityScore(b.value, trainingMethod: trainingMethod) * 10 +
+      final methodScoreB = trainingMethod == null
+          ? 0
+          : methodSuitabilityScore(b.value, trainingMethod: trainingMethod) * 10;
+      final methodScoreA = trainingMethod == null
+          ? 0
+          : methodSuitabilityScore(a.value, trainingMethod: trainingMethod) * 10;
+      final scoreB = methodScoreB +
           intensitySuitabilityScore(b.value, intensity: intensity);
-      final scoreA = methodSuitabilityScore(a.value, trainingMethod: trainingMethod) * 10 +
+      final scoreA = methodScoreA +
           intensitySuitabilityScore(a.value, intensity: intensity);
       final byScore = scoreB.compareTo(scoreA);
       return byScore != 0 ? byScore : a.key.compareTo(b.key);

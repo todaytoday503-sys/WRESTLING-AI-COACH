@@ -33,7 +33,8 @@ void main() {
     });
 
     test('2:1 alternates one higher unit and the two lower units', () {
-      expect(List.generate(6, (i) => at('2:1', i)),
+      expect(List.generate(6, (i) => at(
+        '2:1', i, phase: 'المرحلة الانتقالية', low: 'متوسط')),
           ['أقصى', 'متوسط', 'منخفض', 'عالي', 'متوسط', 'منخفض']);
     });
 

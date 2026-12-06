@@ -31,6 +31,7 @@ class HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(
           title: const Text('WAC'),
+          backgroundColor: Colors.white,
           actions: [
             IconButton(
               tooltip: 'تعليمات البرنامج',
@@ -57,15 +58,15 @@ class HomeScreen extends StatelessWidget {
                   begin: Alignment.topRight,
                   end: Alignment.bottomLeft,
                   colors: [
-                    Color(0xFF0B1730),
-                    Color(0xFF123B68),
-                    Color(0xFF4B1C36),
+                    Color(0xFF14243A),
+                    Color(0xFF1D4F91),
+                    Color(0xFF0D9488),
                   ],
                 ),
                 borderRadius: BorderRadius.circular(22),
                 boxShadow: [
                   BoxShadow(
-                    color: const Color(0xFF087CFF).withValues(alpha: .16),
+                    color: const Color(0xFF2563EB).withValues(alpha: .13),
                     blurRadius: 22,
                     offset: const Offset(0, 9),
                   ),
@@ -121,7 +122,18 @@ class HomeScreen extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 24),
+            const Padding(
+              padding: EdgeInsetsDirectional.only(start: 4, bottom: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('أدوات المدرب', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: Color(0xFF14243A))),
+                  SizedBox(height: 4),
+                  Text('اختر القسم الذي تريد العمل عليه', style: TextStyle(fontSize: 12.5, color: Color(0xFF718096))),
+                ],
+              ),
+            ),
             _Menu(
               icon: Icons.groups,
               title: 'إدارة المصارعين',
@@ -228,7 +240,7 @@ class HomeScreen extends StatelessWidget {
             const SizedBox(height: 18),
             const Text('WAC  •  Wrestling AI Coach',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.blueGrey)),
+                style: TextStyle(color: Color(0xFF8290A3), fontWeight: FontWeight.w600, letterSpacing: .3)),
           ],
         ),
       );
@@ -264,18 +276,64 @@ class _Menu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Card(
-        margin: const EdgeInsets.only(bottom: 11),
-        child: ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 4),
-          leading: CircleAvatar(
-            backgroundColor: const Color(0xFFEAF1FA),
-            child: Icon(icon, color: const Color(0xFF123B68)),
-          ),
-          title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
-          subtitle: Text(sub, style: const TextStyle(height: 1.35)),
-          trailing: Icon(locked ? Icons.lock_outline : Icons.chevron_left,
-              color: locked ? Colors.blueGrey : const Color(0xFF087CFF)),
+        margin: const EdgeInsets.only(bottom: 10),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
           onTap: tap,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(13, 12, 12, 12),
+            child: Row(
+              textDirection: Directionality.of(context),
+              children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: locked ? const Color(0xFFF1F4F8) : const Color(0xFFEAF1FF),
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(
+                    icon,
+                    size: 23,
+                    color: locked ? const Color(0xFF8A96A8) : const Color(0xFF2563EB),
+                  ),
+                ),
+                const SizedBox(width: 13),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          height: 1.3,
+                          fontWeight: FontWeight.w800,
+                          color: locked ? const Color(0xFF718096) : const Color(0xFF14243A),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        sub,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          height: 1.45,
+                          color: Color(0xFF718096),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Icon(
+                  locked ? Icons.lock_outline_rounded : Icons.chevron_left_rounded,
+                  size: 21,
+                  color: locked ? const Color(0xFF9AA5B4) : const Color(0xFF2563EB),
+                ),
+              ],
+            ),
+          ),
         ),
       );
 }

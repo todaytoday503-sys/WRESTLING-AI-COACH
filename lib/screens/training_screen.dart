@@ -1138,17 +1138,21 @@ class _TrainingScreenState extends State<TrainingScreen> {
         } else if (normalizedLine.isNotEmpty) { phase = normalizedLine; }
       } else { groups[active]!.add(normalizedLine); }
     }
+    final parsedRows = groups.values.any((items) => items.isNotEmpty) || phaseRows.isNotEmpty;
     return Card(margin: const EdgeInsets.symmetric(vertical: 8), child: ExpansionTile(
       initiallyExpanded: true, leading: const Icon(Icons.pie_chart_outline),
       title: const Text('التوزيع الزمني الإجمالي للبرنامج التدريبي'),
-      subtitle: const Text('جداول الدقائق والنسب حسب الأجزاء والمراحل وأنواع الإعداد'),
+      subtitle: const Text('توزيع الدقائق والنسب على أجزاء البرنامج ومراحله وأنواع الإعداد'),
       children: [Padding(padding: const EdgeInsets.fromLTRB(10, 0, 10, 12), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         for (final line in metadata) Text(line, style: const TextStyle(fontWeight: FontWeight.w600)),
-        _timeDistributionTable('أجزاء البرنامج', groups['أجزاء البرنامج']!),
-        _timeDistributionTable('المراحل التدريبية', groups['المراحل التدريبية']!),
-        _timeDistributionTable('أنواع الإعداد', groups['أنواع الإعداد']!),
-        if (phaseRows.isNotEmpty) const Padding(padding: EdgeInsets.only(top: 8), child: Text('أنواع الإعداد داخل كل مرحلة', style: TextStyle(fontWeight: FontWeight.bold))),
-        for (final entry in phaseRows.entries) _timeDistributionTable(entry.key, entry.value),
+        if (parsedRows) ...[
+          _timeDistributionTable('أجزاء البرنامج', groups['أجزاء البرنامج']!),
+          _timeDistributionTable('المراحل التدريبية', groups['المراحل التدريبية']!),
+          _timeDistributionTable('أنواع الإعداد', groups['أنواع الإعداد']!),
+          if (phaseRows.isNotEmpty) const Padding(padding: EdgeInsets.only(top: 8), child: Text('أنواع الإعداد داخل كل مرحلة', style: TextStyle(fontWeight: FontWeight.bold))),
+          for (final entry in phaseRows.entries) _timeDistributionTable(entry.key, entry.value),
+        ] else
+          _timeDistributionTable('بيانات التوزيع الزمني المحفوظة', lines),
       ]))],
     ));
   }

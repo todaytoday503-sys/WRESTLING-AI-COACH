@@ -8,9 +8,14 @@ concurrency:
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      - feature/program-execution-and-assessments
+      - fix/program-tables-rendering-454
   pull_request:
-    branches: [main]
+    branches:
+      - main
+      - feature/program-execution-and-assessments
   workflow_dispatch:
 
 jobs:

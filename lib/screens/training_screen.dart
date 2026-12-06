@@ -1041,32 +1041,77 @@ class _TrainingScreenState extends State<TrainingScreen> {
   }
 
   Map<String, String>? _timeRow(String raw) {
-    final line = raw.replaceFirst('•', '').trim();
+    var line = raw.trim();
+    line = line.replaceFirst(RegExp(r'^[•\-]+\s*'), '').trim();
     final colon = line.indexOf(':');
     if (colon < 1) return null;
+    final label = line.substring(0, colon).trim();
     final value = line.substring(colon + 1).trim();
-    final minutesEnd = value.indexOf(' دقيقة');
-    final percentStart = value.indexOf('(');
-    final percentEnd = value.indexOf(')', percentStart + 1);
-    if (minutesEnd < 1 || percentStart < 0 || percentEnd < 0) return null;
-    return {'label': line.substring(0, colon).trim(), 'minutes': value.substring(0, minutesEnd).trim(), 'percent': value.substring(percentStart + 1, percentEnd).trim()};
+    final minutesMatch = RegExp(r'([0-9٠-٩]+(?:[.,٫][0-9٠-٩]+)?)\s*دقيقة').firstMatch(value);
+    if (minutesMatch == null) return null;
+    String normalizeNumber(String input) => input
+        .replaceAll('٠','0').replaceAll('١','1').replaceAll('٢','2')
+        .replaceAll('٣','3').replaceAll('٤','4').replaceAll('٥','5')
+        .replaceAll('٦','6').replaceAll('٧','7').replaceAll('٨','8')
+        .replaceAll('٩','9').replaceAll('٫','.').replaceAll(',', '.');
+    final minutes = normalizeNumber(minutesMatch.group(1)!);
+    final percentMatch = RegExp(r'\(([^()]*)\)').firstMatch(value);
+    final percent = percentMatch?.group(1)?.trim() ?? '—';
+    if (double.tryParse(minutes) == null) return null;
+    return {'label': label, 'minutes': minutes, 'percent': percent};
   }
 
   Widget _timeDistributionTable(String title, List<String> lines) {
     final rows = lines.map(_timeRow).whereType<Map<String, String>>().toList();
-    if (rows.isEmpty) return const SizedBox.shrink();
+    if (rows.isEmpty) {
+      final raw = lines.map((line) => line.trim()).where((line) => line.isNotEmpty).toList();
+      return Card(
+        margin: const EdgeInsets.symmetric(vertical: 4),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 6),
+            Text(raw.isEmpty
+              ? 'بيانات هذا القسم غير موجودة في وصف البرنامج المحفوظ.'
+              : raw.join('\\n'),
+              textAlign: TextAlign.right),
+          ]),
+        ),
+      );
+    }
     final totalMinutes = rows.fold<double>(0, (sum, row) => sum + (double.tryParse(row['minutes'] ?? '') ?? 0));
-    rows.add({'label': 'الإجمالي', 'minutes': totalMinutes.toStringAsFixed(2), 'percent': '100%'});
-    return Card(margin: const EdgeInsets.symmetric(vertical: 4), child: Padding(
-      padding: const EdgeInsets.all(8), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
-        SingleChildScrollView(scrollDirection: Axis.horizontal, child: DataTable(
-          columnSpacing: 16,
-          columns: const [DataColumn(label: Text('البند')), DataColumn(label: Text('الدقائق')), DataColumn(label: Text('النسبة'))],
-          rows: rows.map((row) => DataRow(cells: [DataCell(Text(row['label']!)), DataCell(Text(row['minutes']!)), DataCell(Text(row['percent']!))])).toList(),
-        )),
-      ]),
-    ));
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 6),
+          ...rows.map((row) => Container(
+            margin: const EdgeInsets.symmetric(vertical: 3),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(0.45),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: Theme.of(context).dividerColor),
+            ),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                SizedBox(width: 135, child: Text(row['label']!, textAlign: TextAlign.right, softWrap: true)),
+                Text('${row['minutes']} دقيقة', style: const TextStyle(fontWeight: FontWeight.w600)),
+                Text(row['percent']!, style: const TextStyle(fontWeight: FontWeight.w600)),
+              ],
+            ),
+          )),
+          const Divider(),
+          Text('الإجمالي: ${totalMinutes.toStringAsFixed(2)} دقيقة • 100%',
+            textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.bold)),
+        ]),
+      ),
+    );
   }
 
   Widget _buildProgramTimeSummary(List<String> lines) {
@@ -1082,27 +1127,32 @@ class _TrainingScreenState extends State<TrainingScreen> {
     String? active;
     String? phase;
     for (final line in lines) {
-      final heading = headings[line];
+      final normalizedLine = line.trim();
+      final heading = headings[normalizedLine];
       if (heading != null) { active = heading; phase = null; continue; }
       if (active == null) {
-        if (line.startsWith('عدد الوحدات التدريبية:') || line.startsWith('إجمالي البرنامج:')) metadata.add(line);
+        if (normalizedLine.startsWith('عدد الوحدات التدريبية:') || normalizedLine.startsWith('إجمالي البرنامج:')) metadata.add(normalizedLine);
       } else if (active == 'داخل كل مرحلة') {
-        if (line.startsWith('•')) {
-          if (phase != null) phaseRows.putIfAbsent(phase, () => <String>[]).add(line);
-        } else if (line.trim().isNotEmpty) { phase = line.trim(); }
-      } else { groups[active]!.add(line); }
+        if (normalizedLine.startsWith('•') || normalizedLine.startsWith('-')) {
+          if (phase != null) phaseRows.putIfAbsent(phase, () => <String>[]).add(normalizedLine);
+        } else if (normalizedLine.isNotEmpty) { phase = normalizedLine; }
+      } else { groups[active]!.add(normalizedLine); }
     }
+    final parsedRows = groups.values.any((items) => items.isNotEmpty) || phaseRows.isNotEmpty;
     return Card(margin: const EdgeInsets.symmetric(vertical: 8), child: ExpansionTile(
       initiallyExpanded: true, leading: const Icon(Icons.pie_chart_outline),
       title: const Text('التوزيع الزمني الإجمالي للبرنامج التدريبي'),
-      subtitle: const Text('جداول الدقائق والنسب حسب الأجزاء والمراحل وأنواع الإعداد'),
+      subtitle: const Text('توزيع الدقائق والنسب على أجزاء البرنامج ومراحله وأنواع الإعداد'),
       children: [Padding(padding: const EdgeInsets.fromLTRB(10, 0, 10, 12), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         for (final line in metadata) Text(line, style: const TextStyle(fontWeight: FontWeight.w600)),
-        _timeDistributionTable('أجزاء البرنامج', groups['أجزاء البرنامج']!),
-        _timeDistributionTable('المراحل التدريبية', groups['المراحل التدريبية']!),
-        _timeDistributionTable('أنواع الإعداد', groups['أنواع الإعداد']!),
-        if (phaseRows.isNotEmpty) const Padding(padding: EdgeInsets.only(top: 8), child: Text('أنواع الإعداد داخل كل مرحلة', style: TextStyle(fontWeight: FontWeight.bold))),
-        for (final entry in phaseRows.entries) _timeDistributionTable(entry.key, entry.value),
+        if (parsedRows) ...[
+          _timeDistributionTable('أجزاء البرنامج', groups['أجزاء البرنامج']!),
+          _timeDistributionTable('المراحل التدريبية', groups['المراحل التدريبية']!),
+          _timeDistributionTable('أنواع الإعداد', groups['أنواع الإعداد']!),
+          if (phaseRows.isNotEmpty) const Padding(padding: EdgeInsets.only(top: 8), child: Text('أنواع الإعداد داخل كل مرحلة', style: TextStyle(fontWeight: FontWeight.bold))),
+          for (final entry in phaseRows.entries) _timeDistributionTable(entry.key, entry.value),
+        ] else
+          _timeDistributionTable('بيانات التوزيع الزمني المحفوظة', lines),
       ]))],
     ));
   }
@@ -1258,7 +1308,14 @@ class _TrainingScreenState extends State<TrainingScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('البرامج والوحدات التدريبية')),
-    floatingActionButton: FloatingActionButton.extended(onPressed:_openPlanBuilder,icon:const Icon(Icons.auto_awesome),label:const Text('إنشاء برنامج سريع')),
+    bottomNavigationBar: SafeArea(
+      minimum: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+      child: FilledButton.icon(
+        onPressed: _openPlanBuilder,
+        icon: const Icon(Icons.auto_awesome),
+        label: const Text('إنشاء برنامج سريع'),
+      ),
+    ),
     body: FutureBuilder<List<Map<String,Object?>>>(future:programs,builder:(context,snap){
       if(snap.connectionState!=ConnectionState.done)return const Center(child:CircularProgressIndicator());
       if(snap.hasError)return Center(child:Text('تعذر تحميل البرامج: ' + snap.error.toString()));
@@ -1381,26 +1438,59 @@ class _TrainingScreenState extends State<TrainingScreen> {
                   if (exSnap.connectionState != ConnectionState.done) return const LinearProgressIndicator();
                   if (exSnap.hasError) return Text('تعذر تحميل تدريبات الوحدة: ${exSnap.error}');
                   final attached = exSnap.data ?? [];
+                  String normalizeSection(Object? value) {
+                    final raw = (value?.toString() ?? '').trim().replaceAll('ـ', '');
+                    if (raw.contains('إحم') || raw.contains('احم')) return 'الإحماء';
+                    if (raw.contains('تهد')) return 'التهدئة';
+                    if (raw.contains('رئيس') || raw.contains('أساس')) return 'الجزء الرئيسي';
+                    return raw.isEmpty ? 'الجزء الرئيسي' : raw;
+                  }
                   Widget sectionTable(String section) {
-                    final rows = attached.where((item) => (item['section']?.toString() ?? 'الجزء الرئيسي') == section).toList();
-                    if (rows.isEmpty) return const SizedBox.shrink();
-                    return Card(margin: const EdgeInsets.symmetric(vertical: 3), child: ExpansionTile(
-                      title: Text('جدول $section (${rows.length} تدريب)'),
-                      children: [SingleChildScrollView(scrollDirection: Axis.horizontal, child: DataTable(
-                        columnSpacing: 14,
-                        columns: const [DataColumn(label: Text('التدريب')), DataColumn(label: Text('التصنيف')), DataColumn(label: Text('الزمن')), DataColumn(label: Text('الشدة'))],
-                        rows: rows.map((item) {
+                    final rows = attached.where((item) => normalizeSection(item['section']) == section).toList();
+                    if (rows.isEmpty) return Card(
+                      margin: const EdgeInsets.symmetric(vertical: 4),
+                      child: ListTile(
+                        dense: true,
+                        leading: const Icon(Icons.info_outline, color: Colors.blueGrey),
+                        title: Text('جدول $section'),
+                        subtitle: const Text('لا توجد تدريبات مسجلة في هذا الجزء من الوحدة.'),
+                      ),
+                    );
+                    return Card(
+                      margin: const EdgeInsets.symmetric(vertical: 4),
+                      child: ExpansionTile(
+                        initiallyExpanded: true,
+                        title: Text('جدول $section (${rows.length} تدريب)'),
+                        childrenPadding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+                        children: rows.asMap().entries.map((entry) {
+                          final item = entry.value;
                           final seconds = (item['allocated_seconds'] as num?)?.toInt();
-                          final time = seconds == null ? '—' : '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')} د';
-                          return DataRow(cells: [
-                            DataCell(Text(item['exercise_name']?.toString() ?? '—')),
-                            DataCell(Text(item['category']?.toString() ?? '—')),
-                            DataCell(Text(time)),
-                            DataCell(Text(item['intensity']?.toString() ?? '—')),
-                          ]);
+                          final time = seconds == null ? 'غير محدد' : '${seconds ~/ 60} دقيقة و${seconds % 60} ثانية';
+                          return Container(
+                            width: double.infinity,
+                            margin: const EdgeInsets.symmetric(vertical: 4),
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: Theme.of(context).colorScheme.surface,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: Theme.of(context).dividerColor),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text('${entry.key + 1}. ${item['exercise_name']?.toString() ?? 'تدريب بدون اسم'}',
+                                  textAlign: TextAlign.right,
+                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                                const SizedBox(height: 5),
+                                Text('التصنيف: ${item['category']?.toString() ?? 'غير محدد'}', textAlign: TextAlign.right),
+                                Text('الزمن المخصص: $time', textAlign: TextAlign.right),
+                                Text('الشدة: ${item['intensity']?.toString() ?? 'غير محددة'}', textAlign: TextAlign.right),
+                              ],
+                            ),
+                          );
                         }).toList(),
-                      ))],
-                    ));
+                      ),
+                    );
                   }
                   return Padding(padding:const EdgeInsets.fromLTRB(12,0,12,8),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
                     if(attached.isNotEmpty) _unitExerciseSummary(attached, u),
@@ -1419,44 +1509,84 @@ class _TrainingScreenState extends State<TrainingScreen> {
                       children: [
                       ...attached.asMap().entries.map((entry) {
                       final index = entry.key, e = entry.value;
-                      return Card(margin: const EdgeInsets.symmetric(vertical: 3), child: ListTile(
-                        dense:true, leading:CircleAvatar(radius:14,child:Text('${index + 1}')),
-                        title:Text('${e['section'] ?? 'الجزء الرئيسي'} — ${e['exercise_name']}'),
-                        subtitle:Text(
-                          [
-                            'جزء الوحدة: ${e['section'] ?? 'الجزء الرئيسي'}',
-                            'التصنيف: ${e['category'] ?? '—'}',
-                            'الموقف المصارعي: ${e['wrestling_situation']?.toString().trim().isNotEmpty == true ? e['wrestling_situation'] : 'غير محدد'}',
-                            'التركيز الفني: ${e['technical_focus']?.toString().trim().isNotEmpty == true ? e['technical_focus'] : 'غير محدد'}',
-                            'الزمن المخصص: ${e['allocated_seconds'] == null ? 'غير محدد' : '${e['allocated_seconds']} ثانية'} • الجرعة: ${e['sets'] ?? '—'} مجموعات • ${e['reps'] ?? '—'} تكرارات • عمل ${e['work_seconds'] ?? '—'} ث • راحة ${e['rest_seconds'] ?? '—'} ث • نسبة الراحة ${_restPercentage(e)?.toStringAsFixed(1) ?? '—'}% • زمن الجرعة الفعلي ${_exerciseDurationSeconds(e) == null ? 'غير مكتمل' : '${_exerciseDurationSeconds(e)} ثانية'} • شدة ${e['intensity'] ?? '—'}',
-                            if (e['objective_link']?.toString().trim().isNotEmpty == true) 'الهدف: ${e['objective_link']}',
-                            if (e['individual_athlete_names']?.toString().trim().isNotEmpty == true) 'تدريب فردي للمصارعين: ${e['individual_athlete_names']}' else 'النطاق: تدريب مشترك',
-                            if (e['execution_steps']?.toString().trim().isNotEmpty == true) 'طريقة الأداء: ${e['execution_steps']}',
-                            if (e['dosage_notes']?.toString().trim().isNotEmpty == true) 'ملاحظات الجرعة بالمكتبة: ${e['dosage_notes']}',
-                            if (e['safety_notes']?.toString().trim().isNotEmpty == true) 'السلامة: ${e['safety_notes']}',
-                            if (e['source_title']?.toString().trim().isNotEmpty == true) 'المرجع: ${e['source_title']} — ${e['source_author'] ?? ''} (${e['source_year'] ?? 'د.ت'}) — الصفحة/القسم: ${e['source_page'] ?? 'غير محدد'}',
-                          ].join('\n'),
+                      return Card(
+                        margin: const EdgeInsets.symmetric(vertical: 4),
+                        child: ExpansionTile(
+                          leading: CircleAvatar(radius: 14, child: Text('${index + 1}')),
+                          title: Text('${normalizeSection(e['section'])} — ${e['exercise_name']}'),
+                          subtitle: Text(
+                            'التصنيف: ${e['category'] ?? 'غير محدد'} • الزمن: ${e['allocated_seconds'] == null ? 'غير محدد' : '${e['allocated_seconds']} ثانية'}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+                          children: [
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: Text(
+                                [
+                                  'جزء الوحدة: ${normalizeSection(e['section'])}',
+                                  'التصنيف: ${e['category'] ?? 'غير محدد'}',
+                                  'الموقف المصارعي: ${e['wrestling_situation']?.toString().trim().isNotEmpty == true ? e['wrestling_situation'] : 'غير محدد'}',
+                                  'التركيز الفني: ${e['technical_focus']?.toString().trim().isNotEmpty == true ? e['technical_focus'] : 'غير محدد'}',
+                                  'الزمن المخصص: ${e['allocated_seconds'] == null ? 'غير محدد' : '${e['allocated_seconds']} ثانية'}',
+                                  'الجرعة: ${e['sets'] ?? '—'} مجموعات • ${e['reps'] ?? '—'} تكرارات',
+                                  'زمن العمل: ${e['work_seconds'] ?? '—'} ثانية • الراحة: ${e['rest_seconds'] ?? '—'} ثانية',
+                                  'نسبة الراحة: ${_restPercentage(e)?.toStringAsFixed(1) ?? '—'}%',
+                                  'زمن الجرعة الفعلي: ${_exerciseDurationSeconds(e) == null ? 'غير مكتمل' : '${_exerciseDurationSeconds(e)} ثانية'}',
+                                  'الشدة: ${e['intensity'] ?? 'غير محددة'}',
+                                  if (e['objective_link']?.toString().trim().isNotEmpty == true) 'الهدف: ${e['objective_link']}',
+                                  if (e['individual_athlete_names']?.toString().trim().isNotEmpty == true) 'تدريب فردي للمصارعين: ${e['individual_athlete_names']}' else 'النطاق: تدريب مشترك',
+                                  if (e['execution_steps']?.toString().trim().isNotEmpty == true) 'طريقة الأداء: ${e['execution_steps']}',
+                                  if (e['dosage_notes']?.toString().trim().isNotEmpty == true) 'ملاحظات الجرعة بالمكتبة: ${e['dosage_notes']}',
+                                  if (e['safety_notes']?.toString().trim().isNotEmpty == true) 'السلامة: ${e['safety_notes']}',
+                                  if (e['source_title']?.toString().trim().isNotEmpty == true) 'المرجع: ${e['source_title']} — ${e['source_author'] ?? ''} (${e['source_year'] ?? 'د.ت'}) — الصفحة/القسم: ${e['source_page'] ?? 'غير محدد'}',
+                                ].join('\n'),
+                                textAlign: TextAlign.right,
+                              ),
+                            ),
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: PopupMenuButton<String>(
+                                onSelected: (action) async {
+                                  if (action == 'edit') await _editSessionExercise(e);
+                                  if (action == 'individual') await _assignExerciseToAthletes(u, e);
+                                  if (action == 'up' && index > 0) await _moveSessionExercise(u, index, index - 1);
+                                  if (action == 'down' && index < attached.length - 1) await _moveSessionExercise(u, index, index + 1);
+                                  if (action == 'remove') {
+                                    final yes = await showDialog<bool>(
+                                      context: context,
+                                      builder: (ctx) => AlertDialog(
+                                        title: const Text('إزالة التدريب من الوحدة'),
+                                        content: Text('إزالة «${e['exercise_name']}» من هذه الوحدة؟ سيظل محفوظًا في المكتبة.'),
+                                        actions: [
+                                          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+                                          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('إزالة')),
+                                        ],
+                                      ),
+                                    );
+                                    if (yes == true) {
+                                      await AppDatabase.instance.removeExerciseFromSession(e['id'] as int);
+                                      if (mounted) setState(_load);
+                                    }
+                                  }
+                                },
+                                itemBuilder: (ctx) => [
+                                  const PopupMenuItem(value: 'edit', child: Text('تعديل الجرعة والهدف')),
+                                  const PopupMenuItem(value: 'individual', child: Text('تخصيص التدريب لمصارعين محددين')),
+                                  PopupMenuItem(value: 'up', enabled: index > 0, child: const Text('تحريك لأعلى')),
+                                  PopupMenuItem(value: 'down', enabled: index < attached.length - 1, child: const Text('تحريك لأسفل')),
+                                  const PopupMenuItem(value: 'remove', child: Text('إزالة من الوحدة')),
+                                ],
+                                child: const Padding(
+                                  padding: EdgeInsets.all(8),
+                                  child: Text('إجراءات التدريب'),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        trailing:PopupMenuButton<String>(onSelected:(action) async {
-                          if (action == 'edit') await _editSessionExercise(e);
-                          if (action == 'individual') await _assignExerciseToAthletes(u, e);
-                          if (action == 'up' && index > 0) await _moveSessionExercise(u,index,index-1);
-                          if (action == 'down' && index < attached.length-1) await _moveSessionExercise(u,index,index+1);
-                          if (action == 'remove') {
-                            final yes = await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
-                              title:const Text('إزالة التدريب من الوحدة'),
-                              content:Text('إزالة «${e['exercise_name']}» من هذه الوحدة؟ سيظل محفوظًا في المكتبة.'),
-                              actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('إزالة'))]));
-                            if (yes == true) { await AppDatabase.instance.removeExerciseFromSession(e['id'] as int); if(mounted)setState(_load); }
-                          }
-                        },itemBuilder:(ctx)=>[
-                          const PopupMenuItem(value:'edit',child:Text('تعديل الجرعة والهدف')),
-                          const PopupMenuItem(value:'individual',child:Text('تخصيص التدريب لمصارعين محددين')),
-                          PopupMenuItem(value:'up',enabled:index>0,child:const Text('تحريك لأعلى')),
-                          PopupMenuItem(value:'down',enabled:index<attached.length-1,child:const Text('تحريك لأسفل')),
-                          const PopupMenuItem(value:'remove',child:Text('إزالة من الوحدة')),
-                        ]),
-                      ));
+                      );
                     }),
                       ],
                     ),

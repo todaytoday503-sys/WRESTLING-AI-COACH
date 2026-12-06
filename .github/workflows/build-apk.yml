@@ -1,8 +1,6 @@
 name: Build Android APK
 
 concurrency:
-  # Keep main builds independent from pull-request builds; a PR must not
-  # cancel the release build for the main branch.
   group: android-apk-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
@@ -15,11 +13,14 @@ on:
       - feature/v457-exercise-diversity-intensity-alignment
       - feature/v458-main-exercise-intensity-diversity
       - feature/v459-flexible-intensity-and-collapsed-cards
+      - feature/v460-grouped-home-menu
   pull_request:
     branches:
       - main
       - feature/program-execution-and-assessments
       - fix/program-tables-rendering-454
+      - feature/v459-flexible-intensity-and-collapsed-cards
+      - feature/v460-grouped-home-menu
   workflow_dispatch:
 
 jobs:
@@ -86,7 +87,7 @@ jobs:
             if [ "$attempt" -lt 5 ]; then
               wait_time=$((attempt * 60))
               echo "Build failed; waiting ${wait_time} seconds before retry"
-              sleep "$wait_time"
+              sleep "${wait_time}"
             fi
           done
           exit 1

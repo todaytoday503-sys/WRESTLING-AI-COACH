@@ -1206,7 +1206,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                 // Older generated programs stored the line breaks as the
                 // two literal characters "\\n". Normalize both formats.
                 final summaryLines = timeSummary
-                    .replaceAll(r'\\n', '\n')
+                    .replaceAll(r'\n', '\n')
                     .split('\n')
                     .map((line) => line.trim())
                     .where((line) => line.isNotEmpty)

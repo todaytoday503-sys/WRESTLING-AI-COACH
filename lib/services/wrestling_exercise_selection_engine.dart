@@ -4,6 +4,20 @@ class WrestlingExerciseSelectionEngine {
   /// Rotates the starting candidate across units and separately generated
   /// programs, avoiding the previous step-size pattern that repeated the
   /// same exercises when desiredPerBlock matched the candidate-pool size.
+  static List<Map<String, Object?>> rotateCandidates(
+    List<Map<String, Object?>> candidates, {
+    required int startIndex,
+    required int count,
+  }) {
+    if (candidates.isEmpty || count <= 0) return <Map<String, Object?>>[];
+    final take = count < candidates.length ? count : candidates.length;
+    return List<Map<String, Object?>>.generate(
+      take,
+      (index) => candidates[(startIndex + index) % candidates.length],
+      growable: false,
+    );
+  }
+
   static int rotatingCandidateIndex({
     required int programSeed,
     required int unitIndex,

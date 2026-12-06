@@ -1292,7 +1292,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       final totalSeconds = sectionSeconds.values.fold<int>(0, (sum, value) => sum + value);
       final sectionReport = sectionSeconds.entries.map((e) => '${e.key}: ${_minutesText(e.value)} دقيقة (${_percentText(e.value, totalSeconds)})').join('\\n');
       final preparationReport = preparationSeconds.entries.map((e) => '${e.key}: ${_minutesText(e.value)} دقيقة (${_percentText(e.value, totalSeconds)})').join('\\n');
-      final phaseReport = phaseWeeks.keys.map((phase) => '$phase: ${_minutesText(phaseSeconds[phase] ?? 0)} دقيقة (${_percentText(phaseSeconds[phase] ?? 0, totalSeconds)})').join('\\n');
+      final phaseReport = phaseWeeks.keys.map((phase) => '$phase — ${phaseWeeks[phase]} أسبوع: ${_minutesText(phaseSeconds[phase] ?? 0)} دقيقة (${_percentText(phaseSeconds[phase] ?? 0, totalSeconds)})').join('\\n');
       final phaseTypeReport = phaseWeeks.keys.map((phase) {
         final rows = phasePreparationSeconds[phase]!.entries.map((e) =>
           '  • ${e.key}: ${_minutesText(e.value)} دقيقة (${_percentText(e.value, phaseSeconds[phase] ?? 0)})').join('\\n');
@@ -1304,6 +1304,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
         throw StateError('فشل التحقق من التطابق الحسابي لأزمنة البرنامج؛ لم تُحفظ المجاميع غير المتطابقة.');
       }
       final timeSummary = '\\n\\nالتوزيع الزمني الإجمالي للبرنامج التدريبي (بالدقائق):'
+          '\\nعدد الوحدات التدريبية: $createdUnits وحدة.'
           '\\nإجمالي البرنامج: ${_minutesText(totalSeconds)} دقيقة (${(totalSeconds / 3600).toStringAsFixed(2)} ساعة).'
           '\\nأجزاء الوحدات:\\n$sectionReport'
           '\\nأنواع الإعداد داخل الجزء الرئيسي:\\n$preparationReport'

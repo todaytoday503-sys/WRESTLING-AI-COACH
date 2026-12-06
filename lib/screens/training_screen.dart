@@ -119,7 +119,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
             final x = await showDatePicker(context: ctx, initialDate: date, firstDate: DateTime(2000), lastDate: DateTime(2100));
             if (x != null) setDialog(() => date = x);
           })),
-          DropdownButtonFormField<String>(value: phase, decoration: const InputDecoration(labelText: 'مرحلة الإعداد'), items: const ['الإعداد العام','الإعداد الخاص','ما قبل المنافسات','المنافسات','الانتقالية'].map((x) => DropdownMenuItem(value:x, child:Text(x))).toList(), onChanged:(x)=>setDialog(()=>phase=x ?? phase)),
+          DropdownButtonFormField<String>(value: phase, decoration: const InputDecoration(labelText: 'مرحلة الإعداد'), items: const ['الإعداد العام','الإعداد الخاص','ما قبل المنافسات','المنافسات','المرحلة الانتقالية'].map((x) => DropdownMenuItem(value:x, child:Text(x))).toList(), onChanged:(x)=>setDialog(()=>phase=x ?? phase)),
           TextField(controller: objective, decoration: const InputDecoration(labelText: 'الهدف الرئيسي *')),
           TextField(controller: minutes, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الزمن الكلي بالدقائق')),
           const Divider(),
@@ -173,7 +173,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
     DateTime date = DateTime.tryParse(unit['session_date']?.toString() ?? '') ?? DateTime.now();
     String phase = unit['phase']?.toString() ?? 'الإعداد العام';
     String intensity = unit['intensity']?.toString() ?? 'متوسطة';
-    const phases = ['الإعداد العام','الإعداد الخاص','ما قبل المنافسات','المنافسات','الانتقالية'];
+    const phases = ['الإعداد العام','الإعداد الخاص','ما قبل المنافسات','المنافسات','المرحلة الانتقالية'];
     const intensities = ['منخفضة','متوسطة','مرتفعة','قصوى'];
     final ok = await showDialog<bool>(context: context, builder: (ctx) =>
       StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(

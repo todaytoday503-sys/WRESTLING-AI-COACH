@@ -1,6 +1,20 @@
 /// Rule-based exercise ranking for the coach-selected unit intensity.
 /// This ranks exercise types; it does not prescribe a scientific dose.
 class WrestlingExerciseSelectionEngine {
+  /// Rotates the starting candidate across units and separately generated
+  /// programs, avoiding the previous step-size pattern that repeated the
+  /// same exercises when desiredPerBlock matched the candidate-pool size.
+  static int rotatingCandidateIndex({
+    required int programSeed,
+    required int unitIndex,
+    required int blockIndex,
+    required int withinBlockIndex,
+    required int candidateCount,
+  }) {
+    if (candidateCount <= 0) throw ArgumentError.value(candidateCount, 'candidateCount');
+    return (programSeed + unitIndex + blockIndex + withinBlockIndex) % candidateCount;
+  }
+
   static int intensitySuitabilityScore(
     Map<String, Object?> exercise, {
     required String intensity,

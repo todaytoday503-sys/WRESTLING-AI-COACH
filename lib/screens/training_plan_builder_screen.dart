@@ -130,16 +130,17 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
   }
 
   Future<Map<String, int>?> _choosePhaseDistribution(int totalWeeks) async {
+    final defaultPhaseCount = totalWeeks >= 3 ? 3 : totalWeeks;
+    final base = totalWeeks ~/ defaultPhaseCount;
+    final remainder = totalWeeks % defaultPhaseCount;
+    final defaultPhases = ['الإعداد العام', 'الإعداد الخاص', 'ما قبل المنافسات'];
     final selected = <String, bool>{
-      'الإعداد العام': true, 'الإعداد الخاص': true,
-      'ما قبل المنافسات': true, 'المنافسات': false,
-      'المرحلة الانتقالية': false,
+      for (var i = 0; i < defaultPhases.length; i++) defaultPhases[i]: i < defaultPhaseCount,
+      'المنافسات': false, 'المرحلة الانتقالية': false,
     };
-    final base = totalWeeks ~/ 3;
     final counts = <String, int>{
-      'الإعداد العام': base < 1 ? 1 : base,
-      'الإعداد الخاص': base < 1 ? 1 : base,
-      'ما قبل المنافسات': totalWeeks - (base < 1 ? 2 : base * 2),
+      for (var i = 0; i < defaultPhases.length; i++)
+        defaultPhases[i]: i < defaultPhaseCount ? base + (i < remainder ? 1 : 0) : 0,
       'المنافسات': 0, 'المرحلة الانتقالية': 0,
     };
     return showDialog<Map<String, int>>(
@@ -260,8 +261,18 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           ? 'تنمية القوة والقدرة والتحمل الخاص في مواقف المصارعة'
           : 'تطوير الربط بين الأداء البدني والمهارات الفنية الهجومية والدفاعية';
     }
+    if (phase == 'المنافسات') {
+      return sessionNumber.isEven
+          ? 'المحافظة على الجاهزية البدنية والمهارية والخططية خلال فترة المنافسات'
+          : 'تدريب مواقف تنافسية محددة مع تنظيم الحمل والاستشفاء وفق جدول المنافسات';
+    }
+    if (phase == 'المرحلة الانتقالية') {
+      return sessionNumber.isEven
+          ? 'استعادة النشاط وخفض أعباء التدريب مع المحافظة على اللياقة العامة'
+          : 'أنشطة بدنية ومهارية متنوعة منخفضة الحمل وفق حالة المصارع';
+    }
     return sessionNumber.isEven
-        ? 'تطوير كفاءة الأداء الفني والتكتيكي في مواقف قريبة من المنافسة'
+        ? 'تطوير الكفاءة الفنية والخططية في مواقف قريبة من المنافسة'
         : 'تنمية الانتقال بين الهجوم والدفاع واتخاذ القرار في مواقف المصارعة';
   }
 
@@ -909,12 +920,12 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       final weeklyMissingBlocks = <int, int>{};
       for (var week = 0; week < totalWeeks; week++) {
         final phase = _phaseForWeek(week, phaseWeeks);
-        phaseSeconds[phase] = (phaseSeconds[phase] ?? 0) + sessionsPerWeek * minutes * 60;
         final weekFocus = weeklyFocus.isEmpty ? '' : weeklyFocus[week % weeklyFocus.length];
         for (var day = 0; day < sessionsPerWeek; day++) {
           final offset = week * 7 + ((day * 7) / sessionsPerWeek).floor();
           final date = _start.add(Duration(days: offset));
           if (!date.isBefore(endDate)) continue;
+          phaseSeconds[phase] = (phaseSeconds[phase] ?? 0) + minutes * 60;
           final sessionNumber = week * sessionsPerWeek + day;
           final baseObjective = _unitObjective(unitTemplate, phase, sessionNumber);
           final objective = weekFocus.isEmpty

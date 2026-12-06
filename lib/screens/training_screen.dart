@@ -1039,6 +1039,482 @@ class _TrainingScreenState extends State<TrainingScreen> {
     ])));
   }
 
+  List<Map<String, String>> _parseTimeRows(List<String> lines) {
+    final rows = <Map<String, String>>[];
+    final expression = RegExp(r'^(.+?):\\s*([0-9]+(?:\\.[0-9]+)?) دقيقة \\(([0-9]+(?:\\.[0-9]+)?%)\\)
+    margin: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Text(
+        'تنبيه مسؤولية: المدرب المسؤول عن $scope والبرنامج يتحمل مسؤولية التأكد من ملاءمة الأهداف والتدريبات والجرعات والشدة والتوزيع الزمني للمصارعين، والالتزام بإجراءات السلامة قبل التطبيق.',
+        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.deepOrange),
+      ),
+    ),
+  );
+
+  Future<void> _programReviewDialog(Map<String,Object?> program, String action) async {
+    final coach = TextEditingController();
+    final notes = TextEditingController();
+    bool acknowledgedRead = false;
+    bool acceptedResponsibility = false;
+    final title = action == 'submit' ? 'إرسال البرنامج للمراجعة' :
+      action == 'approve' ? 'اعتماد البرنامج التدريبي' : 'رفض البرنامج التدريبي';
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setDialog) => AlertDialog(
+        title: Text(title),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: coach, onChanged: (_) => setDialog(() {}), decoration: const InputDecoration(labelText: 'اسم المدرب المسؤول *')),
+          if (action == 'approve') ...[
+            const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text(
+              'إقرار المدرب: أؤكد أنني قرأت البرنامج التدريبي وراجعت أهدافه ومراحله وخطته ووحداته التابعة، وأتحمل مسؤولية قراري باعتماده وتطبيقه.',
+              style: TextStyle(fontWeight: FontWeight.w600))),
+            CheckboxListTile(value: acknowledgedRead, controlAffinity: ListTileControlAffinity.leading,
+              contentPadding: EdgeInsets.zero, title: const Text('أقر بأنني قرأت البرنامج وراجعت جميع وحداته.'),
+              onChanged: (value) => setDialog(() => acknowledgedRead = value ?? false)),
+            CheckboxListTile(value: acceptedResponsibility, controlAffinity: ListTileControlAffinity.leading,
+              contentPadding: EdgeInsets.zero, title: const Text('أوافق على اعتماد البرنامج وأتحمل مسؤولية قرار تطبيقه.'),
+              onChanged: (value) => setDialog(() => acceptedResponsibility = value ?? false)),
+          ],
+          TextField(controller: notes, maxLines: 3,
+            onChanged: (_) => setDialog(() {}),
+            decoration: InputDecoration(labelText: action == 'reject' ? 'سبب الرفض المطلوب *' : 'ملاحظات المراجعة')),
+        ])),
+        actions: [
+          TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),
+          FilledButton(
+            onPressed: coach.text.trim().isNotEmpty &&
+                (action != 'approve' || (acknowledgedRead && acceptedResponsibility)) &&
+                (action != 'reject' || notes.text.trim().isNotEmpty)
+                ? ()=>Navigator.pop(ctx,true) : null,
+            child:Text(action == 'approve' ? 'أوافق وأعتمد البرنامج' : action == 'reject' ? 'تأكيد الرفض' : 'إرسال')),
+        ],
+      ),
+    ));
+    if (ok == true) {
+      try {
+        if (action == 'submit') {
+          await AppDatabase.instance.submitTrainingProgramForReview(program['id'] as int,
+            coachName: coach.text, notes: notes.text);
+          _message('تم إرسال البرنامج للمراجعة');
+        } else {
+          await AppDatabase.instance.reviewTrainingProgram(program['id'] as int,
+            approve: action == 'approve', coachName: coach.text,
+            acknowledgedRead: acknowledgedRead, acceptedResponsibility: acceptedResponsibility, notes: notes.text);
+          _message(action == 'approve' ? 'تم اعتماد البرنامج بعد إقرار المدرب' : 'تم تسجيل رفض البرنامج');
+        }
+        if (mounted) setState(_load);
+      } catch (e) { _message('تعذر إتمام مراجعة البرنامج: $e'); }
+    }
+    coach.dispose(); notes.dispose();
+  }
+
+  Widget _programReviewPanel(Map<String,Object?> program) {
+    final status = program['review_status']?.toString() ?? 'draft';
+    const labels = {'draft':'مسودة — لم ترسل للمراجعة',
+      'pending_review':'قيد مراجعة المدرب','approved':'معتمد من المدرب',
+      'rejected':'مرفوض — يحتاج إلى تعديل'};
+    final approvedBy = program['approved_by']?.toString();
+    final approvedAt = program['approved_at']?.toString();
+    return Card(margin: const EdgeInsets.fromLTRB(8, 8, 8, 10), child: Padding(
+      padding: const EdgeInsets.all(10), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('اعتماد البرنامج: ${labels[status] ?? status}',
+          style: const TextStyle(fontWeight: FontWeight.bold)),
+        if (status == 'approved') Text('اعتمده: ${approvedBy ?? '—'} • ${approvedAt == null ? '—' : _date(DateTime.parse(approvedAt).toLocal())}'),
+        if ((program['review_notes']?.toString().trim().isNotEmpty ?? false))
+          Text('ملاحظات: ${program['review_notes']}'),
+        Wrap(spacing: 8, runSpacing: 4, children: [
+          if (status != 'pending_review' && status != 'approved')
+            OutlinedButton.icon(onPressed:()=>_programReviewDialog(program,'submit'),
+              icon:const Icon(Icons.send),label:const Text('إرسال البرنامج للمراجعة')),
+          if (status == 'pending_review') ...[
+            FilledButton.icon(onPressed:()=>_programReviewDialog(program,'approve'),
+              icon:const Icon(Icons.verified),label:const Text('اعتماد المدرب')),
+            OutlinedButton.icon(onPressed:()=>_programReviewDialog(program,'reject'),
+              icon:const Icon(Icons.close),label:const Text('رفض')),
+          ],
+        ]),
+        _approvalHistoryPanel('program', program['id'] as int),
+        FutureBuilder<List<Map<String,Object?>>>(future:AppDatabase.instance.getTrainingProgramReviews(program['id'] as int),
+          builder:(context,snap) {
+            final history = snap.data ?? [];
+            if (history.isEmpty) return const SizedBox.shrink();
+            return ExpansionTile(tilePadding: EdgeInsets.zero,
+              title:Text('سجل مراجعة البرنامج (${history.length})'),
+              children:history.map((r)=>ListTile(dense:true,
+                title:Text('${r['action'] == 'submitted' ? 'إرسال للمراجعة' : r['action'] == 'approved' ? 'اعتماد' : r['action'] == 'rejected' ? 'رفض' : 'إلغاء اعتماد'} — ${r['coach_name']}'),
+                subtitle:Text('${r['created_at']}${(r['notes']?.toString().isNotEmpty ?? false) ? ' • ${r['notes']}' : ''}'))).toList());
+          }),
+        const Text('لا يعتمد البرنامج إلا بعد اعتماد جميع وحداته. وأي إضافة أو حذف أو إعادة مراجعة لوحدة تابعة تلغي اعتماد البرنامج تلقائيًا.',
+          style: TextStyle(fontSize:12,color:Colors.blueGrey)),
+      ]),
+    ));
+  }
+
+  Future<void> _deleteProgram(Map<String,Object?> p) async {
+    final yes = await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('حذف البرنامج'),content:Text('سيتم حذف البرنامج «' + (p['name'] as String) + '» ووحداته التابعة. هل تريد المتابعة؟'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حذف'))]));
+    if (yes == true) { await AppDatabase.instance.deleteTrainingProgram(p['id'] as int); if(mounted)setState(_load); }
+  }
+
+  Future<void> _toggle(Map<String,Object?> unit, bool value) async {
+    try {
+      await AppDatabase.instance.updateTrainingSessionStatus(unit['id'] as int, completed:value);
+      if(mounted)setState(_load);
+    } catch (e) {
+      _message(e.toString().replaceFirst('Bad state: ', ''));
+    }
+  }
+
+  Future<void> _openPlanBuilder() async {
+    final created = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => TrainingPlanBuilderScreen()),
+    );
+    if (created == true && mounted) setState(_load);
+  }
+
+  Future<void> _openDemoModels() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(builder: (_) => const DemoTrainingModelsScreen()),
+    );
+  }
+
+  Widget _demoModelsEntry() => Card(
+    child: ListTile(
+      leading: const CircleAvatar(child: Icon(Icons.science_outlined)),
+      title: const Text('النماذج التدريبية التجريبية',
+        style: TextStyle(fontWeight: FontWeight.bold)),
+      subtitle: const Text('استعرض لاعبين افتراضيين وأهدافًا وبرامج ووحدات وتدريبات مقترحة للتعرف على طريقة عمل التطبيق.'),
+      trailing: const Icon(Icons.chevron_left),
+      onTap: _openDemoModels,
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('البرامج والوحدات التدريبية')),
+    floatingActionButton: FloatingActionButton.extended(onPressed:_openPlanBuilder,icon:const Icon(Icons.auto_awesome),label:const Text('إنشاء برنامج سريع')),
+    body: FutureBuilder<List<Map<String,Object?>>>(future:programs,builder:(context,snap){
+      if(snap.connectionState!=ConnectionState.done)return const Center(child:CircularProgressIndicator());
+      if(snap.hasError)return Center(child:Text('تعذر تحميل البرامج: ' + snap.error.toString()));
+      final rows=snap.data ?? [];
+      if(rows.isEmpty)return ListView(padding:const EdgeInsets.all(12),children:[_demoModelsEntry(),const Card(child:Padding(padding:EdgeInsets.all(14),child:Text('لا توجد برامج تدريبية حقيقية مسجلة بعد. يمكنك استعراض النماذج التجريبية للتعرف على آلية التطبيق.')))]);
+      return ListView(padding:const EdgeInsets.fromLTRB(12,12,12,90),children:[
+        _demoModelsEntry(),
+        const Card(child:Padding(padding:EdgeInsets.all(12),child:Text('أنشئ البرنامج أولاً، ثم أضف وحداته وحدد المرحلة والهدف والزمن والشدة والمحتوى.'))),
+        ...rows.map((p)=>Card(child:ExpansionTile(
+          key:PageStorageKey('program-' + p['id'].toString()),
+          leading:const Icon(Icons.calendar_month),
+          title:Text(p['name'] as String,style:const TextStyle(fontWeight:FontWeight.bold)),
+          subtitle:Text('البداية: ' + _date(DateTime.parse(p['start_date'] as String).toLocal()) + ' • ' + (p['season']?.toString() ?? 'بدون موسم')),
+          childrenPadding:const EdgeInsets.fromLTRB(12,0,12,12),
+          children:[
+            if((p['objective'] as String?)?.isNotEmpty==true)
+              Builder(builder: (context) {
+                final objective = p['objective'] as String;
+                const marker = 'التوزيع الزمني الإجمالي للبرنامج التدريبي (بالدقائق):';
+                final markerIndex = objective.indexOf(marker);
+                final baseObjective = markerIndex < 0 ? objective : objective.substring(0, markerIndex).trim();
+                final timeSummary = markerIndex < 0
+                    ? ''
+                    : objective.substring(markerIndex).trim();
+                // Older generated programs stored the line breaks as the
+                // two literal characters "\\n". Normalize both formats.
+                final summaryLines = timeSummary
+                    .replaceAll(r'\n', '\n')
+                    .split('\n')
+                    .map((line) => line.trim())
+                    .where((line) => line.isNotEmpty)
+                    .toList();
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (baseObjective.isNotEmpty)
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: Text('الهدف: $baseObjective'),
+                      ),
+                    if (summaryLines.isNotEmpty) _buildProgramTimeSummary(summaryLines),
+                  ],
+                );
+              }),
+            _coachResponsibilityNotice('البرنامج التدريبي'),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () => Navigator.push(context, MaterialPageRoute(
+                  builder: (_) => ProgramAssessmentScreen(
+                    programId: p['id'] as int,
+                    programName: p['name']?.toString() ?? 'البرنامج التدريبي',
+                  ),
+                )),
+                icon: const Icon(Icons.compare_arrows),
+                label: const Text('القياسات القبلية والبعدية ومقارنة النتائج'),
+              ),
+            ),
+            TrainingCompatibilityPanel(programId: p['id'] as int),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () => Navigator.push(context, MaterialPageRoute(
+                  builder: (_) => ProgramObjectiveCoverageScreen(program: p),
+                )),
+                icon: const Icon(Icons.assessment_outlined),
+                label: const Text('متابعة أهداف البرنامج والقياسات المرتبطة'),
+              ),
+            ),
+            Row(children:[
+              Expanded(child:OutlinedButton.icon(onPressed:()=>_addSession(p),icon:const Icon(Icons.add),label:const Text('إضافة وحدة'))),
+              IconButton(tooltip:'تعديل بيانات البرنامج',onPressed:()=>_editProgram(p),icon:const Icon(Icons.edit_outlined)),
+              IconButton(tooltip:'حذف البرنامج',onPressed:()=>_deleteProgram(p),icon:const Icon(Icons.delete_outline,color:Colors.red)),
+            ]),
+            FutureBuilder<List<Map<String,Object?>>>(future:AppDatabase.instance.getTrainingSessions(p['id'] as int),builder:(context,units){
+              if(units.connectionState!=ConnectionState.done)return const LinearProgressIndicator();
+              final list=units.data ?? [];
+              if(list.isEmpty)return const Padding(padding:EdgeInsets.all(8),child:Text('لم تتم إضافة وحدات لهذا البرنامج بعد'));
+              return Column(children:[
+                if (list.isNotEmpty && list.every((unit) => (unit['completed'] as int? ?? 0) == 1))
+                  Card(
+                    color: Theme.of(context).colorScheme.primaryContainer,
+                    child: ListTile(
+                      leading: const Icon(Icons.flag_circle),
+                      title: const Text('اكتمل تنفيذ جميع وحدات البرنامج'),
+                      subtitle: const Text('انتقل إلى تسجيل القياسات البعدية ومقارنة النتائج لكل مصارع.'),
+                      trailing: const Icon(Icons.chevron_left),
+                      onTap: () => Navigator.push(context, MaterialPageRoute(
+                        builder: (_) => ProgramAssessmentScreen(
+                          programId: p['id'] as int,
+                          programName: p['name']?.toString() ?? 'البرنامج التدريبي',
+                          initialStage: 'post',
+                        ),
+                      )),
+                    ),
+                  ),
+                ...list.asMap().entries.map((unitEntry){
+                 final unitIndex = unitEntry.key;
+                 final u = unitEntry.value;
+                 final nextUnit = unitIndex + 1 < list.length ? list[unitIndex + 1] : null;
+                 return Card(child:ExpansionTile(
+                   key:PageStorageKey('unit-card-${u['id']}'),
+                   leading:CircleAvatar(child:Text('${unitIndex + 1}')),
+                   title:Text('الوحدة التدريبية رقم ${unitIndex + 1}',style:const TextStyle(fontWeight:FontWeight.bold)),
+                   subtitle:Text(_date(DateTime.parse(u['session_date'] as String).toLocal()) + ' • ' + (u['phase'] as String) + ' • الشدة: ' + (u['intensity'] as String)),
+                   children:[Column(children:[
+                ListTile(
+                  isThreeLine:true,
+                  leading:Icon((u['completed'] as int? ?? 0)==1 ? Icons.check_circle : Icons.radio_button_unchecked,color:(u['completed'] as int? ?? 0)==1 ? Colors.green : Colors.blueGrey),
+                  title:Text(_date(DateTime.parse(u['session_date'] as String).toLocal()) + ' — ' + (u['phase'] as String)),
+                  subtitle:Text((u['objective'] as String) + '\n' + u['duration_minutes'].toString() + ' دقيقة • شدة ' + (u['intensity'] as String) + '\n' + ((u['warmup_minutes'] != null && u['main_minutes'] != null && u['cooldown_minutes'] != null) ? 'الإحماء ${u['warmup_minutes']} د • الرئيسي ${u['main_minutes']} د • التهدئة ${u['cooldown_minutes']} د\n' : '') + (u['main_content'] as String)),
+                  trailing:Wrap(children:[
+                    IconButton(tooltip:'تعديل بيانات الوحدة',icon:const Icon(Icons.edit_outlined),onPressed:()=>_editSession(u)),
+                    IconButton(tooltip:'حذف الوحدة',icon:const Icon(Icons.delete_outline),onPressed:()=>AppDatabase.instance.deleteTrainingSession(u['id'] as int).then((_){if(mounted)setState(_load);})),
+                  ]),
+                ),
+                _coachResponsibilityNotice('الوحدة التدريبية'),
+                FutureBuilder<List<Map<String,Object?>>>(future:AppDatabase.instance.getSessionExercises(u['id'] as int),builder:(context, exSnap) {
+                  if (exSnap.connectionState != ConnectionState.done) return const LinearProgressIndicator();
+                  if (exSnap.hasError) return Text('تعذر تحميل تدريبات الوحدة: ${exSnap.error}');
+                  final attached = exSnap.data ?? [];
+                  return Padding(padding:const EdgeInsets.fromLTRB(12,0,12,8),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+                    if(attached.isNotEmpty) _unitExerciseSummary(attached, u),
+                    if(attached.isEmpty) Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.info_outline, color: Colors.deepOrange),
+                        title: const Text('لم تُضف تدريبات لهذه الوحدة بعد'),
+                        subtitle: const Text('افتح مكتبة التدريبات وأضف التدريبات المناسبة، ثم أكمل الجرعات حتى يتطابق زمنها مع زمن الوحدة.'),
+                      ),
+                    ),
+                    if(attached.isNotEmpty) ...attached.asMap().entries.map((entry) {
+                      final index = entry.key, e = entry.value;
+                      return Card(margin: const EdgeInsets.symmetric(vertical: 3), child: ListTile(
+                        dense:true, leading:CircleAvatar(radius:14,child:Text('${index + 1}')),
+                        title:Text('${e['section'] ?? 'الجزء الرئيسي'} — ${e['exercise_name']}'),
+                        subtitle:Text(
+                          [
+                            'جزء الوحدة: ${e['section'] ?? 'الجزء الرئيسي'}',
+                            'التصنيف: ${e['category'] ?? '—'}',
+                            'الموقف المصارعي: ${e['wrestling_situation']?.toString().trim().isNotEmpty == true ? e['wrestling_situation'] : 'غير محدد'}',
+                            'التركيز الفني: ${e['technical_focus']?.toString().trim().isNotEmpty == true ? e['technical_focus'] : 'غير محدد'}',
+                            'الزمن المخصص: ${e['allocated_seconds'] == null ? 'غير محدد' : '${e['allocated_seconds']} ثانية'} • الجرعة: ${e['sets'] ?? '—'} مجموعات • ${e['reps'] ?? '—'} تكرارات • عمل ${e['work_seconds'] ?? '—'} ث • راحة ${e['rest_seconds'] ?? '—'} ث • نسبة الراحة ${_restPercentage(e)?.toStringAsFixed(1) ?? '—'}% • زمن الجرعة الفعلي ${_exerciseDurationSeconds(e) == null ? 'غير مكتمل' : '${_exerciseDurationSeconds(e)} ثانية'} • شدة ${e['intensity'] ?? '—'}',
+                            if (e['objective_link']?.toString().trim().isNotEmpty == true) 'الهدف: ${e['objective_link']}',
+                            if (e['individual_athlete_names']?.toString().trim().isNotEmpty == true) 'تدريب فردي للمصارعين: ${e['individual_athlete_names']}' else 'النطاق: تدريب مشترك',
+                            if (e['execution_steps']?.toString().trim().isNotEmpty == true) 'طريقة الأداء: ${e['execution_steps']}',
+                            if (e['dosage_notes']?.toString().trim().isNotEmpty == true) 'ملاحظات الجرعة بالمكتبة: ${e['dosage_notes']}',
+                            if (e['safety_notes']?.toString().trim().isNotEmpty == true) 'السلامة: ${e['safety_notes']}',
+                            if (e['source_title']?.toString().trim().isNotEmpty == true) 'المرجع: ${e['source_title']} — ${e['source_author'] ?? ''} (${e['source_year'] ?? 'د.ت'}) — الصفحة/القسم: ${e['source_page'] ?? 'غير محدد'}',
+                          ].join('\n'),
+                        ),
+                        trailing:PopupMenuButton<String>(onSelected:(action) async {
+                          if (action == 'edit') await _editSessionExercise(e);
+                          if (action == 'individual') await _assignExerciseToAthletes(u, e);
+                          if (action == 'up' && index > 0) await _moveSessionExercise(u,index,index-1);
+                          if (action == 'down' && index < attached.length-1) await _moveSessionExercise(u,index,index+1);
+                          if (action == 'remove') {
+                            final yes = await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+                              title:const Text('إزالة التدريب من الوحدة'),
+                              content:Text('إزالة «${e['exercise_name']}» من هذه الوحدة؟ سيظل محفوظًا في المكتبة.'),
+                              actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('إزالة'))]));
+                            if (yes == true) { await AppDatabase.instance.removeExerciseFromSession(e['id'] as int); if(mounted)setState(_load); }
+                          }
+                        },itemBuilder:(ctx)=>[
+                          const PopupMenuItem(value:'edit',child:Text('تعديل الجرعة والهدف')),
+                          const PopupMenuItem(value:'individual',child:Text('تخصيص التدريب لمصارعين محددين')),
+                          PopupMenuItem(value:'up',enabled:index>0,child:const Text('تحريك لأعلى')),
+                          PopupMenuItem(value:'down',enabled:index<attached.length-1,child:const Text('تحريك لأسفل')),
+                          const PopupMenuItem(value:'remove',child:Text('إزالة من الوحدة')),
+                        ]),
+                      ));
+                    }),
+                    Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()=>_addExerciseToSession(u),icon:const Icon(Icons.add),label:const Text('إضافة تدريب من مكتبة التدريبات'))),
+                  ]));
+                }),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: (u['completed'] as int? ?? 0) == 1
+                              ? null
+                              : () {
+                                  _toggle(u, false);
+                                  _message('لم تُسجل الوحدة كمنفذة؛ ستظل بانتظار التنفيذ.');
+                                },
+                          icon: const Icon(Icons.pause_circle_outline),
+                          label: const Text('لا، لم تُنفذ'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: (u['completed'] as int? ?? 0) == 1 ? null : () => _toggle(u, true),
+                          icon: Icon((u['completed'] as int? ?? 0) == 1 ? Icons.check_circle : Icons.play_arrow),
+                          label: Text((u['completed'] as int? ?? 0) == 1 ? 'تم تنفيذ الوحدة' : 'نعم، تم التنفيذ'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                _unitExecutionPanel(u, nextUnit),
+              ])]));}).toList(),]);
+            }),
+          ],
+        ))),
+      ]);
+    }),
+  );
+}
+);
+    for (final raw in lines) {
+      final line = raw.replaceFirst(RegExp(r'^[•\\s]+'), '').trim();
+      final match = expression.firstMatch(line);
+      if (match != null) {
+        rows.add({'label': match.group(1)!, 'minutes': match.group(2)!, 'percent': match.group(3)!});
+      }
+    }
+    return rows;
+  }
+
+  Widget _timeDistributionTable(String title, List<Map<String, String>> rows) {
+    if (rows.isEmpty) return const SizedBox.shrink();
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 5),
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: DataTable(
+              columnSpacing: 18,
+              columns: const [
+                DataColumn(label: Text('البند')),
+                DataColumn(label: Text('الزمن (دقيقة)')),
+                DataColumn(label: Text('النسبة')),
+              ],
+              rows: rows.map((row) => DataRow(cells: [
+                DataCell(Text(row['label']!)),
+                DataCell(Text(row['minutes']!)),
+                DataCell(Text(row['percent']!)),
+              ])).toList(),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _buildProgramTimeSummary(List<String> lines) {
+    const headings = <String, String>{
+      'أجزاء الوحدات:': 'أجزاء البرنامج',
+      'أنواع الإعداد داخل الجزء الرئيسي:': 'أنواع الإعداد',
+      'المراحل التدريبية:': 'المراحل التدريبية',
+      'تصنيفات الإعداد داخل كل مرحلة:': 'الإعداد داخل كل مرحلة',
+    };
+    final groups = <String, List<String>>{for (final title in headings.values) title: <String>[]};
+    String? active;
+    final phaseRows = <String, List<String>>{};
+    String? currentPhase;
+    final metadata = <String>[];
+    for (final line in lines) {
+      final heading = headings[line];
+      if (heading != null) {
+        active = heading;
+        currentPhase = null;
+        continue;
+      }
+      if (active == null) {
+        if (line.startsWith('عدد الوحدات التدريبية:') || line.startsWith('إجمالي البرنامج:')) metadata.add(line);
+        continue;
+      }
+      if (active == 'الإعداد داخل كل مرحلة') {
+        if (line.startsWith('•')) {
+          if (currentPhase != null) phaseRows.putIfAbsent(currentPhase, () => <String>[]).add(line);
+        } else if (line.trim().isNotEmpty) {
+          currentPhase = line.trim();
+        }
+      } else {
+        groups[active]!.add(line);
+      }
+    }
+    final phaseTypeCards = phaseRows.entries.map((entry) {
+      final rows = _parseTimeRows(entry.value);
+      if (rows.isEmpty) return const SizedBox.shrink();
+      return _timeDistributionTable(entry.key, rows);
+    }).toList();
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 8),
+      child: ExpansionTile(
+        initiallyExpanded: true,
+        leading: const Icon(Icons.pie_chart_outline),
+        title: const Text('التوزيع الزمني الإجمالي للبرنامج التدريبي'),
+        subtitle: const Text('جداول الدقائق والنسب حسب أجزاء البرنامج والمراحل وأنواع الإعداد'),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              for (final line in metadata) Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Text(line, style: const TextStyle(fontWeight: FontWeight.w600)),
+              ),
+              _timeDistributionTable('أجزاء البرنامج', _parseTimeRows(groups['أجزاء البرنامج']!)),
+              _timeDistributionTable('المراحل التدريبية', _parseTimeRows(groups['المراحل التدريبية']!)),
+              _timeDistributionTable('أنواع الإعداد', _parseTimeRows(groups['أنواع الإعداد']!)),
+              if (phaseTypeCards.isNotEmpty) ...[
+                const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: Text('أنواع الإعداد داخل كل مرحلة', style: TextStyle(fontWeight: FontWeight.bold)),
+                ),
+                ...phaseTypeCards,
+              ],
+            ]),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _coachResponsibilityNotice(String scope) => Card(
     margin: const EdgeInsets.fromLTRB(10, 0, 10, 8),
     child: Padding(

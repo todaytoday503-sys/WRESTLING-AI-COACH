@@ -1194,7 +1194,36 @@ class _TrainingScreenState extends State<TrainingScreen> {
           subtitle:Text('البداية: ' + _date(DateTime.parse(p['start_date'] as String).toLocal()) + ' • ' + (p['season']?.toString() ?? 'بدون موسم')),
           childrenPadding:const EdgeInsets.fromLTRB(12,0,12,12),
           children:[
-            if((p['objective'] as String?)?.isNotEmpty==true) Align(alignment:Alignment.centerRight,child:Text('الهدف: ' + (p['objective'] as String))),
+            if((p['objective'] as String?)?.isNotEmpty==true)
+              Builder(builder: (context) {
+                final objective = p['objective'] as String;
+                const marker = 'التوزيع الزمني الإجمالي للبرنامج التدريبي (بالدقائق):';
+                final markerIndex = objective.indexOf(marker);
+                final baseObjective = markerIndex < 0 ? objective : objective.substring(0, markerIndex).trim();
+                final timeSummary = markerIndex < 0 ? '' : objective.substring(markerIndex).trim();
+                return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  if (baseObjective.isNotEmpty)
+                    Align(alignment: Alignment.centerRight, child: Text('الهدف: $baseObjective')),
+                  if (timeSummary.isNotEmpty)
+                    Card(
+                      margin: const EdgeInsets.symmetric(vertical: 8),
+                      child: ExpansionTile(
+                        leading: const Icon(Icons.pie_chart_outline),
+                        title: const Text('التوزيع الزمني الإجمالي للبرنامج التدريبي'),
+                        subtitle: const Text('إجمالي الدقائق والنسب حسب أجزاء الوحدات والمراحل وأنواع الإعداد'),
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: SelectableText(timeSummary, textAlign: TextAlign.start),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ]);
+              }),
             _coachResponsibilityNotice('البرنامج التدريبي'),
             SizedBox(
               width: double.infinity,

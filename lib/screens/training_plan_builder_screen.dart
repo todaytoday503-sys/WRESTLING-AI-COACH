@@ -643,10 +643,8 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
   }
 
   Future<void> _generate() async {
-    if (_higherIntensity == 'أقصى' && _ageGroup != 'ناشئين') {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('الشدة القصوى متاحة لفئة الناشئين فقط بعد مراجعة جاهزية كل مصارع.')));
-      return;
-    }
+    // For age groups outside the approved maximum-intensity scope, the
+    // intensity pattern automatically uses high rather than maximum units.
     final months = int.tryParse(_months.text.trim()) ?? 0;
     final sessionsPerWeek = int.tryParse(_sessions.text.trim()) ?? 0;
     final minutes = int.tryParse(_minutes.text.trim()) ?? 0;
@@ -936,6 +934,14 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       await db.setTrainingProgramAthletes(programId, selectedAthletes.map((a) => a.id!).toList());
       await db.setProgramAthleteObjectives(programId, individualDevelopmentTargets);
 
+      final experienceValues = selectedAthletes
+          .map((athlete) => athlete.trainingExperienceYears)
+          .whereType<double>()
+          .toList();
+      final averageExperienceYears = experienceValues.isEmpty
+          ? null
+          : experienceValues.reduce((a, b) => a + b) / experienceValues.length;
+
       var createdUnits = 0;
       var attachedExercises = 0;
       final sectionSeconds = <String, int>{'الإحماء': 0, 'الجزء الرئيسي': 0, 'التهدئة': 0};
@@ -962,13 +968,20 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           if (!date.isBefore(endDate)) continue;
           phaseSeconds[phase] = (phaseSeconds[phase] ?? 0) + minutes * 60;
           final sessionNumber = week * sessionsPerWeek + day;
-          final unitIntensity = TrainingIntensityPattern.intensityFor(
+          var unitIntensity = TrainingIntensityPattern.intensityFor(
             pattern: _intensityPattern,
             higherIntensity: _higherIntensity,
             lowerIntensity: _lowerIntensity,
             unitIndex: sessionNumber,
             phase: phase,
+            allowMaximum: _ageGroup == 'ناشئين',
           );
+          // Maximum intensity is not generated for young wrestlers when
+          // training experience is absent or below the configured safety gate.
+          if (unitIntensity == 'أقصى' &&
+              (averageExperienceYears == null || averageExperienceYears < 3)) {
+            unitIntensity = 'عالي';
+          }
           final baseObjective = _unitObjective(unitTemplate, phase, sessionNumber);
           final objective = weekFocus.isEmpty
               ? baseObjective
@@ -1000,10 +1013,20 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           }
           // The warm-up contains one or two genuine warm-up drills at most;
           // the cool-down normally contains one recovery drill.
+          final warmupRotation = WrestlingExerciseSelectionEngine.rotateCandidates(
+            warmupPool,
+            startIndex: programId + sessionNumber,
+            count: 2,
+          );
+          final cooldownRotation = WrestlingExerciseSelectionEngine.rotateCandidates(
+            cooldownPool,
+            startIndex: programId + sessionNumber + 1,
+            count: 1,
+          );
           final warmupChosen = _allocatePhaseTime(
-            warmupPool.take(2).toList(), warmupMinutes * 60);
+            warmupRotation, warmupMinutes * 60);
           final cooldownChosen = _allocatePhaseTime(
-            cooldownPool.take(1).toList(), cooldownMinutes * 60);
+            cooldownRotation, cooldownMinutes * 60);
           final reservedPhaseIds = <int>{
             ...warmupChosen.map((item) => item['id'] as int),
             ...cooldownChosen.map((item) => item['id'] as int),
@@ -1034,7 +1057,13 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             final phaseMultiplier = _phaseExerciseMultiplier(phase, category);
             final desiredPerBlock = basePerBlock * phaseMultiplier;
             for (var offset = 0; offset < desiredPerBlock && candidatePool.isNotEmpty; offset++) {
-              final index = (sessionNumber * desiredPerBlock + blockIndex + offset) % candidatePool.length;
+              final index = WrestlingExerciseSelectionEngine.rotatingCandidateIndex(
+                programSeed: programId,
+                unitIndex: sessionNumber,
+                blockIndex: blockIndex,
+                withinBlockIndex: offset,
+                candidateCount: candidatePool.length,
+              );
               final candidate = Map<String, Object?>.from(candidatePool[index])
                 ..['_unit_block_category'] = category
                 ..['_unit_block_purpose'] = purpose;
@@ -1119,13 +1148,6 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             ...chosen.map((exercise) => MapEntry(exercise, 'الجزء الرئيسي')),
             ...cooldownChosen.map((exercise) => MapEntry(exercise, 'التهدئة')),
           ];
-          final experienceValues = selectedAthletes
-              .map((athlete) => athlete.trainingExperienceYears)
-              .whereType<double>()
-              .toList();
-          final averageExperienceYears = experienceValues.isEmpty
-              ? null
-              : experienceValues.reduce((a, b) => a + b) / experienceValues.length;
           for (final target in doseTargets) {
             final exercise = target.key;
             final exerciseId = exercise['id'];
@@ -1162,6 +1184,42 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               !phaseDoseMatchesExactly(cooldownChosen)) {
             throw StateError('تعذر بناء جرعات تستهلك الزمن المحدد بالكامل مع احتساب العمل والراحة بين المجموعات والتكرارات؛ لم تُنشأ الوحدة بجرعات غير مكتملة. راجع عدد التدريبات أو الزمن المتاح.');
           }
+
+          // Calculate the actual main-part intensity as a time-weighted mean.
+          // Warm-up and cool-down are intentionally excluded because they have
+          // distinct physiological purposes and must remain low-load sections.
+          const intensityScores = <String, double>{
+            'منخفض': 1, 'متوسط': 2, 'عالي': 3, 'أقصى': 4,
+          };
+          var weightedIntensity = 0.0;
+          var intensityTime = 0;
+          for (final exercise in chosen) {
+            final dose = generatedDoses[exercise['id']];
+            final seconds = (exercise['allocated_seconds'] as int?) ?? 0;
+            final label = dose?['intensity']?.toString() ?? '';
+            final score = intensityScores[label];
+            if (score == null || seconds <= 0) {
+              throw StateError('تعذر حساب متوسط شدة الوحدة بسبب جرعة رئيسية غير مصنفة.');
+            }
+            weightedIntensity += score * seconds;
+            intensityTime += seconds;
+          }
+          if (intensityTime <= 0) {
+            throw StateError('لا توجد مدة صالحة لحساب متوسط شدة الجزء الرئيسي.');
+          }
+          final averageIntensityScore = weightedIntensity / intensityTime;
+          final averageUnitIntensity = averageIntensityScore >= 3.5
+              ? 'أقصى'
+              : averageIntensityScore >= 2.5
+                  ? 'عالي'
+                  : averageIntensityScore >= 1.5
+                      ? 'متوسط'
+                      : 'منخفض';
+          if (averageUnitIntensity != unitIntensity) {
+            throw StateError('متوسط شدة الجزء الرئيسي ($averageUnitIntensity) لا يطابق الشدة المستهدفة للوحدة ($unitIntensity). أُوقِف إنشاء الوحدة لمنع حفظ شدة غير متطابقة.');
+          }
+          final intensitySummary = 'متوسط الشدة الفعلي للجزء الرئيسي: $averageUnitIntensity (متوسط مرجح بزمن التدريبات؛ المستهدف: $unitIntensity).';
+
           String phaseDoseSummary(List<Map<String, Object?>> exercises, String section) {
             return exercises.map((exercise) {
               final dose = generatedDoses[exercise['id']];
@@ -1205,6 +1263,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             if (weekFocus.isNotEmpty) 'تركيز الأسبوع ${week + 1}: $weekFocus',
             if (templateMain.isNotEmpty) 'محتوى الجزء الرئيسي وفق نموذج الوحدة المعتمد:\n$templateMain',
             'طريقة التدريب المختارة للجزء الرئيسي: $_trainingMethod. تطبق على جميع تدريبات الجزء الرئيسي في وحدات البرنامج؛ الإحماء والتهدئة يظلان وفق طبيعتهما الخاصة.',
+            intensitySummary,
             'مقترحات جرعات الإحماء:\n${phaseDoseSummary(warmupChosen, 'الإحماء')}',
             if (chosen.isNotEmpty) 'التدريبات المختارة من مكتبة المصارعة لهذه المسودة:\n$chosenSummary',
             'مقترحات جرعات التهدئة:\n${phaseDoseSummary(cooldownChosen, 'التهدئة')}',
@@ -1233,7 +1292,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             warmupMinutes: timeDistribution?['warmup'],
             mainMinutes: timeDistribution?['main'],
             cooldownMinutes: timeDistribution?['cooldown'],
-            notes: 'مسودة مولدة تنظيميًا. طريقة التدريب التي اختارها المدرب للجزء الرئيسي: $_trainingMethod. تطبق على تدريبات الجزء الرئيسي في جميع الوحدات. $methodologyNote $weeklyMethodologyNote $timingNote $unitMethodologyNote ${weekFocus.isNotEmpty ? 'تركيز الأسبوع ${week + 1}: $weekFocus. ' : ''}نمط الشدة الذي اختاره المدرب: $_intensityPattern؛ الشدة المطبقة على هذه الوحدة: $unitIntensity. الجرعات المعروضة مقترحات آلية أولية قائمة على قواعد تصنيفية وليست جرعات منشورة أو ناتجة عن نموذج تعلم آلي/لغوي؛ يراجع المدرب ملاءمتها للمصارعين ومحتوى الوحدة. راجع نتائج المصارعين المختارين في وصف البرنامج قبل الاعتماد.\n$ruleNotes',
+            notes: 'مسودة مولدة تنظيميًا. $intensitySummary طريقة التدريب التي اختارها المدرب للجزء الرئيسي: $_trainingMethod. تطبق على تدريبات الجزء الرئيسي في جميع الوحدات. $methodologyNote $weeklyMethodologyNote $timingNote $unitMethodologyNote ${weekFocus.isNotEmpty ? 'تركيز الأسبوع ${week + 1}: $weekFocus. ' : ''}نمط الشدة الذي اختاره المدرب: $_intensityPattern؛ الشدة المطبقة على هذه الوحدة: $unitIntensity. الجرعات المعروضة مقترحات آلية أولية قائمة على قواعد تصنيفية وليست جرعات منشورة أو ناتجة عن نموذج تعلم آلي/لغوي؛ يراجع المدرب ملاءمتها للمصارعين ومحتوى الوحدة. راجع نتائج المصارعين المختارين في وصف البرنامج قبل الاعتماد.\n$ruleNotes',
           );
           createdUnits++;
           for (var i = 0; i < warmupChosen.length; i++) {

@@ -74,4 +74,31 @@ void main() {
     ], intensity: 'منخفضة', phase: 'المرحلة الانتقالية');
     expect(ranked.first['category'], 'استشفاء ووقاية');
   });
+  
+  test('candidate rotation changes selection across units and programs', () {
+    final first = WrestlingExerciseSelectionEngine.rotatingCandidateIndex(
+      programSeed: 10, unitIndex: 0, blockIndex: 0,
+      withinBlockIndex: 0, candidateCount: 4);
+    final nextUnit = WrestlingExerciseSelectionEngine.rotatingCandidateIndex(
+      programSeed: 10, unitIndex: 1, blockIndex: 0,
+      withinBlockIndex: 0, candidateCount: 4);
+    final nextProgram = WrestlingExerciseSelectionEngine.rotatingCandidateIndex(
+      programSeed: 11, unitIndex: 0, blockIndex: 0,
+      withinBlockIndex: 0, candidateCount: 4);
+    expect(first, isNot(nextUnit));
+    expect(first, isNot(nextProgram));
+  });
+  test('warm-up and cool-down candidate pools rotate', () {
+    final candidates = <Map<String, Object?>>[
+      {'id': 1}, {'id': 2}, {'id': 3}, {'id': 4},
+    ];
+    final first = WrestlingExerciseSelectionEngine.rotateCandidates(
+      candidates, startIndex: 0, count: 2);
+    final next = WrestlingExerciseSelectionEngine.rotateCandidates(
+      candidates, startIndex: 1, count: 2);
+    expect(first.map((e) => e['id']).toList(), [1, 2]);
+    expect(next.map((e) => e['id']).toList(), [2, 3]);
+  });
+
+
 }

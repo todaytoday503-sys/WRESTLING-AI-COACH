@@ -202,6 +202,26 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
     );
   }
 
+  // Phase-specific emphasis is a transparent generator heuristic, not a
+  // research-validated percentage prescription. Actual minutes and shares
+  // are calculated from the exercises and exact time allocation in each unit.
+  int _phaseExerciseMultiplier(String phase, String category) {
+    switch (phase) {
+      case 'الإعداد العام':
+        return category == 'قدرات بدنية عامة' || category == 'تدريبات وظيفية' ? 2 : 1;
+      case 'الإعداد الخاص':
+        return category == 'قدرات بدنية خاصة' || category == 'مهارات فنية' ? 2 : 1;
+      case 'ما قبل المنافسات':
+      case 'المنافسات':
+        return category == 'مهارات فنية' || category == 'تدريبات تكتيكية' ? 2 : 1;
+      case 'المرحلة الانتقالية':
+        if (category == 'تدريبات تكتيكية') return 0;
+        return category == 'استشفاء ووقاية' || category == 'قدرات بدنية عامة' ? 2 : 1;
+      default:
+        return 1;
+    }
+  }
+
   String _preparationTypeFor(Map<String, Object?> exercise, String phase) {
     final category = exercise['_unit_block_category']?.toString() ?? exercise['category']?.toString() ?? '';
     if (category == 'قدرات بدنية عامة') return 'الإعداد البدني العام';
@@ -1000,7 +1020,9 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               trainingMethod: _trainingMethod,
               phase: phase,
             );
-            final desiredPerBlock = minutes >= 75 ? 3 : minutes >= 45 ? 2 : 1;
+            final basePerBlock = minutes >= 75 ? 3 : minutes >= 45 ? 2 : 1;
+            final phaseMultiplier = _phaseExerciseMultiplier(phase, category);
+            final desiredPerBlock = basePerBlock * phaseMultiplier;
             for (var offset = 0; offset < desiredPerBlock && candidatePool.isNotEmpty; offset++) {
               final index = (sessionNumber * desiredPerBlock + blockIndex + offset) % candidatePool.length;
               final candidate = Map<String, Object?>.from(candidatePool[index])

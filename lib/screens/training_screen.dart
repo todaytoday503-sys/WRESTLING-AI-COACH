@@ -129,7 +129,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
             final x = await showDatePicker(context: ctx, initialDate: date, firstDate: DateTime(2000), lastDate: DateTime(2100));
             if (x != null) setDialog(() => date = x);
           })),
-          DropdownButtonFormField<String>(value: phase, decoration: const InputDecoration(labelText: 'مرحلة الإعداد'), items: const ['الإعداد العام','الإعداد الخاص','ما قبل المنافسات','المنافسات','المرحلة الانتقالية'].map((x) => DropdownMenuItem(value:x, child:Text(x))).toList(), onChanged:(x)=>setDialog(()=>phase=x ?? phase)),
+          DropdownButtonFormField<String>(value: phase, decoration: const InputDecoration(labelText: 'مرحلة الإعداد'), items: const ['الإعداد العام','الإعداد الخاص','ما قبل المنافسات','المنافسات','المرحلة الانتقالية'].map((x) => DropdownMenuItem(value:x, child:Text(x))).toList(), onChanged:(x)=>setDialog(() { phase=x ?? phase; if (phase != 'المرحلة الانتقالية' && intensity == 'منخفض') intensity = 'متوسط'; })),
           TextField(controller: objective, decoration: const InputDecoration(labelText: 'الهدف الرئيسي *')),
           TextField(controller: minutes, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الزمن الكلي بالدقائق')),
           const Divider(),
@@ -138,7 +138,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
           TextField(controller: mainMinutes, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن الجزء الرئيسي بالدقائق')),
           TextField(controller: cooldownMinutes, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن التهدئة بالدقائق')),
           const Text('مجموع الأجزاء الثلاثة يجب أن يساوي الزمن الكلي. لا توجد نسب مفروضة مسبقًا.', style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
-          DropdownButtonFormField<String>(value: intensity, decoration: const InputDecoration(labelText: 'الشدة المخططة'), items: const ['منخفض','متوسط','عالي','أقصى'].map((x)=>DropdownMenuItem(value:x,child:Text(x))).toList(), onChanged:(x)=>setDialog(()=>intensity=x ?? intensity)),
+          DropdownButtonFormField<String>(value: intensity, decoration: const InputDecoration(labelText: 'الشدة المخططة'), items: ['متوسط','عالي','أقصى', if (phase == 'المرحلة الانتقالية') 'منخفض'].map((x)=>DropdownMenuItem(value:x,child:Text(x))).toList(), onChanged:(x)=>setDialog(()=>intensity=x ?? intensity)),
           TextField(controller: targetRpe, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'RPE المستهدف للوحدة (اختياري، 0–10)', helperText: 'يحدده المدرب؛ يستخدم لمقارنة الجهد الفعلي وتقديم توصية للوحدة التالية.')),
           TextField(controller:warmup,maxLines:2,decoration:const InputDecoration(labelText:'الإحماء')),
           TextField(controller:main,maxLines:4,decoration:const InputDecoration(labelText:'الجزء الرئيسي ومحتوياته *')),
@@ -184,7 +184,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
     String phase = unit['phase']?.toString() ?? 'الإعداد العام';
     String intensity = _canonicalIntensity(unit['intensity']?.toString());
     const phases = ['الإعداد العام','الإعداد الخاص','ما قبل المنافسات','المنافسات','المرحلة الانتقالية'];
-    const intensities = ['منخفض','متوسط','عالي','أقصى'];
+    final intensities = ['متوسط','عالي','أقصى', if (phase == 'المرحلة الانتقالية') 'منخفض'];
     final ok = await showDialog<bool>(context: context, builder: (ctx) =>
       StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
         title: const Text('تعديل بيانات الوحدة التدريبية'),
@@ -197,7 +197,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
           DropdownButtonFormField<String>(value: phases.contains(phase) ? phase : phases.first,
             decoration: const InputDecoration(labelText: 'مرحلة الإعداد'),
             items: phases.map((x) => DropdownMenuItem(value: x, child: Text(x))).toList(),
-            onChanged: (x) => setDialog(() => phase = x ?? phase)),
+            onChanged: (x) => setDialog(() { phase = x ?? phase; if (phase != 'المرحلة الانتقالية' && intensity == 'منخفض') intensity = 'متوسط'; })),
           TextField(controller: objective, decoration: const InputDecoration(labelText: 'الهدف الرئيسي *')),
           TextField(controller: minutes, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الزمن الكلي للوحدة بالدقائق *')),
           const Divider(),

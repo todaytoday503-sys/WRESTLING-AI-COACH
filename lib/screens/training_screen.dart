@@ -1063,19 +1063,55 @@ class _TrainingScreenState extends State<TrainingScreen> {
 
   Widget _timeDistributionTable(String title, List<String> lines) {
     final rows = lines.map(_timeRow).whereType<Map<String, String>>().toList();
-    if (rows.isEmpty) return Card(margin: const EdgeInsets.symmetric(vertical: 4), child: ListTile(leading: const Icon(Icons.info_outline), title: Text(title), subtitle: const Text('لا توجد بيانات زمنية صالحة للعرض في هذا القسم. راجع بيانات التوليد أو أعد إنشاء البرنامج.')));
+    if (rows.isEmpty) {
+      final raw = lines.map((line) => line.trim()).where((line) => line.isNotEmpty).toList();
+      return Card(
+        margin: const EdgeInsets.symmetric(vertical: 4),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 6),
+            Text(raw.isEmpty
+              ? 'بيانات هذا القسم غير موجودة في وصف البرنامج المحفوظ.'
+              : raw.join('\\n'),
+              textAlign: TextAlign.right),
+          ]),
+        ),
+      );
+    }
     final totalMinutes = rows.fold<double>(0, (sum, row) => sum + (double.tryParse(row['minutes'] ?? '') ?? 0));
-    rows.add({'label': 'الإجمالي', 'minutes': totalMinutes.toStringAsFixed(2), 'percent': '100%'});
-    return Card(margin: const EdgeInsets.symmetric(vertical: 4), child: Padding(
-      padding: const EdgeInsets.all(8), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
-        SingleChildScrollView(scrollDirection: Axis.horizontal, child: DataTable(
-          columnSpacing: 16,
-          columns: const [DataColumn(label: Text('البند')), DataColumn(label: Text('الدقائق')), DataColumn(label: Text('النسبة'))],
-          rows: rows.map((row) => DataRow(cells: [DataCell(Text(row['label']!)), DataCell(Text(row['minutes']!)), DataCell(Text(row['percent']!))])).toList(),
-        )),
-      ]),
-    ));
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 6),
+          ...rows.map((row) => Container(
+            margin: const EdgeInsets.symmetric(vertical: 3),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(0.45),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: Theme.of(context).dividerColor),
+            ),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                SizedBox(width: 135, child: Text(row['label']!, textAlign: TextAlign.right, softWrap: true)),
+                Text('${row['minutes']} دقيقة', style: const TextStyle(fontWeight: FontWeight.w600)),
+                Text(row['percent']!, style: const TextStyle(fontWeight: FontWeight.w600)),
+              ],
+            ),
+          )),
+          const Divider(),
+          Text('الإجمالي: ${totalMinutes.toStringAsFixed(2)} دقيقة • 100%',
+            textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.bold)),
+        ]),
+      ),
+    );
   }
 
   Widget _buildProgramTimeSummary(List<String> lines) {
@@ -1407,28 +1443,50 @@ class _TrainingScreenState extends State<TrainingScreen> {
                   }
                   Widget sectionTable(String section) {
                     final rows = attached.where((item) => normalizeSection(item['section']) == section).toList();
-                    if (rows.isEmpty) return Card(margin: const EdgeInsets.symmetric(vertical: 3), child: ListTile(
-                      dense: true, leading: const Icon(Icons.info_outline, color: Colors.blueGrey),
-                      title: Text('جدول $section'),
-                      subtitle: const Text('لا توجد تدريبات مسجلة في هذا الجزء من الوحدة.')));
-                    return Card(margin: const EdgeInsets.symmetric(vertical: 3), child: ExpansionTile(
-                      initiallyExpanded: true,
-                      title: Text('جدول $section (${rows.length} تدريب)'),
-                      children: [SingleChildScrollView(scrollDirection: Axis.horizontal, child: DataTable(
-                        columnSpacing: 14,
-                        columns: const [DataColumn(label: Text('التدريب')), DataColumn(label: Text('التصنيف')), DataColumn(label: Text('الزمن')), DataColumn(label: Text('الشدة'))],
-                        rows: rows.map((item) {
+                    if (rows.isEmpty) return Card(
+                      margin: const EdgeInsets.symmetric(vertical: 4),
+                      child: ListTile(
+                        dense: true,
+                        leading: const Icon(Icons.info_outline, color: Colors.blueGrey),
+                        title: Text('جدول $section'),
+                        subtitle: const Text('لا توجد تدريبات مسجلة في هذا الجزء من الوحدة.'),
+                      ),
+                    );
+                    return Card(
+                      margin: const EdgeInsets.symmetric(vertical: 4),
+                      child: ExpansionTile(
+                        initiallyExpanded: true,
+                        title: Text('جدول $section (${rows.length} تدريب)'),
+                        childrenPadding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+                        children: rows.asMap().entries.map((entry) {
+                          final item = entry.value;
                           final seconds = (item['allocated_seconds'] as num?)?.toInt();
-                          final time = seconds == null ? '—' : '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')} د';
-                          return DataRow(cells: [
-                            DataCell(Text(item['exercise_name']?.toString() ?? '—')),
-                            DataCell(Text(item['category']?.toString() ?? '—')),
-                            DataCell(Text(time)),
-                            DataCell(Text(item['intensity']?.toString() ?? '—')),
-                          ]);
+                          final time = seconds == null ? 'غير محدد' : '${seconds ~/ 60} دقيقة و${seconds % 60} ثانية';
+                          return Container(
+                            width: double.infinity,
+                            margin: const EdgeInsets.symmetric(vertical: 4),
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: Theme.of(context).colorScheme.surface,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: Theme.of(context).dividerColor),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text('${entry.key + 1}. ${item['exercise_name']?.toString() ?? 'تدريب بدون اسم'}',
+                                  textAlign: TextAlign.right,
+                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                                const SizedBox(height: 5),
+                                Text('التصنيف: ${item['category']?.toString() ?? 'غير محدد'}', textAlign: TextAlign.right),
+                                Text('الزمن المخصص: $time', textAlign: TextAlign.right),
+                                Text('الشدة: ${item['intensity']?.toString() ?? 'غير محددة'}', textAlign: TextAlign.right),
+                              ],
+                            ),
+                          );
                         }).toList(),
-                      ))],
-                    ));
+                      ),
+                    );
                   }
                   return Padding(padding:const EdgeInsets.fromLTRB(12,0,12,8),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
                     if(attached.isNotEmpty) _unitExerciseSummary(attached, u),

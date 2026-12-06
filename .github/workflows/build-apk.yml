@@ -12,10 +12,12 @@ on:
       - main
       - feature/program-execution-and-assessments
       - fix/program-tables-rendering-454
+      - feature/v457-exercise-diversity-intensity-alignment
   pull_request:
     branches:
       - main
       - feature/program-execution-and-assessments
+      - fix/program-tables-rendering-454
   workflow_dispatch:
 
 jobs:

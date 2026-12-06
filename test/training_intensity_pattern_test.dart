@@ -3,59 +3,78 @@ import 'package:wrestling_ai_coach/services/training_intensity_pattern.dart';
 
 void main() {
   group('TrainingIntensityPattern', () {
-    String at(String pattern, int index, {
+    List<String> generate(String pattern, int total, {
       String phase = 'الإعداد العام',
       String low = 'متوسط',
       String high = 'أقصى',
       bool allowMaximum = true,
-    }) => TrainingIntensityPattern.intensityFor(
-      pattern: pattern,
-      higherIntensity: high,
-      lowerIntensity: low,
-      unitIndex: index,
-      phase: phase,
-      allowMaximum: allowMaximum,
-    );
+      int seed = 41,
+    }) => List<String>.generate(total, (index) =>
+      TrainingIntensityPattern.intensityFor(
+        pattern: pattern,
+        higherIntensity: high,
+        lowerIntensity: low,
+        unitIndex: index,
+        totalUnits: total,
+        seed: seed,
+        phase: phase,
+        allowMaximum: allowMaximum,
+      ));
 
-    test('1:1 alternates maximum/high and keeps lower band moderate', () {
-      expect(List.generate(4, (i) => at('1:1', i)),
-          ['أقصى', 'متوسط', 'عالي', 'متوسط']);
+    int countHigher(List<String> values) =>
+      values.where((value) => value == 'عالي' || value == 'أقصى').length;
+
+    test('maintains 1:1 counts across the whole program', () {
+      final values = generate('1:1', 12);
+      expect(countHigher(values), 6);
+      expect(values.where((value) => value == 'متوسط').length, 6);
     });
 
-    test('1:2 alternates higher units across cycles', () {
-      expect(List.generate(6, (i) => at('1:2', i)),
-          ['أقصى', 'عالي', 'متوسط', 'أقصى', 'عالي', 'متوسط']);
+    test('maintains 1:2 lower:higher ratio over full program', () {
+      final values = generate('1:2', 12);
+      expect(countHigher(values), 8);
+      expect(values.where((value) => value == 'متوسط').length, 4);
     });
 
-    test('1:3 alternates maximum/high within the three higher units', () {
-      expect(List.generate(8, (i) => at('1:3', i)),
-          ['أقصى', 'عالي', 'أقصى', 'متوسط', 'عالي', 'أقصى', 'عالي', 'متوسط']);
+    test('maintains 1:3 lower:higher ratio over full program', () {
+      final values = generate('1:3', 12);
+      expect(countHigher(values), 9);
+      expect(values.where((value) => value == 'متوسط').length, 3);
     });
 
-    test('2:1 alternates one higher unit and the two lower units', () {
-      expect(List.generate(6, (i) => at(
-        '2:1', i, phase: 'المرحلة الانتقالية', low: 'متوسط')),
-          ['أقصى', 'متوسط', 'منخفض', 'عالي', 'متوسط', 'منخفض']);
+    test('maintains 2:1 lower:higher ratio over full program', () {
+      final values = generate('2:1', 12);
+      expect(countHigher(values), 4);
+      expect(values.where((value) => value == 'متوسط').length, 8);
+    });
+
+    test('non-divisible totals use the nearest possible whole-unit ratio', () {
+      final values = generate('2:1', 10);
+      expect(countHigher(values), 3);
+      expect(values.where((value) => value == 'متوسط').length, 7);
+    });
+
+    test('unit ordering is not locked to a repeating cycle', () {
+      final first = generate('1:2', 12, seed: 41);
+      final second = generate('1:2', 12, seed: 97);
+      expect(first, isNot(equals(second)));
+      expect(countHigher(first), 8);
+      expect(countHigher(second), 8);
     });
 
     test('low intensity is never used outside transition phase', () {
-      expect(at('1:1', 1, low: 'منخفض'), 'متوسط');
+      expect(generate('1:1', 8, low: 'منخفض'), isNot(contains('منخفض')));
     });
 
-    test('transition phase alternates moderate and low', () {
-      expect(List.generate(4, (i) => at('1:1', i,
-          phase: 'المرحلة الانتقالية', low: 'متوسط')),
-          ['أقصى', 'متوسط', 'عالي', 'منخفض']);
+    test('transition phase can vary the lower band between moderate and low', () {
+      final values = generate('1:1', 12,
+        phase: 'المرحلة الانتقالية', low: 'متوسط');
+      expect(values, contains('متوسط'));
+      expect(values, contains('منخفض'));
     });
 
-    test('maximum is suppressed for age groups not allowed to use it', () {
-      expect(List.generate(4, (i) => at('1:1', i, allowMaximum: false)),
-          ['عالي', 'متوسط', 'عالي', 'متوسط']);
-    });
-
-    test('coach selection determines which band member appears first', () {
-      expect(at('1:1', 0, high: 'عالي'), 'عالي');
-      expect(at('1:1', 2, high: 'عالي'), 'أقصى');
+    test('maximum intensity is suppressed when not allowed', () {
+      expect(generate('1:1', 8, allowMaximum: false), isNot(contains('أقصى')));
     });
   });
 }

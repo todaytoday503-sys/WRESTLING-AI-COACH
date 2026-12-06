@@ -7,6 +7,7 @@ import '../services/development_target_evidence.dart';
 import '../services/individual_exercise_assignment_planner.dart';
 import '../services/wrestling_exercise_selection_engine.dart';
 import '../services/wrestling_load_dosage_engine.dart';
+import '../services/main_part_intensity_allocator.dart';
 import '../services/training_section_time_allocator.dart';
 import '../services/training_intensity_pattern.dart';
 
@@ -238,61 +239,6 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
     if (c.contains('مهار') || c.contains('فني')) return 'الإعداد المهاري';
     if (c.contains('بدني') || c.contains('قوة') || c.contains('تحمل')) return phase == 'الإعداد العام' ? 'الإعداد البدني العام' : 'الإعداد البدني الخاص';
     return 'الإعداد المهاري';
-  }
-
-  /// Assigns different drill intensities only when their time-weighted mean
-  /// remains inside the unit's target band. The search is deterministic.
-  Map<int, String> _mainExerciseIntensityAssignments(
-    List<Map<String, Object?>> exercises,
-    String unitIntensity,
-  ) {
-    const scores = <String, double>{'منخفض': 1, 'متوسط': 2, 'عالي': 3, 'أقصى': 4};
-    final target = scores[unitIntensity];
-    if (target == null || exercises.length < 2 ||
-        (unitIntensity != 'متوسط' && unitIntensity != 'عالي')) {
-      return {for (final e in exercises) e['id'] as int: unitIntensity};
-    }
-    final lowerLabel = unitIntensity == 'عالي' ? 'متوسط' : 'منخفض';
-    final upperLabel = unitIntensity == 'عالي' ? 'أقصى' : 'عالي';
-    final lowerScore = scores[lowerLabel]!;
-    final upperScore = scores[upperLabel]!;
-    final weights = exercises.map((e) => (e['allocated_seconds'] as int?) ?? 0).toList();
-    final total = weights.fold<int>(0, (a, b) => a + b);
-    if (total <= 0 || exercises.length > 18) {
-      return {for (final e in exercises) e['id'] as int: unitIntensity};
-    }
-    Map<int, String>? best;
-    var bestDistance = double.infinity;
-    var bestBalance = double.infinity;
-    final combinations = 1 << exercises.length;
-    for (var mask = 1; mask < combinations - 1; mask++) {
-      var weighted = 0.0;
-      var lowerTime = 0;
-      for (var i = 0; i < exercises.length; i++) {
-        final isUpper = (mask & (1 << i)) != 0;
-        final weight = weights[i];
-        weighted += (isUpper ? upperScore : lowerScore) * weight;
-        if (!isUpper) lowerTime += weight;
-      }
-      final average = weighted / total;
-      final matchesBand = unitIntensity == 'عالي'
-          ? average >= 2.5 && average < 3.5
-          : average >= 1.5 && average < 2.5;
-      if (!matchesBand) continue;
-      final distance = (average - target).abs();
-      final balance = (lowerTime - (total - lowerTime)).abs().toDouble();
-      if (distance < bestDistance ||
-          (distance == bestDistance && balance < bestBalance)) {
-        bestDistance = distance;
-        bestBalance = balance;
-        best = {
-          for (var i = 0; i < exercises.length; i++)
-            exercises[i]['id'] as int:
-                ((mask & (1 << i)) != 0 ? upperLabel : lowerLabel),
-        };
-      }
-    }
-    return best ?? {for (final e in exercises) e['id'] as int: unitIntensity};
   }
 
   String _minutesText(int seconds) {
@@ -1198,7 +1144,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             phasePreparationSeconds[phase]![type] = (phasePreparationSeconds[phase]![type] ?? 0) + seconds;
           }
           final mainExerciseIntensities =
-              _mainExerciseIntensityAssignments(chosen, unitIntensity);
+              MainPartIntensityAllocator.assign(chosen, unitIntensity);
           final generatedDoses = <int, Map<String, Object?>>{};
           final doseTargets = <MapEntry<Map<String, Object?>, String>>[
             ...warmupChosen.map((exercise) => MapEntry(exercise, 'الإحماء')),

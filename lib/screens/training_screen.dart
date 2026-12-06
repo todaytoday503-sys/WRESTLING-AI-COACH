@@ -1200,29 +1200,66 @@ class _TrainingScreenState extends State<TrainingScreen> {
                 const marker = 'التوزيع الزمني الإجمالي للبرنامج التدريبي (بالدقائق):';
                 final markerIndex = objective.indexOf(marker);
                 final baseObjective = markerIndex < 0 ? objective : objective.substring(0, markerIndex).trim();
-                final timeSummary = markerIndex < 0 ? '' : objective.substring(markerIndex).trim();
-                return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  if (baseObjective.isNotEmpty)
-                    Align(alignment: Alignment.centerRight, child: Text('الهدف: $baseObjective')),
-                  if (timeSummary.isNotEmpty)
-                    Card(
-                      margin: const EdgeInsets.symmetric(vertical: 8),
-                      child: ExpansionTile(
-                        leading: const Icon(Icons.pie_chart_outline),
-                        title: const Text('التوزيع الزمني الإجمالي للبرنامج التدريبي'),
-                        subtitle: const Text('إجمالي الدقائق والنسب حسب أجزاء الوحدات والمراحل وأنواع الإعداد'),
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
-                            child: Align(
-                              alignment: Alignment.centerRight,
-                              child: SelectableText(timeSummary, textAlign: TextAlign.start),
-                            ),
-                          ),
-                        ],
+                final timeSummary = markerIndex < 0
+                    ? ''
+                    : objective.substring(markerIndex).trim();
+                // Older generated programs stored the line breaks as the
+                // two literal characters "\\n". Normalize both formats.
+                final summaryLines = timeSummary
+                    .replaceAll(r'\\n', '\n')
+                    .split('\n')
+                    .map((line) => line.trim())
+                    .where((line) => line.isNotEmpty)
+                    .toList();
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (baseObjective.isNotEmpty)
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: Text('الهدف: $baseObjective'),
                       ),
-                    ),
-                ]);
+                    if (summaryLines.isNotEmpty)
+                      Card(
+                        margin: const EdgeInsets.symmetric(vertical: 8),
+                        child: ExpansionTile(
+                          initiallyExpanded: true,
+                          leading: const Icon(Icons.pie_chart_outline),
+                          title: const Text('التوزيع الزمني الإجمالي للبرنامج التدريبي'),
+                          subtitle: const Text(
+                            'إجمالي الدقائق والنسب حسب أجزاء الوحدات والمراحل وأنواع الإعداد',
+                          ),
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: summaryLines.map((line) {
+                                  final isHeading = line.endsWith(':') ||
+                                      line.startsWith('التوزيع الزمني الإجمالي');
+                                  return Padding(
+                                    padding: const EdgeInsets.symmetric(vertical: 3),
+                                    child: Text(
+                                      line,
+                                      textAlign: TextAlign.right,
+                                      style: TextStyle(
+                                        fontWeight: isHeading
+                                            ? FontWeight.bold
+                                            : FontWeight.normal,
+                                        fontSize: isHeading ? 14 : 13,
+                                      ),
+                                    ),
+                                  );
+                                }).toList(),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                );
               }),
             _coachResponsibilityNotice('البرنامج التدريبي'),
             SizedBox(

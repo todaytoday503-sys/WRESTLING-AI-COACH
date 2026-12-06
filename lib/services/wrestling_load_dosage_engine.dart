@@ -62,9 +62,9 @@ class WrestlingLoadDosageEngine {
       preferredSets = preferredSets.clamp(1, 2).toInt();
       if (isSpeedPower) preferredRest = preferredRest < 60 ? 60 : preferredRest;
     }
-    // The plan builder applies the age/experience safety gate before a unit
-    // is created. Keep the main-part dose label identical to that approved
-    // unit target so its time-weighted average can be checked truthfully.
+    // The plan builder applies the age/experience safety gate to the unit.
+    // Main-part drills may receive different labels from the weighted allocator;
+    // warm-up and cool-down keep their own physiological intensity rules.
     if (appliedIntensity == 'أقصى' || appliedIntensity == 'قصوى') {
       intensity = 'أقصى';
     } else if (appliedIntensity == 'عالي' || appliedIntensity == 'مرتفعة') {

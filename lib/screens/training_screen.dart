@@ -17,6 +17,16 @@ class _TrainingScreenState extends State<TrainingScreen> {
   @override
   void initState() { super.initState(); _load(); }
   void _load() => programs = AppDatabase.instance.getTrainingPrograms();
+  String _canonicalIntensity(String? value) {
+    switch ((value ?? '').trim()) {
+      case 'منخفضة': return 'منخفض';
+      case 'متوسطة': return 'متوسط';
+      case 'مرتفعة': return 'عالي';
+      case 'قصوى': return 'أقصى';
+      case 'منخفض': case 'متوسط': case 'عالي': case 'أقصى': return value!.trim();
+      default: return 'متوسط';
+    }
+  }
   String _date(DateTime d) => d.day.toString().padLeft(2,'0') + '/' + d.month.toString().padLeft(2,'0') + '/' + d.year.toString();
   void _message(String m) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m))); }
 
@@ -109,7 +119,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
     final cooldownMinutes = TextEditingController();
     final targetRpe = TextEditingController();
     DateTime date = DateTime.now();
-    String phase = 'الإعداد العام', intensity = 'متوسطة';
+    String phase = 'الإعداد العام', intensity = 'متوسط';
     final ok = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDialog) => AlertDialog(
         title: const Text('إضافة وحدة تدريبية'),
@@ -128,7 +138,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
           TextField(controller: mainMinutes, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن الجزء الرئيسي بالدقائق')),
           TextField(controller: cooldownMinutes, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن التهدئة بالدقائق')),
           const Text('مجموع الأجزاء الثلاثة يجب أن يساوي الزمن الكلي. لا توجد نسب مفروضة مسبقًا.', style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
-          DropdownButtonFormField<String>(value: intensity, decoration: const InputDecoration(labelText: 'الشدة المخططة'), items: const ['منخفضة','متوسطة','مرتفعة','قصوى'].map((x)=>DropdownMenuItem(value:x,child:Text(x))).toList(), onChanged:(x)=>setDialog(()=>intensity=x ?? intensity)),
+          DropdownButtonFormField<String>(value: intensity, decoration: const InputDecoration(labelText: 'الشدة المخططة'), items: const ['منخفض','متوسط','عالي','أقصى'].map((x)=>DropdownMenuItem(value:x,child:Text(x))).toList(), onChanged:(x)=>setDialog(()=>intensity=x ?? intensity)),
           TextField(controller: targetRpe, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'RPE المستهدف للوحدة (اختياري، 0–10)', helperText: 'يحدده المدرب؛ يستخدم لمقارنة الجهد الفعلي وتقديم توصية للوحدة التالية.')),
           TextField(controller:warmup,maxLines:2,decoration:const InputDecoration(labelText:'الإحماء')),
           TextField(controller:main,maxLines:4,decoration:const InputDecoration(labelText:'الجزء الرئيسي ومحتوياته *')),
@@ -172,9 +182,9 @@ class _TrainingScreenState extends State<TrainingScreen> {
     final targetRpe = TextEditingController(text: unit['target_rpe']?.toString() ?? '');
     DateTime date = DateTime.tryParse(unit['session_date']?.toString() ?? '') ?? DateTime.now();
     String phase = unit['phase']?.toString() ?? 'الإعداد العام';
-    String intensity = unit['intensity']?.toString() ?? 'متوسطة';
+    String intensity = _canonicalIntensity(unit['intensity']?.toString());
     const phases = ['الإعداد العام','الإعداد الخاص','ما قبل المنافسات','المنافسات','المرحلة الانتقالية'];
-    const intensities = ['منخفضة','متوسطة','مرتفعة','قصوى'];
+    const intensities = ['منخفض','متوسط','عالي','أقصى'];
     final ok = await showDialog<bool>(context: context, builder: (ctx) =>
       StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
         title: const Text('تعديل بيانات الوحدة التدريبية'),
@@ -262,7 +272,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
     final work = TextEditingController(text: initialExercise['recommended_work_seconds']?.toString() ?? '');
     final rest = TextEditingController(text: initialExercise['recommended_rest_seconds']?.toString() ?? '');
     final notes = TextEditingController();
-    String intensity = initialExercise['recommended_intensity']?.toString() ?? 'اختر الشدة';
+    String intensity = initialExercise['recommended_intensity'] == null ? 'اختر الشدة' : _canonicalIntensity(initialExercise['recommended_intensity']?.toString());
     String section = 'الجزء الرئيسي';
     final ok = await showDialog<bool>(context: context, builder: (ctx) =>
       StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
@@ -292,7 +302,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
           TextField(controller: work, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن العمل لكل مجموعة بالثواني *')),
           TextField(controller: rest, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الراحة بين المجموعات بالثواني *')),
           DropdownButtonFormField<String>(value: intensity, decoration: const InputDecoration(labelText: 'شدة التدريب *'),
-            items: const ['اختر الشدة','منخفضة','متوسطة','مرتفعة','قصوى'].map((v) => DropdownMenuItem(value:v, child:Text(v))).toList(),
+            items: const ['اختر الشدة','منخفض','متوسط','عالي','أقصى'].map((v) => DropdownMenuItem(value:v, child:Text(v))).toList(),
             onChanged: (v) => setDialog(() => intensity = v ?? intensity)),
           TextField(controller: notes, maxLines: 2, decoration: const InputDecoration(labelText: 'ملاحظات المدرب')),
         ])),
@@ -325,7 +335,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
     final work = TextEditingController(text: exercise['work_seconds']?.toString() ?? '');
     final rest = TextEditingController(text: exercise['rest_seconds']?.toString() ?? '');
     final notes = TextEditingController(text: exercise['coach_notes']?.toString() ?? '');
-    String intensity = exercise['intensity']?.toString() ?? 'اختر الشدة';
+    String intensity = exercise['intensity'] == null ? 'اختر الشدة' : _canonicalIntensity(exercise['intensity']?.toString());
     String section = exercise['section']?.toString() ?? 'الجزء الرئيسي';
     final ok = await showDialog<bool>(context: context, builder: (ctx) =>
       StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
@@ -341,7 +351,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
           TextField(controller: work, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن العمل لكل مجموعة بالثواني *')),
           TextField(controller: rest, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الراحة بالثواني')),
           DropdownButtonFormField<String>(value: intensity, decoration: const InputDecoration(labelText: 'شدة التدريب *'),
-            items: const ['اختر الشدة','منخفضة','متوسطة','مرتفعة','قصوى'].map((v) => DropdownMenuItem(value:v, child:Text(v))).toList(),
+            items: const ['اختر الشدة','منخفض','متوسط','عالي','أقصى'].map((v) => DropdownMenuItem(value:v, child:Text(v))).toList(),
             onChanged: (v) => setDialog(() => intensity = v ?? intensity)),
           TextField(controller: notes, maxLines: 2, decoration: const InputDecoration(labelText: 'ملاحظات المدرب')),
         ])),
@@ -793,19 +803,21 @@ class _TrainingScreenState extends State<TrainingScreen> {
     notes.dispose();
   }
 
-  String _recommendedNextIntensity(String previousIntensity, double averageRpe, double? targetRpe) {
-    const levels = ['منخفضة', 'متوسطة', 'مرتفعة', 'قصوى'];
-    final currentIndex = levels.indexOf(previousIntensity.trim());
-    if (currentIndex < 0) return 'متوسطة';
+  String _recommendedNextIntensity(String previousIntensity, double averageRpe, double? targetRpe, {String? nextPhase}) {
+    const levels = ['منخفض', 'متوسط', 'عالي', 'أقصى'];
+    final currentIndex = levels.indexOf(_canonicalIntensity(previousIntensity));
+    if (currentIndex < 0) return 'متوسط';
     final exceededTarget = targetRpe != null && averageRpe > targetRpe + 1;
     final belowTarget = targetRpe != null && averageRpe < targetRpe - 1;
     if (averageRpe >= 8 || exceededTarget) {
-      return levels[(currentIndex - 1).clamp(0, 2).toInt()];
+      final lower = levels[(currentIndex - 1).clamp(0, 3).toInt()];
+      return lower == 'منخفض' && nextPhase != 'المرحلة الانتقالية' ? 'متوسط' : lower;
     }
     if (averageRpe <= 4 || belowTarget) {
-      return levels[(currentIndex + 1).clamp(0, 2).toInt()];
+      return levels[(currentIndex + 1).clamp(0, 3).toInt()];
     }
-    return levels[currentIndex.clamp(0, 2).toInt()];
+    final current = levels[currentIndex.clamp(0, 3).toInt()];
+    return current == 'منخفض' && nextPhase != 'المرحلة الانتقالية' ? 'متوسط' : current;
   }
 
   Future<void> _applyLoadRecommendation(
@@ -821,7 +833,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
       return;
     }
     String selected = recommendedIntensity;
-    final options = <String>{recommendedIntensity, nextUnit['intensity']?.toString() ?? 'متوسطة'}.toList();
+    final options = <String>{recommendedIntensity, _canonicalIntensity(nextUnit['intensity']?.toString())}.toList();
     final accepted = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
@@ -953,9 +965,10 @@ class _TrainingScreenState extends State<TrainingScreen> {
                         final completeRoster = rpeValues.length == athletes.length;
                         final targetRpe = (unit['target_rpe'] as num?)?.toDouble();
                         final recommended = _recommendedNextIntensity(
-                          unit['intensity']?.toString() ?? 'متوسطة',
+                          unit['intensity']?.toString() ?? 'متوسط',
                           averageRpe,
                           targetRpe,
+                          nextPhase: nextUnit['phase']?.toString(),
                         );
                         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                           const Text('توصية شدة حمل الوحدة التالية', style: TextStyle(fontWeight: FontWeight.bold)),

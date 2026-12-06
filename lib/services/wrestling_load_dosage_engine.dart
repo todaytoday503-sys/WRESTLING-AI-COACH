@@ -6,6 +6,7 @@ class WrestlingLoadDosageEngine {
     required Map<String, Object?> exercise,
     required String ageGroup,
     required String unitIntensity,
+    String? exerciseIntensity,
     required int timeBudgetSeconds,
     String section = 'الجزء الرئيسي',
     String trainingMethod = 'فتري منخفض الشدة',
@@ -33,7 +34,8 @@ class WrestlingLoadDosageEngine {
     var preferredSets = 3;
     var preferredReps = 6;
     var preferredRest = 60;
-    var intensity = unitIntensity;
+    final appliedIntensity = exerciseIntensity ?? unitIntensity;
+    var intensity = appliedIntensity;
     if (isSkill || isTactical) {
       preferredSets = 3;
       preferredReps = isTactical ? 4 : 5;
@@ -63,11 +65,11 @@ class WrestlingLoadDosageEngine {
     // The plan builder applies the age/experience safety gate before a unit
     // is created. Keep the main-part dose label identical to that approved
     // unit target so its time-weighted average can be checked truthfully.
-    if (unitIntensity == 'أقصى' || unitIntensity == 'قصوى') {
+    if (appliedIntensity == 'أقصى' || appliedIntensity == 'قصوى') {
       intensity = 'أقصى';
-    } else if (unitIntensity == 'عالي' || unitIntensity == 'مرتفعة') {
+    } else if (appliedIntensity == 'عالي' || appliedIntensity == 'مرتفعة') {
       intensity = 'عالي';
-    } else if (unitIntensity == 'متوسط' || unitIntensity == 'متوسطة') {
+    } else if (appliedIntensity == 'متوسط' || appliedIntensity == 'متوسطة') {
       intensity = 'متوسط';
     } else {
       intensity = 'منخفض';

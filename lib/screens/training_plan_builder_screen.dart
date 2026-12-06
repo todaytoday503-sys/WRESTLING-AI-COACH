@@ -36,6 +36,13 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
   List<Athlete> _athletes = <Athlete>[];
   final Set<int> _selectedAthleteIds = <int>{};
   String _status = '';
+  static const Map<String, String> _phaseLabels = {
+    'الإعداد العام': 'الإعداد العام',
+    'الإعداد الخاص': 'الإعداد الخاص',
+    'ما قبل المنافسات': 'ما قبل المنافسات',
+    'المنافسات': 'المنافسات',
+    'المرحلة الانتقالية': 'المرحلة الانتقالية',
+  };
 
   @override
   void initState() {
@@ -112,21 +119,110 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
     return <String>[];
   }
 
-  String _phaseFor(int week, int totalWeeks, List<Map<String, dynamic>> schedule) {
-    if (schedule.isNotEmpty) {
-      final progress = ((week + 1) / totalWeeks) * 100;
-      var cumulative = 0.0;
-      for (final phase in schedule) {
-        cumulative += double.parse('${phase['duration_percent']}');
-        if (progress <= cumulative + 0.0001) return phase['name'].toString();
-      }
-      return schedule.last['name'].toString();
+  String _phaseForWeek(int week, Map<String, int> phaseWeeks) {
+    var cursor = 0;
+    for (final entry in phaseWeeks.entries) {
+      final end = cursor + entry.value;
+      if (week >= cursor && week < end) return entry.key;
+      cursor = end;
     }
-    final ratio = (week + 1) / totalWeeks;
-    if (ratio <= 0.34) return 'الإعداد العام';
-    if (ratio <= 0.67) return 'الإعداد الخاص';
-    return 'ما قبل المنافسات';
+    throw StateError('الأسبوع ${week + 1} غير موزع على أي مرحلة تدريبية.');
   }
+
+  Future<Map<String, int>?> _choosePhaseDistribution(int totalWeeks) async {
+    final selected = <String, bool>{
+      'الإعداد العام': true, 'الإعداد الخاص': true,
+      'ما قبل المنافسات': true, 'المنافسات': false,
+      'المرحلة الانتقالية': false,
+    };
+    final base = totalWeeks ~/ 3;
+    final counts = <String, int>{
+      'الإعداد العام': base < 1 ? 1 : base,
+      'الإعداد الخاص': base < 1 ? 1 : base,
+      'ما قبل المنافسات': totalWeeks - (base < 1 ? 2 : base * 2),
+      'المنافسات': 0, 'المرحلة الانتقالية': 0,
+    };
+    return showDialog<Map<String, int>>(
+      context: context, barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, refresh) {
+          final assigned = counts.entries.where((e) => selected[e.key] == true)
+              .fold<int>(0, (sum, e) => sum + e.value);
+          final remaining = totalWeeks - assigned;
+          return AlertDialog(
+            title: const Text('توزيع أسابيع مراحل البرنامج'),
+            content: SizedBox(width: 520, child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('مدة البرنامج: $totalWeeks أسبوعًا. اختر المراحل المناسبة ووزع جميع الأسابيع عليها.'),
+                const SizedBox(height: 8),
+                for (final phase in _phaseLabels.keys) ...[
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero, dense: true,
+                    value: selected[phase], title: Text(phase),
+                    subtitle: Text(phase == 'المنافسات' || phase == 'المرحلة الانتقالية' ? 'مرحلة اختيارية' : 'مرحلة تدريبية'),
+                    onChanged: (v) => refresh(() {
+                      selected[phase] = v == true;
+                      if (v != true) counts[phase] = 0;
+                      else if (counts[phase] == 0) counts[phase] = 1;
+                    }),
+                  ),
+                  if (selected[phase] == true)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(start: 16, bottom: 8),
+                      child: TextFormField(
+                        key: ValueKey('phase-$phase'),
+                        initialValue: counts[phase].toString(),
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'عدد الأسابيع', isDense: true, border: OutlineInputBorder()),
+                        onChanged: (v) => refresh(() { counts[phase] = int.tryParse(v) ?? 0; }),
+                      ),
+                    ),
+                ],
+                const Divider(),
+                Text('الأسابيع الموزعة: $assigned من $totalWeeks'),
+                Text('الأسابيع المتبقية: $remaining', style: TextStyle(color: remaining == 0 ? Colors.green : Colors.orange)),
+                if (assigned > totalWeeks) const Text('تجاوزت مدة البرنامج؛ صحح التوزيع.', style: TextStyle(color: Colors.red)),
+              ]),
+            )),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إلغاء')),
+              FilledButton(
+                onPressed: selected.values.every((v) => !v) ||
+                    selected.entries.any((e) => e.value && (counts[e.key] ?? 0) < 1) ||
+                    assigned != totalWeeks ? null : () => Navigator.pop(dialogContext, {
+                      for (final phase in _phaseLabels.keys) if (selected[phase] == true) phase: counts[phase]!,
+                    }),
+                child: const Text('اعتماد توزيع المراحل'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  String _preparationTypeFor(Map<String, Object?> exercise, String phase) {
+    final category = exercise['_unit_block_category']?.toString() ?? exercise['category']?.toString() ?? '';
+    if (category == 'قدرات بدنية عامة') return 'الإعداد البدني العام';
+    if (category == 'قدرات بدنية خاصة') return 'الإعداد البدني الخاص';
+    if (category == 'مهارات فنية') return 'الإعداد المهاري';
+    if (category == 'تدريبات تكتيكية') return 'الإعداد الخططي';
+    if (category == 'تدريبات وظيفية') return phase == 'الإعداد العام' ? 'الإعداد البدني العام' : 'الإعداد البدني الخاص';
+    if (category == 'استشفاء ووقاية') return 'الإعداد البدني العام';
+    final c = category.toLowerCase();
+    if (c.contains('خطط') || c.contains('تكتيك')) return 'الإعداد الخططي';
+    if (c.contains('مهار') || c.contains('فني')) return 'الإعداد المهاري';
+    if (c.contains('بدني') || c.contains('قوة') || c.contains('تحمل')) return phase == 'الإعداد العام' ? 'الإعداد البدني العام' : 'الإعداد البدني الخاص';
+    return 'الإعداد المهاري';
+  }
+
+  String _minutesText(int seconds) {
+    final value = seconds / 60;
+    return value == value.roundToDouble() ? value.toStringAsFixed(0) : value.toStringAsFixed(2);
+  }
+
+  String _percentText(int seconds, int total) =>
+      total <= 0 ? '0.00%' : '${(seconds * 100 / total).toStringAsFixed(2)}%';
 
   Map<String, int>? _approvedTimeDistribution(List<Map<String, Object?>> templates, int durationMinutes) {
     for (final template in templates.where((t) => t['status'] == 'approved')) {
@@ -201,10 +297,14 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       if (blocks.isNotEmpty) return blocks;
     }
     final categories = phase == 'الإعداد العام'
-        ? const ['قدرات بدنية خاصة', 'تدريبات وظيفية', 'مهارات فنية']
+        ? const ['قدرات بدنية عامة', 'قدرات بدنية خاصة', 'مهارات فنية']
         : phase == 'الإعداد الخاص'
             ? const ['قدرات بدنية خاصة', 'مهارات فنية', 'تدريبات تكتيكية']
-            : const ['مهارات فنية', 'تدريبات تكتيكية', 'استشفاء ووقاية'];
+            : phase == 'المنافسات'
+                ? const ['قدرات بدنية خاصة', 'مهارات فنية', 'تدريبات تكتيكية']
+                : phase == 'المرحلة الانتقالية'
+                    ? const ['قدرات بدنية عامة', 'مهارات فنية', 'استشفاء ووقاية']
+                    : const ['مهارات فنية', 'تدريبات تكتيكية', 'قدرات بدنية خاصة'];
     return categories.map((category) => <String, String>{
       'category': category,
       'purpose': '',
@@ -518,6 +618,18 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       return;
     }
 
+    final phaseEndDate = DateTime(_start.year, _start.month + months, _start.day);
+    final phaseTotalWeeks = (phaseEndDate.difference(_start).inDays / 7).ceil();
+    if (phaseTotalWeeks < 1) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('مدة البرنامج لا تكفي لتكوين أسبوع تدريبي كامل.')));
+      return;
+    }
+    final phaseWeeks = await _choosePhaseDistribution(phaseTotalWeeks);
+    if (phaseWeeks == null) return;
+    if (phaseWeeks.values.fold<int>(0, (sum, value) => sum + value) != phaseTotalWeeks) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('يجب توزيع جميع أسابيع البرنامج دون ترك أي أسبوع.')));
+      return;
+    }
     setState(() { _busy = true; _status = 'جارٍ فحص بيانات المصارعين والعناصر النشطة والتدريبات والقواعد العلمية المعتمدة...'; });
     try {
       final db = AppDatabase.instance;
@@ -557,13 +669,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       );
       final unitTemplate = unitTemplateRecord.isEmpty ? null : _approvedUnitTemplate([unitTemplateRecord]);
       // Keep the displayed source title tied to the exact valid template used.
-      final phaseTemplate = programTemplates.firstWhere(
-        (t) => t['status'] == 'approved' && _approvedPhaseSchedule([t]).isNotEmpty,
-        orElse: () => <String, Object?>{},
-      );
-      final phaseSchedule = phaseTemplate.isEmpty
-          ? <Map<String, dynamic>>[]
-          : _approvedPhaseSchedule([phaseTemplate]);
+      // توزيع الأسابيع الذي حدده المدرب هو المرجع الحاكم لمراحل هذا البرنامج.
       final timeTemplate = timeTemplates.firstWhere(
         (t) => t['status'] == 'approved' && _approvedTimeDistribution([t], minutes) != null,
         orElse: () => <String, Object?>{},
@@ -761,9 +867,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       final endDate = DateTime(_start.year, _start.month + months, _start.day);
       final totalDays = endDate.difference(_start).inDays;
       final totalWeeks = (totalDays / 7).ceil();
-      final methodologyNote = phaseSchedule.isEmpty
-          ? 'لم يُعثر على نموذج برنامج معتمد قابل للقراءة؛ تقسيم المراحل المستخدم هيكل تنظيمي مؤقت تقريبي 34/33/33، وليس توزيعًا علميًا معتمدًا.'
-          : 'تم استخدام نموذج المراحل المعتمد: ${phaseTemplate['title']}.';
+      final methodologyNote = 'توزيع المراحل وفق اختيار المدرب: ${phaseWeeks.entries.map((e) => '${e.key} (${e.value} أسبوع)').join('، ')}. لا توجد نسب مراحل ثابتة مفروضة.';
       final weeklyMethodologyNote = weeklyFocus.isEmpty
           ? 'لا يوجد نموذج معتمد لتركيز الأسابيع؛ يراجع المدرب تسلسل أهداف الوحدات أسبوعيًا.'
           : 'تم استخدام تركيزات الأسابيع من النموذج المعتمد: ${weeklyTemplate['title']}؛ تُكرر قائمة التركيزات بالتتابع إذا زاد عدد أسابيع البرنامج عليها.';
@@ -788,11 +892,24 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
 
       var createdUnits = 0;
       var attachedExercises = 0;
+      final sectionSeconds = <String, int>{'الإحماء': 0, 'الجزء الرئيسي': 0, 'التهدئة': 0};
+      final preparationSeconds = <String, int>{
+        'الإعداد البدني العام': 0, 'الإعداد البدني الخاص': 0,
+        'الإعداد المهاري': 0, 'الإعداد الخططي': 0,
+      };
+      final phaseSeconds = <String, int>{for (final phase in phaseWeeks.keys) phase: 0};
+      final phasePreparationSeconds = <String, Map<String, int>>{
+        for (final phase in phaseWeeks.keys) phase: <String, int>{
+          'الإعداد البدني العام': 0, 'الإعداد البدني الخاص': 0,
+          'الإعداد المهاري': 0, 'الإعداد الخططي': 0,
+        },
+      };
       final weeklyUnitCounts = <int, int>{};
       final weeklyEmptyUnitCounts = <int, int>{};
       final weeklyMissingBlocks = <int, int>{};
       for (var week = 0; week < totalWeeks; week++) {
-        final phase = _phaseFor(week, totalWeeks, phaseSchedule);
+        final phase = _phaseForWeek(week, phaseWeeks);
+        phaseSeconds[phase] = (phaseSeconds[phase] ?? 0) + sessionsPerWeek * minutes * 60;
         final weekFocus = weeklyFocus.isEmpty ? '' : weeklyFocus[week % weeklyFocus.length];
         for (var day = 0; day < sessionsPerWeek; day++) {
           final offset = week * 7 + ((day * 7) / sessionsPerWeek).floor();
@@ -861,6 +978,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               final candidate = Map<String, Object?>.from(candidatePool[index])
                 ..['_unit_block_category'] = category
                 ..['_unit_block_purpose'] = purpose;
+              candidate['_preparation_type'] = _preparationTypeFor(candidate, phase);
               if (!chosen.any((x) => x['id'] == candidate['id'])) chosen.add(candidate);
             }
           }
@@ -879,11 +997,13 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             final block = matchingBlocks.isEmpty
                 ? <String, String>{'category': exercise['category']?.toString() ?? 'غير محدد', 'purpose': 'تدريب فردي'}
                 : matchingBlocks.first;
-            chosen.add(Map<String, Object?>.from(exercise)
+            final individualExercise = Map<String, Object?>.from(exercise)
               ..['_unit_block_category'] = block['category']
               ..['_unit_block_purpose'] = block['purpose'] ?? ''
               ..['_individual_objectives_by_athlete'] = plan.value
-              ..['_is_individual_only'] = true);
+              ..['_is_individual_only'] = true;
+            individualExercise['_preparation_type'] = _preparationTypeFor(individualExercise, phase);
+            chosen.add(individualExercise);
           }
 
           final sharedChosen = chosen.where((exercise) =>
@@ -923,6 +1043,15 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               warmupTotal != warmupMinutes * 60 || mainTotal != mainMinutes * 60 ||
               cooldownTotal != cooldownMinutes * 60 || warmupTotal + mainTotal + cooldownTotal != minutes * 60) {
             throw StateError('لا يمكن توزيع زمن الوحدة بدقة وبشكل عملي على التدريبات المختارة؛ عدّل زمن الجزء الرئيسي أو عدد الأجزاء.');
+          }
+          sectionSeconds['الإحماء'] = (sectionSeconds['الإحماء'] ?? 0) + warmupTotal;
+          sectionSeconds['الجزء الرئيسي'] = (sectionSeconds['الجزء الرئيسي'] ?? 0) + mainTotal;
+          sectionSeconds['التهدئة'] = (sectionSeconds['التهدئة'] ?? 0) + cooldownTotal;
+          for (final exercise in chosen) {
+            final type = exercise['_preparation_type']?.toString() ?? 'الإعداد المهاري';
+            final seconds = (exercise['allocated_seconds'] as int?) ?? 0;
+            preparationSeconds[type] = (preparationSeconds[type] ?? 0) + seconds;
+            phasePreparationSeconds[phase]![type] = (phasePreparationSeconds[phase]![type] ?? 0) + seconds;
           }
           final generatedDoses = <int, Map<String, Object?>>{};
           final doseTargets = <MapEntry<Map<String, Object?>, String>>[
@@ -1000,7 +1129,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             final doseText = dose == null
                 ? 'تعذر توليد جرعة ضمن الحصة الزمنية المتاحة؛ يلزم تعديل عدد التدريبات أو الزمن.'
                 : '${dose['sets']} مجموعات × ${dose['reps']}؛ عمل ${dose['work_seconds']} ث لكل مجموعة؛ راحة بين المجموعات ${dose['rest_seconds']} ث؛ راحة بين التكرارات ${dose['rest_between_reps_seconds'] ?? 0} ث؛ شدة ${dose['intensity']}؛ كثافة ${dose['density']}؛ زمن الجرعة الفعلي ${dose['total_seconds']} ث (مقترح آلي قائم على قواعد، غير مرجعي)';
-            return '• ${exercise['exercise_name'] ?? 'تدريب'} — جزء الوحدة: $blockCategory'
+            return '• ${exercise['exercise_name'] ?? 'تدريب'} — تصنيف الإعداد: ${exercise['_preparation_type'] ?? 'الإعداد المهاري'} — جزء الوحدة: $blockCategory'
                 '${blockPurpose.isNotEmpty ? ' — غرض الجزء: $blockPurpose' : ''}'
                 '${individualText.isNotEmpty ? ' — تخصيص فردي: $individualText' : ''}'
                 ' — الموقف: ${exercise['wrestling_situation']}'
@@ -1078,6 +1207,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                   'جزء الوحدة: ${exercise['_unit_block_category']}',
                 if ((exercise['_unit_block_purpose']?.toString().trim().isNotEmpty ?? false))
                   'غرض الجزء: ${exercise['_unit_block_purpose']}',
+                'تصنيف الإعداد: ${exercise['_preparation_type'] ?? 'الإعداد المهاري'}',
                 exercise['wrestling_situation']?.toString() ?? '',
                 exercise['technical_focus']?.toString() ?? '',
               ].where((value) => value.trim().isNotEmpty).join(' • '),
@@ -1148,6 +1278,32 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           }).join('\\n');
       final totalEmptyUnits = weeklyEmptyUnitCounts.values.fold<int>(0, (sum, value) => sum + value);
       final totalMissingBlocks = weeklyMissingBlocks.values.fold<int>(0, (sum, value) => sum + value);
+      final totalSeconds = sectionSeconds.values.fold<int>(0, (sum, value) => sum + value);
+      final sectionReport = sectionSeconds.entries.map((e) => '${e.key}: ${_minutesText(e.value)} دقيقة (${_percentText(e.value, totalSeconds)})').join('\\n');
+      final preparationReport = preparationSeconds.entries.map((e) => '${e.key}: ${_minutesText(e.value)} دقيقة (${_percentText(e.value, totalSeconds)})').join('\\n');
+      final phaseReport = phaseWeeks.keys.map((phase) => '$phase: ${_minutesText(phaseSeconds[phase] ?? 0)} دقيقة (${_percentText(phaseSeconds[phase] ?? 0, totalSeconds)})').join('\\n');
+      final phaseTypeReport = phaseWeeks.keys.map((phase) {
+        final rows = phasePreparationSeconds[phase]!.entries.map((e) =>
+          '  • ${e.key}: ${_minutesText(e.value)} دقيقة (${_percentText(e.value, phaseSeconds[phase] ?? 0)})').join('\\n');
+        return '$phase\\n$rows';
+      }).join('\\n');
+      if (sectionSeconds['الإحماء']! + sectionSeconds['الجزء الرئيسي']! + sectionSeconds['التهدئة']! != totalSeconds ||
+          preparationSeconds.values.fold<int>(0, (sum, value) => sum + value) != sectionSeconds['الجزء الرئيسي'] ||
+          phaseSeconds.values.fold<int>(0, (sum, value) => sum + value) != totalSeconds) {
+        throw StateError('فشل التحقق من التطابق الحسابي لأزمنة البرنامج؛ لم تُحفظ المجاميع غير المتطابقة.');
+      }
+      final timeSummary = '\\n\\nالتوزيع الزمني الإجمالي للبرنامج التدريبي (بالدقائق):'
+          '\\nإجمالي البرنامج: ${_minutesText(totalSeconds)} دقيقة (${(totalSeconds / 3600).toStringAsFixed(2)} ساعة).'
+          '\\nأجزاء الوحدات:\\n$sectionReport'
+          '\\nأنواع الإعداد داخل الجزء الرئيسي:\\n$preparationReport'
+          '\\nالمراحل التدريبية:\\n$phaseReport'
+          '\\nتصنيفات الإعداد داخل كل مرحلة:\\n$phaseTypeReport';
+      await db.updateTrainingProgram(programId,
+        name: _name.text.trim(),
+        season: 'خطة ${_months.text} شهر - $_ageGroup - $_style',
+        startDate: _start.toIso8601String(),
+        endDate: endDate.toIso8601String(),
+        objective: '$programObjective$timeSummary');
       if (!mounted) return;
       setState(() { _busy = false; _status = ''; });
       await showDialog<void>(

@@ -88,4 +88,17 @@ void main() {
     expect(first, isNot(nextUnit));
     expect(first, isNot(nextProgram));
   });
+  test('warm-up and cool-down candidate pools rotate', () {
+    final candidates = <Map<String, Object?>>[
+      {'id': 1}, {'id': 2}, {'id': 3}, {'id': 4},
+    ];
+    final first = WrestlingExerciseSelectionEngine.rotateCandidates(
+      candidates, startIndex: 0, count: 2);
+    final next = WrestlingExerciseSelectionEngine.rotateCandidates(
+      candidates, startIndex: 1, count: 2);
+    expect(first.map((e) => e['id']).toList(), [1, 2]);
+    expect(next.map((e) => e['id']).toList(), [2, 3]);
+  });
+
+
 }

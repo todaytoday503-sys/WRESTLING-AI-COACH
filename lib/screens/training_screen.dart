@@ -185,6 +185,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
     String intensity = _canonicalIntensity(unit['intensity']?.toString());
     const phases = ['الإعداد العام','الإعداد الخاص','ما قبل المنافسات','المنافسات','المرحلة الانتقالية'];
     final intensities = ['متوسط','عالي','أقصى', if (phase == 'المرحلة الانتقالية') 'منخفض'];
+    if (phase != 'المرحلة الانتقالية' && intensity == 'منخفض') intensity = 'متوسط';
     final ok = await showDialog<bool>(context: context, builder: (ctx) =>
       StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
         title: const Text('تعديل بيانات الوحدة التدريبية'),

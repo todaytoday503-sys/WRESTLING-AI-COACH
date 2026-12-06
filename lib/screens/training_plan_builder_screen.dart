@@ -240,6 +240,61 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
     return 'الإعداد المهاري';
   }
 
+  /// Assigns different drill intensities only when their time-weighted mean
+  /// remains inside the unit's target band. The search is deterministic.
+  Map<int, String> _mainExerciseIntensityAssignments(
+    List<Map<String, Object?>> exercises,
+    String unitIntensity,
+  ) {
+    const scores = <String, double>{'منخفض': 1, 'متوسط': 2, 'عالي': 3, 'أقصى': 4};
+    final target = scores[unitIntensity];
+    if (target == null || exercises.length < 2 ||
+        (unitIntensity != 'متوسط' && unitIntensity != 'عالي')) {
+      return {for (final e in exercises) e['id'] as int: unitIntensity};
+    }
+    final lowerLabel = unitIntensity == 'عالي' ? 'متوسط' : 'منخفض';
+    final upperLabel = unitIntensity == 'عالي' ? 'أقصى' : 'عالي';
+    final lowerScore = scores[lowerLabel]!;
+    final upperScore = scores[upperLabel]!;
+    final weights = exercises.map((e) => (e['allocated_seconds'] as int?) ?? 0).toList();
+    final total = weights.fold<int>(0, (a, b) => a + b);
+    if (total <= 0 || exercises.length > 18) {
+      return {for (final e in exercises) e['id'] as int: unitIntensity};
+    }
+    Map<int, String>? best;
+    var bestDistance = double.infinity;
+    var bestBalance = double.infinity;
+    final combinations = 1 << exercises.length;
+    for (var mask = 1; mask < combinations - 1; mask++) {
+      var weighted = 0.0;
+      var lowerTime = 0;
+      for (var i = 0; i < exercises.length; i++) {
+        final isUpper = (mask & (1 << i)) != 0;
+        final weight = weights[i];
+        weighted += (isUpper ? upperScore : lowerScore) * weight;
+        if (!isUpper) lowerTime += weight;
+      }
+      final average = weighted / total;
+      final matchesBand = unitIntensity == 'عالي'
+          ? average >= 2.5 && average < 3.5
+          : average >= 1.5 && average < 2.5;
+      if (!matchesBand) continue;
+      final distance = (average - target).abs();
+      final balance = (lowerTime - (total - lowerTime)).abs().toDouble();
+      if (distance < bestDistance ||
+          (distance == bestDistance && balance < bestBalance)) {
+        bestDistance = distance;
+        bestBalance = balance;
+        best = {
+          for (var i = 0; i < exercises.length; i++)
+            exercises[i]['id'] as int:
+                ((mask & (1 << i)) != 0 ? upperLabel : lowerLabel),
+        };
+      }
+    }
+    return best ?? {for (final e in exercises) e['id'] as int: unitIntensity};
+  }
+
   String _minutesText(int seconds) {
     final value = seconds / 60;
     return value == value.roundToDouble() ? value.toStringAsFixed(0) : value.toStringAsFixed(2);
@@ -1142,6 +1197,8 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             preparationSeconds[type] = (preparationSeconds[type] ?? 0) + seconds;
             phasePreparationSeconds[phase]![type] = (phasePreparationSeconds[phase]![type] ?? 0) + seconds;
           }
+          final mainExerciseIntensities =
+              _mainExerciseIntensityAssignments(chosen, unitIntensity);
           final generatedDoses = <int, Map<String, Object?>>{};
           final doseTargets = <MapEntry<Map<String, Object?>, String>>[
             ...warmupChosen.map((exercise) => MapEntry(exercise, 'الإحماء')),
@@ -1156,6 +1213,9 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               exercise: exercise,
               ageGroup: _ageGroup,
               unitIntensity: unitIntensity,
+              exerciseIntensity: target.value == 'الجزء الرئيسي'
+                  ? mainExerciseIntensities[exerciseId]
+                  : null,
               section: target.value,
               timeBudgetSeconds: (exercise['allocated_seconds'] as int?) ?? 0,
               trainingMethod: _trainingMethod,
@@ -1523,23 +1583,6 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             onChanged: _busy ? null : (v) => setState(() => _intensityPattern = v ?? _intensityPattern),
           ),
           const SizedBox(height: 8),
-          DropdownButtonFormField<String>(
-            value: _higherIntensity,
-            decoration: const InputDecoration(labelText: 'شدة مجموعة الوحدات الأعلى'),
-            items: const ['عالي', 'أقصى']
-                .map((v) => DropdownMenuItem(value: v, child: Text(v)))
-                .toList(),
-            onChanged: _busy ? null : (v) => setState(() => _higherIntensity = v ?? _higherIntensity),
-          ),
-          const SizedBox(height: 8),
-          DropdownButtonFormField<String>(
-            value: _lowerIntensity,
-            decoration: const InputDecoration(labelText: 'شدة مجموعة الوحدات الأقل'),
-            items: const ['متوسط', 'منخفض']
-                .map((v) => DropdownMenuItem(value: v, child: Text(v)))
-                .toList(),
-            onChanged: _busy ? null : (v) => setState(() => _lowerIntensity = v ?? _lowerIntensity),
-          ),
           const Padding(
             padding: EdgeInsets.only(top: 6),
             child: Text(

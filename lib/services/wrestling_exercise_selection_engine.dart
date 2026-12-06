@@ -45,6 +45,63 @@ class WrestlingExerciseSelectionEngine {
     }
   }
 
+  /// Phase fit is a separate ranking dimension; it does not imply that
+  /// every category must appear in every individual unit.
+  static int phaseSuitabilityScore(
+    Map<String, Object?> exercise, {
+    required String phase,
+  }) {
+    final category = exercise['category']?.toString() ?? '';
+    final target = exercise['target_capacities']?.toString() ?? '';
+    final situation = exercise['wrestling_situation']?.toString() ?? '';
+    final focus = exercise['technical_focus']?.toString() ?? '';
+    final text = '$target $situation $focus';
+    final isRecovery = category == 'استشفاء ووقاية';
+    final isGeneral = category == 'قدرات بدنية عامة';
+    final isSpecific = category == 'قدرات بدنية خاصة' ||
+        category == 'تدريبات وظيفية';
+    final isSkill = category == 'مهارات فنية';
+    final isTactical = category == 'تدريبات تكتيكية';
+    switch (phase) {
+      case 'الإعداد العام':
+        if (isGeneral) return 6;
+        if (isSpecific || isSkill) return 4;
+        if (isTactical) return 2;
+        if (isRecovery) return 3;
+        return 1;
+      case 'الإعداد الخاص':
+        if (isSpecific) return 6;
+        if (isSkill) return 5;
+        if (isTactical) return 4;
+        if (isGeneral) return 3;
+        if (isRecovery) return 2;
+        return 1;
+      case 'ما قبل المنافسات':
+        if (isTactical) return 6;
+        if (isSkill) return 6;
+        if (isSpecific) return 5;
+        if (text.contains('مباراة') || text.contains('منازلة') ||
+            text.contains('هجوم') || text.contains('دفاع')) return 5;
+        if (isGeneral) return 2;
+        if (isRecovery) return 3;
+        return 1;
+      case 'المنافسات':
+        if (isTactical || isSkill) return 6;
+        if (isRecovery) return 5;
+        if (isSpecific) return 4;
+        if (isGeneral) return 2;
+        return 1;
+      case 'المرحلة الانتقالية':
+        if (isRecovery || isGeneral) return 6;
+        if (isSkill) return 3;
+        if (isSpecific) return 2;
+        if (isTactical) return 1;
+        return 1;
+      default:
+        return 1;
+    }
+  }
+
   static int methodSuitabilityScore(
     Map<String, Object?> exercise, {
     required String trainingMethod,
@@ -101,18 +158,25 @@ class WrestlingExerciseSelectionEngine {
     List<Map<String, Object?>> candidates, {
     required String intensity,
     String? trainingMethod,
+    String? phase,
   }) {
     final indexed = candidates.asMap().entries.toList();
     indexed.sort((a, b) {
+      final phaseScoreB = phase == null
+          ? 0
+          : phaseSuitabilityScore(b.value, phase: phase) * 10;
+      final phaseScoreA = phase == null
+          ? 0
+          : phaseSuitabilityScore(a.value, phase: phase) * 10;
       final methodScoreB = trainingMethod == null
           ? 0
-          : methodSuitabilityScore(b.value, trainingMethod: trainingMethod) * 10;
+          : methodSuitabilityScore(b.value, trainingMethod: trainingMethod) * 5;
       final methodScoreA = trainingMethod == null
           ? 0
-          : methodSuitabilityScore(a.value, trainingMethod: trainingMethod) * 10;
-      final scoreB = methodScoreB +
+          : methodSuitabilityScore(a.value, trainingMethod: trainingMethod) * 5;
+      final scoreB = phaseScoreB + methodScoreB +
           intensitySuitabilityScore(b.value, intensity: intensity);
-      final scoreA = methodScoreA +
+      final scoreA = phaseScoreA + methodScoreA +
           intensitySuitabilityScore(a.value, intensity: intensity);
       final byScore = scoreB.compareTo(scoreA);
       return byScore != 0 ? byScore : a.key.compareTo(b.key);

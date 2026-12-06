@@ -127,6 +127,29 @@ void main() {
       expect(cooldown['intensity'].toString(), contains('منخفضة جدًا'));
     });
 
+    test('main-part exercise intensity override is used independently from unit target', () {
+      final moderateDose = WrestlingLoadDosageEngine.generate(
+        exercise: exercise('مهارات فنية', 'مهارة هجومية'),
+        ageGroup: ageGroup,
+        unitIntensity: 'عالي',
+        exerciseIntensity: 'متوسط',
+        timeBudgetSeconds: 120,
+      );
+      final highDose = WrestlingLoadDosageEngine.generate(
+        exercise: exercise('مهارات فنية', 'مهارة هجومية'),
+        ageGroup: ageGroup,
+        unitIntensity: 'عالي',
+        exerciseIntensity: 'أقصى',
+        timeBudgetSeconds: 120,
+      );
+      expect(moderateDose, isNotNull);
+      expect(highDose, isNotNull);
+      expect(moderateDose!['intensity'], 'متوسط');
+      expect(highDose!['intensity'], 'أقصى');
+      expect(WrestlingLoadDosageEngine.totalSeconds(moderateDose), 120);
+      expect(WrestlingLoadDosageEngine.totalSeconds(highDose), 120);
+    });
+
     test('inter-set rest is counted as sets minus one', () {
       final dose = <String, Object?>{
         'sets': 3,

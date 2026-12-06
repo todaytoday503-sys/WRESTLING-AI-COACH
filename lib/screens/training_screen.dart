@@ -551,6 +551,27 @@ class _TrainingScreenState extends State<TrainingScreen> {
     final hasAllocatedSchedule = allocatedDurations.every((value) => value != null && value > 0);
     final allocatedTotal = allocatedDurations.whereType<int>().fold<int>(0, (sum, value) => sum + value);
     final mainExercises = exercises.where((e) => (e['section']?.toString() ?? 'الجزء الرئيسي') == 'الجزء الرئيسي').toList();
+    final mainIntensityScores = <String, double>{'منخفض': 1, 'متوسط': 2, 'عالي': 3, 'أقصى': 4};
+    var mainIntensityWeighted = 0.0;
+    var mainIntensitySeconds = 0;
+    for (final exercise in mainExercises) {
+      final rawIntensity = _canonicalIntensity(exercise['intensity']?.toString());
+      final score = mainIntensityScores[rawIntensity];
+      final seconds = (exercise['allocated_seconds'] as num?)?.toInt() ?? _exerciseDurationSeconds(exercise) ?? 0;
+      if (score != null && seconds > 0) {
+        mainIntensityWeighted += score * seconds;
+        mainIntensitySeconds += seconds;
+      }
+    }
+    final averageMainIntensityScore = mainIntensitySeconds > 0
+        ? mainIntensityWeighted / mainIntensitySeconds
+        : null;
+    final averageMainIntensityLabel = averageMainIntensityScore == null
+        ? null
+        : averageMainIntensityScore >= 3.5 ? 'أقصى'
+        : averageMainIntensityScore >= 2.5 ? 'عالي'
+        : averageMainIntensityScore >= 1.5 ? 'متوسط' : 'منخفض';
+    final targetMainIntensity = _canonicalIntensity(unit['intensity']?.toString());
     final allDosesComplete = mainExercises.isNotEmpty && mainExercises.every((e) =>
       _exerciseDurationSeconds(e) != null &&
       (e['reps']?.toString().trim().isNotEmpty ?? false) &&
@@ -600,6 +621,16 @@ class _TrainingScreenState extends State<TrainingScreen> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text('ملخص الوحدة: ${exercises.length} تدريب',
             style: const TextStyle(fontWeight: FontWeight.bold)),
+          if (averageMainIntensityScore != null)
+            Text(
+              'متوسط شدة الجزء الرئيسي الفعلي: ${averageMainIntensityScore.toStringAsFixed(2)} / 4 (${averageMainIntensityLabel ?? 'غير محدد'}) • الشدة المستهدفة: $targetMainIntensity • ${averageMainIntensityLabel == targetMainIntensity ? 'مطابق' : 'يحتاج مراجعة'}',
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: averageMainIntensityLabel == targetMainIntensity ? Colors.green : Colors.deepOrange,
+              ),
+            )
+          else
+            const Text('متوسط شدة الجزء الرئيسي: غير متاح — استكمل تسجيل الشدة والزمن للتدريبات الرئيسية.'),
           Text(hasAllocatedSchedule
             ? 'الزمن المخصص للأجزاء والتدريبات: ${effectiveSeconds ~/ 60} د و${effectiveSeconds % 60} ث / ${targetSeconds ~/ 60} د • زمن العمل والراحة الفعلي المسجل للجزء الرئيسي: ${totalSeconds ~/ 60} د و${totalSeconds % 60} ث'
             : 'زمن الجرعات المسجل: ${totalSeconds ~/ 60} د و${totalSeconds % 60} ث • الزمن المحتسب للوحدة: ${effectiveSeconds ~/ 60} د و${effectiveSeconds % 60} ث / ${targetSeconds ~/ 60} د'),

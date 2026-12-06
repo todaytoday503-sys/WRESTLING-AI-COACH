@@ -6,6 +6,7 @@ class WrestlingLoadDosageEngine {
     required Map<String, Object?> exercise,
     required String ageGroup,
     required String unitIntensity,
+    String? exerciseIntensity,
     required int timeBudgetSeconds,
     String section = 'الجزء الرئيسي',
     String trainingMethod = 'فتري منخفض الشدة',
@@ -19,7 +20,6 @@ class WrestlingLoadDosageEngine {
     final target = exercise['target_capacities']?.toString() ?? '';
     final text = '$category $target';
     final isBeginners = ageGroup.contains('براعم');
-    final isYouth = isBeginners || ageGroup.contains('ناشئين');
     final isSkill = category == 'مهارات فنية' ||
         text.contains('مهاري') || text.contains('مهارة');
     final isTactical = category == 'تدريبات تكتيكية' ||
@@ -34,7 +34,8 @@ class WrestlingLoadDosageEngine {
     var preferredSets = 3;
     var preferredReps = 6;
     var preferredRest = 60;
-    var intensity = unitIntensity;
+    final appliedIntensity = exerciseIntensity ?? unitIntensity;
+    var intensity = appliedIntensity;
     if (isSkill || isTactical) {
       preferredSets = 3;
       preferredReps = isTactical ? 4 : 5;
@@ -61,17 +62,17 @@ class WrestlingLoadDosageEngine {
       preferredSets = preferredSets.clamp(1, 2).toInt();
       if (isSpeedPower) preferredRest = preferredRest < 60 ? 60 : preferredRest;
     }
-    if ((unitIntensity == 'أقصى' || unitIntensity == 'قصوى') && isYouth &&
-        (averageExperienceYears == null || averageExperienceYears < 3)) {
-      intensity = 'مرتفعة (خفض تلقائي لعدم كفاية بيانات الخبرة/الجاهزية)';
-    } else if (unitIntensity == 'أقصى' || unitIntensity == 'قصوى') {
-      intensity = isYouth ? 'مرتفعة (مقيدة للفئة السنية)' : 'قصوى مقترحة';
-    } else if (unitIntensity == 'عالي' || unitIntensity == 'مرتفعة') {
-      intensity = isYouth ? 'متوسطة إلى مرتفعة' : 'مرتفعة مقترحة';
-    } else if (unitIntensity == 'متوسط' || unitIntensity == 'متوسطة') {
-      intensity = 'متوسطة مقترحة';
+    // The plan builder applies the age/experience safety gate to the unit.
+    // Main-part drills may receive different labels from the weighted allocator;
+    // warm-up and cool-down keep their own physiological intensity rules.
+    if (appliedIntensity == 'أقصى' || appliedIntensity == 'قصوى') {
+      intensity = 'أقصى';
+    } else if (appliedIntensity == 'عالي' || appliedIntensity == 'مرتفعة') {
+      intensity = 'عالي';
+    } else if (appliedIntensity == 'متوسط' || appliedIntensity == 'متوسطة') {
+      intensity = 'متوسط';
     } else {
-      intensity = 'منخفضة مقترحة';
+      intensity = 'منخفض';
     }
 
     final isWarmup = section == 'الإحماء';

@@ -61,17 +61,17 @@ class WrestlingLoadDosageEngine {
       preferredSets = preferredSets.clamp(1, 2).toInt();
       if (isSpeedPower) preferredRest = preferredRest < 60 ? 60 : preferredRest;
     }
-    if ((unitIntensity == 'أقصى' || unitIntensity == 'قصوى') && isYouth &&
-        (averageExperienceYears == null || averageExperienceYears < 3)) {
-      intensity = 'مرتفعة (خفض تلقائي لعدم كفاية بيانات الخبرة/الجاهزية)';
-    } else if (unitIntensity == 'أقصى' || unitIntensity == 'قصوى') {
-      intensity = isYouth ? 'مرتفعة (مقيدة للفئة السنية)' : 'قصوى مقترحة';
+    // The plan builder applies the age/experience safety gate before a unit
+    // is created. Keep the main-part dose label identical to that approved
+    // unit target so its time-weighted average can be checked truthfully.
+    if (unitIntensity == 'أقصى' || unitIntensity == 'قصوى') {
+      intensity = 'أقصى';
     } else if (unitIntensity == 'عالي' || unitIntensity == 'مرتفعة') {
-      intensity = isYouth ? 'متوسطة إلى مرتفعة' : 'مرتفعة مقترحة';
+      intensity = 'عالي';
     } else if (unitIntensity == 'متوسط' || unitIntensity == 'متوسطة') {
-      intensity = 'متوسطة مقترحة';
+      intensity = 'متوسط';
     } else {
-      intensity = 'منخفضة مقترحة';
+      intensity = 'منخفض';
     }
 
     final isWarmup = section == 'الإحماء';

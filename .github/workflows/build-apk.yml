@@ -2,7 +2,7 @@ name: Build Android APK
 
 concurrency:
   # Keep main builds independent from pull-request builds; a PR must not
-  # cancel the release build for the main branch.
+  # cancel the release build on the main branch.
   group: android-apk-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
@@ -15,11 +15,14 @@ on:
       - feature/v457-exercise-diversity-intensity-alignment
       - feature/v458-main-exercise-intensity-diversity
       - feature/v459-flexible-intensity-and-collapsed-cards
+      - feature/v460-grouped-home-menu
   pull_request:
     branches:
       - main
       - feature/program-execution-and-assessments
       - fix/program-tables-rendering-454
+      - feature/v459-flexible-intensity-and-collapsed-cards
+      - feature/v460-grouped-home-menu
   workflow_dispatch:
 
 jobs:
@@ -53,7 +56,7 @@ jobs:
       - name: Configure PDFBox JP2 optional decoder
         run: |
           mkdir -p android/app
-          printf '%s\n' '-dontwarn com.gemalto.jp2.**' > android/app/proguard-rules.pro
+          printf '%s\\n' '-dontwarn com.gemalto.jp2.**' > android/app/proguard-rules.pro
       - name: Set Android launcher name
         run: sed -i 's/android:label="wrestling_ai_coach"/android:label="WAC"/' android/app/src/main/AndroidManifest.xml
       - name: Install WAC launcher identity
@@ -86,7 +89,7 @@ jobs:
             if [ "$attempt" -lt 5 ]; then
               wait_time=$((attempt * 60))
               echo "Build failed; waiting ${wait_time} seconds before retry"
-              sleep "$wait_time"
+              sleep "${wait_time}"
             fi
           done
           exit 1

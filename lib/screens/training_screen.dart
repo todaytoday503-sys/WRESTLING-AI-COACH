@@ -1039,6 +1039,70 @@ class _TrainingScreenState extends State<TrainingScreen> {
     ])));
   }
 
+  Map<String, String>? _timeRow(String raw) {
+    final line = raw.replaceFirst('•', '').trim();
+    final colon = line.indexOf(':');
+    if (colon < 1) return null;
+    final value = line.substring(colon + 1).trim();
+    final minutesEnd = value.indexOf(' دقيقة');
+    final percentStart = value.indexOf('(');
+    final percentEnd = value.indexOf(')', percentStart + 1);
+    if (minutesEnd < 1 || percentStart < 0 || percentEnd < 0) return null;
+    return {'label': line.substring(0, colon).trim(), 'minutes': value.substring(0, minutesEnd).trim(), 'percent': value.substring(percentStart + 1, percentEnd).trim()};
+  }
+
+  Widget _timeDistributionTable(String title, List<String> lines) {
+    final rows = lines.map(_timeRow).whereType<Map<String, String>>().toList();
+    if (rows.isEmpty) return const SizedBox.shrink();
+    return Card(margin: const EdgeInsets.symmetric(vertical: 4), child: Padding(
+      padding: const EdgeInsets.all(8), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+        SingleChildScrollView(scrollDirection: Axis.horizontal, child: DataTable(
+          columnSpacing: 16,
+          columns: const [DataColumn(label: Text('البند')), DataColumn(label: Text('الدقائق')), DataColumn(label: Text('النسبة'))],
+          rows: rows.map((row) => DataRow(cells: [DataCell(Text(row['label']!)), DataCell(Text(row['minutes']!)), DataCell(Text(row['percent']!))])).toList(),
+        )),
+      ]),
+    ));
+  }
+
+  Widget _buildProgramTimeSummary(List<String> lines) {
+    const headings = <String, String>{
+      'أجزاء الوحدات:': 'أجزاء البرنامج',
+      'أنواع الإعداد داخل الجزء الرئيسي:': 'أنواع الإعداد',
+      'المراحل التدريبية:': 'المراحل التدريبية',
+      'تصنيفات الإعداد داخل كل مرحلة:': 'داخل كل مرحلة',
+    };
+    final groups = <String, List<String>>{for (final name in headings.values) name: <String>[]};
+    final phaseRows = <String, List<String>>{};
+    final metadata = <String>[];
+    String? active;
+    String? phase;
+    for (final line in lines) {
+      final heading = headings[line];
+      if (heading != null) { active = heading; phase = null; continue; }
+      if (active == null) {
+        if (line.startsWith('عدد الوحدات التدريبية:') || line.startsWith('إجمالي البرنامج:')) metadata.add(line);
+      } else if (active == 'داخل كل مرحلة') {
+        if (line.startsWith('•')) {
+          if (phase != null) phaseRows.putIfAbsent(phase, () => <String>[]).add(line);
+        } else if (line.trim().isNotEmpty) { phase = line.trim(); }
+      } else { groups[active]!.add(line); }
+    }
+    return Card(margin: const EdgeInsets.symmetric(vertical: 8), child: ExpansionTile(
+      initiallyExpanded: true, leading: const Icon(Icons.pie_chart_outline),
+      title: const Text('التوزيع الزمني الإجمالي للبرنامج التدريبي'),
+      subtitle: const Text('جداول الدقائق والنسب حسب الأجزاء والمراحل وأنواع الإعداد'),
+      children: [Padding(padding: const EdgeInsets.fromLTRB(10, 0, 10, 12), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (final line in metadata) Text(line, style: const TextStyle(fontWeight: FontWeight.w600)),
+        _timeDistributionTable('أجزاء البرنامج', groups['أجزاء البرنامج']!),
+        _timeDistributionTable('المراحل التدريبية', groups['المراحل التدريبية']!),
+        _timeDistributionTable('أنواع الإعداد', groups['أنواع الإعداد']!),
+        if (phaseRows.isNotEmpty) const Padding(padding: EdgeInsets.only(top: 8), child: Text('أنواع الإعداد داخل كل مرحلة', style: TextStyle(fontWeight: FontWeight.bold))),
+        for (final entry in phaseRows.entries) _timeDistributionTable(entry.key, entry.value),
+      ]))],
+    ));
+  }
   Widget _coachResponsibilityNotice(String scope) => Card(
     margin: const EdgeInsets.fromLTRB(10, 0, 10, 8),
     child: Padding(
@@ -1233,44 +1297,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                         alignment: Alignment.centerRight,
                         child: Text('الهدف: $baseObjective'),
                       ),
-                    if (summaryLines.isNotEmpty)
-                      Card(
-                        margin: const EdgeInsets.symmetric(vertical: 8),
-                        child: ExpansionTile(
-                          initiallyExpanded: true,
-                          leading: const Icon(Icons.pie_chart_outline),
-                          title: const Text('التوزيع الزمني الإجمالي للبرنامج التدريبي'),
-                          subtitle: const Text(
-                            'إجمالي الدقائق والنسب حسب أجزاء الوحدات والمراحل وأنواع الإعداد',
-                          ),
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: summaryLines.map((line) {
-                                  final isHeading = line.endsWith(':') ||
-                                      line.startsWith('التوزيع الزمني الإجمالي');
-                                  return Padding(
-                                    padding: const EdgeInsets.symmetric(vertical: 3),
-                                    child: Text(
-                                      line,
-                                      textAlign: TextAlign.right,
-                                      style: TextStyle(
-                                        fontWeight: isHeading
-                                            ? FontWeight.bold
-                                            : FontWeight.normal,
-                                        fontSize: isHeading ? 14 : 13,
-                                      ),
-                                    ),
-                                  );
-                                }).toList(),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                    if (summaryLines.isNotEmpty) _buildProgramTimeSummary(summaryLines),
                   ],
                 );
               }),

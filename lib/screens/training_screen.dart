@@ -1447,44 +1447,84 @@ class _TrainingScreenState extends State<TrainingScreen> {
                       children: [
                       ...attached.asMap().entries.map((entry) {
                       final index = entry.key, e = entry.value;
-                      return Card(margin: const EdgeInsets.symmetric(vertical: 3), child: ListTile(
-                        dense:true, leading:CircleAvatar(radius:14,child:Text('${index + 1}')),
-                        title:Text('${normalizeSection(e['section'])} — ${e['exercise_name']}'),
-                        subtitle:Text(
-                          [
-                            'جزء الوحدة: ${e['section'] ?? 'الجزء الرئيسي'}',
-                            'التصنيف: ${e['category'] ?? '—'}',
-                            'الموقف المصارعي: ${e['wrestling_situation']?.toString().trim().isNotEmpty == true ? e['wrestling_situation'] : 'غير محدد'}',
-                            'التركيز الفني: ${e['technical_focus']?.toString().trim().isNotEmpty == true ? e['technical_focus'] : 'غير محدد'}',
-                            'الزمن المخصص: ${e['allocated_seconds'] == null ? 'غير محدد' : '${e['allocated_seconds']} ثانية'} • الجرعة: ${e['sets'] ?? '—'} مجموعات • ${e['reps'] ?? '—'} تكرارات • عمل ${e['work_seconds'] ?? '—'} ث • راحة ${e['rest_seconds'] ?? '—'} ث • نسبة الراحة ${_restPercentage(e)?.toStringAsFixed(1) ?? '—'}% • زمن الجرعة الفعلي ${_exerciseDurationSeconds(e) == null ? 'غير مكتمل' : '${_exerciseDurationSeconds(e)} ثانية'} • شدة ${e['intensity'] ?? '—'}',
-                            if (e['objective_link']?.toString().trim().isNotEmpty == true) 'الهدف: ${e['objective_link']}',
-                            if (e['individual_athlete_names']?.toString().trim().isNotEmpty == true) 'تدريب فردي للمصارعين: ${e['individual_athlete_names']}' else 'النطاق: تدريب مشترك',
-                            if (e['execution_steps']?.toString().trim().isNotEmpty == true) 'طريقة الأداء: ${e['execution_steps']}',
-                            if (e['dosage_notes']?.toString().trim().isNotEmpty == true) 'ملاحظات الجرعة بالمكتبة: ${e['dosage_notes']}',
-                            if (e['safety_notes']?.toString().trim().isNotEmpty == true) 'السلامة: ${e['safety_notes']}',
-                            if (e['source_title']?.toString().trim().isNotEmpty == true) 'المرجع: ${e['source_title']} — ${e['source_author'] ?? ''} (${e['source_year'] ?? 'د.ت'}) — الصفحة/القسم: ${e['source_page'] ?? 'غير محدد'}',
-                          ].join('\n'),
+                      return Card(
+                        margin: const EdgeInsets.symmetric(vertical: 4),
+                        child: ExpansionTile(
+                          leading: CircleAvatar(radius: 14, child: Text('${index + 1}')),
+                          title: Text('${normalizeSection(e['section'])} — ${e['exercise_name']}'),
+                          subtitle: Text(
+                            'التصنيف: ${e['category'] ?? 'غير محدد'} • الزمن: ${e['allocated_seconds'] == null ? 'غير محدد' : '${e['allocated_seconds']} ثانية'}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+                          children: [
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: Text(
+                                [
+                                  'جزء الوحدة: ${normalizeSection(e['section'])}',
+                                  'التصنيف: ${e['category'] ?? 'غير محدد'}',
+                                  'الموقف المصارعي: ${e['wrestling_situation']?.toString().trim().isNotEmpty == true ? e['wrestling_situation'] : 'غير محدد'}',
+                                  'التركيز الفني: ${e['technical_focus']?.toString().trim().isNotEmpty == true ? e['technical_focus'] : 'غير محدد'}',
+                                  'الزمن المخصص: ${e['allocated_seconds'] == null ? 'غير محدد' : '${e['allocated_seconds']} ثانية'}',
+                                  'الجرعة: ${e['sets'] ?? '—'} مجموعات • ${e['reps'] ?? '—'} تكرارات',
+                                  'زمن العمل: ${e['work_seconds'] ?? '—'} ثانية • الراحة: ${e['rest_seconds'] ?? '—'} ثانية',
+                                  'نسبة الراحة: ${_restPercentage(e)?.toStringAsFixed(1) ?? '—'}%',
+                                  'زمن الجرعة الفعلي: ${_exerciseDurationSeconds(e) == null ? 'غير مكتمل' : '${_exerciseDurationSeconds(e)} ثانية'}',
+                                  'الشدة: ${e['intensity'] ?? 'غير محددة'}',
+                                  if (e['objective_link']?.toString().trim().isNotEmpty == true) 'الهدف: ${e['objective_link']}',
+                                  if (e['individual_athlete_names']?.toString().trim().isNotEmpty == true) 'تدريب فردي للمصارعين: ${e['individual_athlete_names']}' else 'النطاق: تدريب مشترك',
+                                  if (e['execution_steps']?.toString().trim().isNotEmpty == true) 'طريقة الأداء: ${e['execution_steps']}',
+                                  if (e['dosage_notes']?.toString().trim().isNotEmpty == true) 'ملاحظات الجرعة بالمكتبة: ${e['dosage_notes']}',
+                                  if (e['safety_notes']?.toString().trim().isNotEmpty == true) 'السلامة: ${e['safety_notes']}',
+                                  if (e['source_title']?.toString().trim().isNotEmpty == true) 'المرجع: ${e['source_title']} — ${e['source_author'] ?? ''} (${e['source_year'] ?? 'د.ت'}) — الصفحة/القسم: ${e['source_page'] ?? 'غير محدد'}',
+                                ].join('\\n'),
+                                textAlign: TextAlign.right,
+                              ),
+                            ),
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: PopupMenuButton<String>(
+                                onSelected: (action) async {
+                                  if (action == 'edit') await _editSessionExercise(e);
+                                  if (action == 'individual') await _assignExerciseToAthletes(u, e);
+                                  if (action == 'up' && index > 0) await _moveSessionExercise(u, index, index - 1);
+                                  if (action == 'down' && index < attached.length - 1) await _moveSessionExercise(u, index, index + 1);
+                                  if (action == 'remove') {
+                                    final yes = await showDialog<bool>(
+                                      context: context,
+                                      builder: (ctx) => AlertDialog(
+                                        title: const Text('إزالة التدريب من الوحدة'),
+                                        content: Text('إزالة «${e['exercise_name']}» من هذه الوحدة؟ سيظل محفوظًا في المكتبة.'),
+                                        actions: [
+                                          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+                                          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('إزالة')),
+                                        ],
+                                      ),
+                                    );
+                                    if (yes == true) {
+                                      await AppDatabase.instance.removeExerciseFromSession(e['id'] as int);
+                                      if (mounted) setState(_load);
+                                    }
+                                  }
+                                },
+                                itemBuilder: (ctx) => [
+                                  const PopupMenuItem(value: 'edit', child: Text('تعديل الجرعة والهدف')),
+                                  const PopupMenuItem(value: 'individual', child: Text('تخصيص التدريب لمصارعين محددين')),
+                                  PopupMenuItem(value: 'up', enabled: index > 0, child: const Text('تحريك لأعلى')),
+                                  PopupMenuItem(value: 'down', enabled: index < attached.length - 1, child: const Text('تحريك لأسفل')),
+                                  const PopupMenuItem(value: 'remove', child: Text('إزالة من الوحدة')),
+                                ],
+                                child: const Padding(
+                                  padding: EdgeInsets.all(8),
+                                  child: Text('إجراءات التدريب'),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        trailing:PopupMenuButton<String>(onSelected:(action) async {
-                          if (action == 'edit') await _editSessionExercise(e);
-                          if (action == 'individual') await _assignExerciseToAthletes(u, e);
-                          if (action == 'up' && index > 0) await _moveSessionExercise(u,index,index-1);
-                          if (action == 'down' && index < attached.length-1) await _moveSessionExercise(u,index,index+1);
-                          if (action == 'remove') {
-                            final yes = await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
-                              title:const Text('إزالة التدريب من الوحدة'),
-                              content:Text('إزالة «${e['exercise_name']}» من هذه الوحدة؟ سيظل محفوظًا في المكتبة.'),
-                              actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('إزالة'))]));
-                            if (yes == true) { await AppDatabase.instance.removeExerciseFromSession(e['id'] as int); if(mounted)setState(_load); }
-                          }
-                        },itemBuilder:(ctx)=>[
-                          const PopupMenuItem(value:'edit',child:Text('تعديل الجرعة والهدف')),
-                          const PopupMenuItem(value:'individual',child:Text('تخصيص التدريب لمصارعين محددين')),
-                          PopupMenuItem(value:'up',enabled:index>0,child:const Text('تحريك لأعلى')),
-                          PopupMenuItem(value:'down',enabled:index<attached.length-1,child:const Text('تحريك لأسفل')),
-                          const PopupMenuItem(value:'remove',child:Text('إزالة من الوحدة')),
-                        ]),
-                      ));
+                      );
                     }),
                       ],
                     ),

@@ -14,6 +14,7 @@ on:
       - fix/program-tables-rendering-454
       - feature/v457-exercise-diversity-intensity-alignment
       - feature/v458-main-exercise-intensity-diversity
+      - feature/v459-flexible-intensity-and-collapsed-cards
   pull_request:
     branches:
       - main

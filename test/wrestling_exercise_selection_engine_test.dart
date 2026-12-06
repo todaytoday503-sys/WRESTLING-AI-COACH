@@ -74,4 +74,18 @@ void main() {
     ], intensity: 'منخفضة', phase: 'المرحلة الانتقالية');
     expect(ranked.first['category'], 'استشفاء ووقاية');
   });
+  
+  test('candidate rotation changes selection across units and programs', () {
+    final first = WrestlingExerciseSelectionEngine.rotatingCandidateIndex(
+      programSeed: 10, unitIndex: 0, blockIndex: 0,
+      withinBlockIndex: 0, candidateCount: 4);
+    final nextUnit = WrestlingExerciseSelectionEngine.rotatingCandidateIndex(
+      programSeed: 10, unitIndex: 1, blockIndex: 0,
+      withinBlockIndex: 0, candidateCount: 4);
+    final nextProgram = WrestlingExerciseSelectionEngine.rotatingCandidateIndex(
+      programSeed: 11, unitIndex: 0, blockIndex: 0,
+      withinBlockIndex: 0, candidateCount: 4);
+    expect(first, isNot(nextUnit));
+    expect(first, isNot(nextProgram));
+  });
 }

@@ -643,10 +643,8 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
   }
 
   Future<void> _generate() async {
-    if (_higherIntensity == 'أقصى' && _ageGroup != 'ناشئين') {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('الشدة القصوى متاحة لفئة الناشئين فقط بعد مراجعة جاهزية كل مصارع.')));
-      return;
-    }
+    // For age groups outside the approved maximum-intensity scope, the
+    // intensity pattern automatically uses high rather than maximum units.
     final months = int.tryParse(_months.text.trim()) ?? 0;
     final sessionsPerWeek = int.tryParse(_sessions.text.trim()) ?? 0;
     final minutes = int.tryParse(_minutes.text.trim()) ?? 0;

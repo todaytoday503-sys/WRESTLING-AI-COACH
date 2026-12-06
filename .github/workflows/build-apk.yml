@@ -14,6 +14,7 @@ on:
       - feature/v458-main-exercise-intensity-diversity
       - feature/v459-flexible-intensity-and-collapsed-cards
       - feature/v460-grouped-home-menu
+      - feature/v461-home-grid-two-columns
   pull_request:
     branches:
       - main

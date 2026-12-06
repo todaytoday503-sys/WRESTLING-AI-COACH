@@ -42,4 +42,36 @@ void main() {
     ], intensity: 'قصوى');
     expect(ranked.first['category'], 'قدرات بدنية خاصة');
   });
+
+  test('general preparation phase prioritizes general physical work', () {
+    final ranked = WrestlingExerciseSelectionEngine.rankCandidates([
+      {'category': 'تدريبات تكتيكية', 'target_capacities': 'هجوم ودفاع'},
+      {'category': 'قدرات بدنية عامة', 'target_capacities': 'التحمل العام'},
+    ], intensity: 'متوسطة', phase: 'الإعداد العام');
+    expect(ranked.first['category'], 'قدرات بدنية عامة');
+  });
+
+  test('specific preparation phase prioritizes wrestling-specific physical work', () {
+    final ranked = WrestlingExerciseSelectionEngine.rankCandidates([
+      {'category': 'قدرات بدنية عامة', 'target_capacities': 'التحمل العام'},
+      {'category': 'قدرات بدنية خاصة', 'target_capacities': 'القوة الخاصة بالمصارعة'},
+    ], intensity: 'متوسطة', phase: 'الإعداد الخاص');
+    expect(ranked.first['category'], 'قدرات بدنية خاصة');
+  });
+
+  test('pre-competition phase prioritizes technical and tactical work', () {
+    final ranked = WrestlingExerciseSelectionEngine.rankCandidates([
+      {'category': 'قدرات بدنية عامة', 'target_capacities': 'التحمل العام'},
+      {'category': 'تدريبات تكتيكية', 'target_capacities': 'هجوم ودفاع'},
+    ], intensity: 'متوسطة', phase: 'ما قبل المنافسات');
+    expect(ranked.first['category'], 'تدريبات تكتيكية');
+  });
+
+  test('transition phase prioritizes recovery and general preparation', () {
+    final ranked = WrestlingExerciseSelectionEngine.rankCandidates([
+      {'category': 'تدريبات تكتيكية', 'target_capacities': 'مواقف تنافسية'},
+      {'category': 'استشفاء ووقاية', 'target_capacities': 'استعادة ومرونة'},
+    ], intensity: 'منخفضة', phase: 'المرحلة الانتقالية');
+    expect(ranked.first['category'], 'استشفاء ووقاية');
+  });
 }

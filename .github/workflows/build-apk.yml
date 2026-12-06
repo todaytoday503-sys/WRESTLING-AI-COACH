@@ -8,9 +8,14 @@ concurrency:
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      - feature/program-execution-and-assessments
+      - fix/program-tables-rendering-454
   pull_request:
-    branches: [main]
+    branches:
+      - main
+      - feature/program-execution-and-assessments
   workflow_dispatch:
 
 jobs:
@@ -44,7 +49,7 @@ jobs:
       - name: Configure PDFBox JP2 optional decoder
         run: |
           mkdir -p android/app
-          printf '%s\n' '-dontwarn com.gemalto.jp2.**' > android/app/proguard-rules.pro
+          printf '%s\\n' '-dontwarn com.gemalto.jp2.**' > android/app/proguard-rules.pro
       - name: Set Android launcher name
         run: sed -i 's/android:label="wrestling_ai_coach"/android:label="WAC"/' android/app/src/main/AndroidManifest.xml
       - name: Install WAC launcher identity

@@ -8,6 +8,7 @@ import '../services/individual_exercise_assignment_planner.dart';
 import '../services/wrestling_exercise_selection_engine.dart';
 import '../services/wrestling_load_dosage_engine.dart';
 import '../services/training_section_time_allocator.dart';
+import '../services/training_intensity_pattern.dart';
 
 /// Creates an editable draft schedule from coach-selected constraints.
 /// The full age/style-matched library is searched; evidence and unknown dose fields are preserved.
@@ -29,7 +30,9 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
   DateTime _start = DateTime.now();
   String _ageGroup = 'ناشئين';
   String _style = 'حرة';
-  String _unitIntensity = 'متوسطة';
+  String _intensityPattern = '1:1';
+  String _higherIntensity = 'عالي';
+  String _lowerIntensity = 'متوسط';
   String _trainingMethod = 'فتري منخفض الشدة';
   bool _busy = false;
   bool _athletesLoading = true;
@@ -640,7 +643,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
   }
 
   Future<void> _generate() async {
-    if (_unitIntensity == 'قصوى' && _ageGroup != 'ناشئين') {
+    if (_higherIntensity == 'أقصى' && _ageGroup != 'ناشئين') {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('الشدة القصوى متاحة لفئة الناشئين فقط بعد مراجعة جاهزية كل مصارع.')));
       return;
     }
@@ -959,6 +962,13 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           if (!date.isBefore(endDate)) continue;
           phaseSeconds[phase] = (phaseSeconds[phase] ?? 0) + minutes * 60;
           final sessionNumber = week * sessionsPerWeek + day;
+          final unitIntensity = TrainingIntensityPattern.intensityFor(
+            pattern: _intensityPattern,
+            higherIntensity: _higherIntensity,
+            lowerIntensity: _lowerIntensity,
+            unitIndex: sessionNumber,
+            phase: phase,
+          );
           final baseObjective = _unitObjective(unitTemplate, phase, sessionNumber);
           final objective = weekFocus.isEmpty
               ? baseObjective
@@ -1016,7 +1026,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             final rawPool = priorityCandidates.isNotEmpty ? priorityCandidates : candidates;
             final candidatePool = WrestlingExerciseSelectionEngine.rankCandidates(
               rawPool,
-              intensity: _unitIntensity,
+              intensity: unitIntensity,
               trainingMethod: _trainingMethod,
               phase: phase,
             );
@@ -1123,7 +1133,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             final proposal = WrestlingLoadDosageEngine.generate(
               exercise: exercise,
               ageGroup: _ageGroup,
-              unitIntensity: _unitIntensity,
+              unitIntensity: unitIntensity,
               section: target.value,
               timeBudgetSeconds: (exercise['allocated_seconds'] as int?) ?? 0,
               trainingMethod: _trainingMethod,
@@ -1186,7 +1196,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                 ' — التركيز الفني: ${exercise['technical_focus']}'
                 ' — المستهدف: ${exercise['target_capacities'] ?? 'غير محدد'}'
                 ' — الزمن المخصص داخل الجزء الرئيسي: $allocatedSeconds ثانية'
-                ' — الدليل: $evidence — الجرعة المقترحة: $doseText — شدة الوحدة: $_unitIntensity';
+                ' — الدليل: $evidence — الجرعة المقترحة: $doseText — شدة الوحدة: $unitIntensity';
           }).join('\\n');
           final templateMain = (unitTemplate?['main_content'] ?? unitTemplate?['main'] ?? '').toString().trim();
           final templateWarmup = (unitTemplate?['warmup_content'] ?? unitTemplate?['warmup'] ?? '').toString().trim();
@@ -1212,7 +1222,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             phase: phase,
             objective: objective,
             durationMinutes: minutes,
-            intensity: _unitIntensity,
+            intensity: unitIntensity,
             warmup: templateWarmup.isEmpty
                 ? 'يحدد المدرب الإحماء العام والخاص بما يتناسب مع هدف الوحدة وحالة المصارعين.'
                 : templateWarmup,
@@ -1223,7 +1233,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             warmupMinutes: timeDistribution?['warmup'],
             mainMinutes: timeDistribution?['main'],
             cooldownMinutes: timeDistribution?['cooldown'],
-            notes: 'مسودة مولدة تنظيميًا. طريقة التدريب التي اختارها المدرب للجزء الرئيسي: $_trainingMethod. تطبق على تدريبات الجزء الرئيسي في جميع الوحدات. $methodologyNote $weeklyMethodologyNote $timingNote $unitMethodologyNote ${weekFocus.isNotEmpty ? 'تركيز الأسبوع ${week + 1}: $weekFocus. ' : ''}شدة الوحدة الأساسية اختارها المدرب: $_unitIntensity. الجرعات المعروضة مقترحات آلية أولية قائمة على قواعد تصنيفية وليست جرعات منشورة أو ناتجة عن نموذج تعلم آلي/لغوي؛ يراجع المدرب ملاءمتها للمصارعين ومحتوى الوحدة. راجع نتائج المصارعين المختارين في وصف البرنامج قبل الاعتماد.\n$ruleNotes',
+            notes: 'مسودة مولدة تنظيميًا. طريقة التدريب التي اختارها المدرب للجزء الرئيسي: $_trainingMethod. تطبق على تدريبات الجزء الرئيسي في جميع الوحدات. $methodologyNote $weeklyMethodologyNote $timingNote $unitMethodologyNote ${weekFocus.isNotEmpty ? 'تركيز الأسبوع ${week + 1}: $weekFocus. ' : ''}نمط الشدة الذي اختاره المدرب: $_intensityPattern؛ الشدة المطبقة على هذه الوحدة: $unitIntensity. الجرعات المعروضة مقترحات آلية أولية قائمة على قواعد تصنيفية وليست جرعات منشورة أو ناتجة عن نموذج تعلم آلي/لغوي؛ يراجع المدرب ملاءمتها للمصارعين ومحتوى الوحدة. راجع نتائج المصارعين المختارين في وصف البرنامج قبل الاعتماد.\n$ruleNotes',
           );
           createdUnits++;
           for (var i = 0; i < warmupChosen.length; i++) {
@@ -1266,7 +1276,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               workSeconds: (generatedDoses[exercise['id']]?['work_seconds'] as num?)?.toInt(),
               restSeconds: (generatedDoses[exercise['id']]?['rest_seconds'] as num?)?.toInt(),
               allocatedSeconds: exercise['allocated_seconds'] as int?,
-              intensity: generatedDoses[exercise['id']]?['intensity']?.toString() ?? _unitIntensity,
+              intensity: generatedDoses[exercise['id']]?['intensity']?.toString() ?? unitIntensity,
               coachNotes: [
                 'اختيار من مكتبة التدريبات؛ راجع ارتباط التدريب بهدف الوحدة والموقف المصارعي.',
                 if (generatedDoses[exercise['id']] != null)
@@ -1443,15 +1453,40 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           ),
           const SizedBox(height: 10),
           DropdownButtonFormField<String>(
-            value: _unitIntensity,
-            decoration: const InputDecoration(labelText: 'شدة الحمل الأساسية للوحدات'),
-            items: const ['منخفضة','متوسطة','مرتفعة','قصوى'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
-            onChanged: _busy ? null : (v) => setState(() => _unitIntensity = v ?? _unitIntensity),
+            value: _intensityPattern,
+            decoration: const InputDecoration(
+              labelText: 'نمط توزيع شدة الوحدات',
+              helperText: 'الرقم الأيسر للوحدات متوسطة/منخفضة، والأيمن للوحدات عالية/أقصى.',
+            ),
+            items: const ['1:1', '1:2', '1:3', '2:1']
+                .map((v) => DropdownMenuItem(value: v, child: Text(v)))
+                .toList(),
+            onChanged: _busy ? null : (v) => setState(() => _intensityPattern = v ?? _intensityPattern),
+          ),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            value: _higherIntensity,
+            decoration: const InputDecoration(labelText: 'شدة مجموعة الوحدات الأعلى'),
+            items: const ['عالي', 'أقصى']
+                .map((v) => DropdownMenuItem(value: v, child: Text(v)))
+                .toList(),
+            onChanged: _busy ? null : (v) => setState(() => _higherIntensity = v ?? _higherIntensity),
+          ),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            value: _lowerIntensity,
+            decoration: const InputDecoration(labelText: 'شدة مجموعة الوحدات الأقل'),
+            items: const ['متوسط', 'منخفض']
+                .map((v) => DropdownMenuItem(value: v, child: Text(v)))
+                .toList(),
+            onChanged: _busy ? null : (v) => setState(() => _lowerIntensity = v ?? _lowerIntensity),
           ),
           const Padding(
             padding: EdgeInsets.only(top: 6),
-            child: Text('الشدة اختيار المدرب للوحدة، وليست جرعة بحثية تلقائية. راجع العمر والنضج التدريبي والحالة الصحية قبل التطبيق.',
-              style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
+            child: Text(
+              'يبدأ النمط بالوحدات الأعلى ثم الأقل ويتكرر. الشدة المنخفضة لا تُطبق إلا في المرحلة الانتقالية؛ وفي بقية المراحل تُحوّل المجموعة الأقل إلى متوسطة. هذه آلية تنظيم يختارها المدرب وليست وصفة علمية ثابتة.',
+              style: TextStyle(fontSize: 12, color: Colors.blueGrey),
+            ),
           ),
           const SizedBox(height: 10),
           DropdownButtonFormField<String>(

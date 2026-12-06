@@ -1013,10 +1013,20 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           }
           // The warm-up contains one or two genuine warm-up drills at most;
           // the cool-down normally contains one recovery drill.
+          final warmupRotation = WrestlingExerciseSelectionEngine.rotateCandidates(
+            warmupPool,
+            startIndex: programId + sessionNumber,
+            count: 2,
+          );
+          final cooldownRotation = WrestlingExerciseSelectionEngine.rotateCandidates(
+            cooldownPool,
+            startIndex: programId + sessionNumber + 1,
+            count: 1,
+          );
           final warmupChosen = _allocatePhaseTime(
-            warmupPool.take(2).toList(), warmupMinutes * 60);
+            warmupRotation, warmupMinutes * 60);
           final cooldownChosen = _allocatePhaseTime(
-            cooldownPool.take(1).toList(), cooldownMinutes * 60);
+            cooldownRotation, cooldownMinutes * 60);
           final reservedPhaseIds = <int>{
             ...warmupChosen.map((item) => item['id'] as int),
             ...cooldownChosen.map((item) => item['id'] as int),

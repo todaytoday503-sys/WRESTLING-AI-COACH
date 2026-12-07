@@ -1071,6 +1071,26 @@ class _TrainingScreenState extends State<TrainingScreen> {
     ])));
   }
 
+  // Normalize legacy generated text for a readable, full-width Arabic display.
+  String _displayTrainingContent(Object? raw) {
+    var value = raw?.toString() ?? '';
+    value = value
+        .replaceAll(r'\n', '\n')
+        .replaceAll('\r\n', '\n')
+        .replaceAll('evidence_informed_coach_adaptation',
+            'تكييف تدريبي مستند إلى الأدلة العلمية')
+        .replaceAll('evidence-informed coach adaptation',
+            'تكييف تدريبي مستند إلى الأدلة العلمية');
+    final seen = <String>{};
+    final lines = value
+        .split('\n')
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty)
+        .where((line) => seen.add(line))
+        .toList();
+    return lines.join('\n');
+  }
+
   Map<String, String>? _timeRow(String raw) {
     var line = raw.trim();
     line = line.replaceFirst(RegExp(r'^[•\-]+\s*'), '').trim();
@@ -1497,10 +1517,18 @@ class _TrainingScreenState extends State<TrainingScreen> {
                             softWrap: true,
                           ),
                         const SizedBox(height: 4),
-                        Text(
-                          u['main_content'] as String,
-                          textAlign: TextAlign.right,
-                          softWrap: true,
+                        SizedBox(
+                          width: double.infinity,
+                          child: Directionality(
+                            textDirection: TextDirection.rtl,
+                            child: Text(
+                              _displayTrainingContent(u['main_content']),
+                              textAlign: TextAlign.right,
+                              textWidthBasis: TextWidthBasis.parent,
+                              softWrap: true,
+                              maxLines: null,
+                            ),
+                          ),
                         ),
                         Align(
                           alignment: Alignment.centerLeft,
@@ -1615,10 +1643,12 @@ class _TrainingScreenState extends State<TrainingScreen> {
                           ),
                           childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
                           children: [
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: Text(
-                                [
+                            SizedBox(
+                              width: double.infinity,
+                              child: Directionality(
+                                textDirection: TextDirection.rtl,
+                                child: Text(
+                                  [
                                   'جزء الوحدة: ${normalizeSection(e['section'])}',
                                   'التصنيف: ${e['category'] ?? 'غير محدد'}',
                                   'الموقف المصارعي: ${e['wrestling_situation']?.toString().trim().isNotEmpty == true ? e['wrestling_situation'] : 'غير محدد'}',
@@ -1636,9 +1666,13 @@ class _TrainingScreenState extends State<TrainingScreen> {
                                   if (e['safety_notes']?.toString().trim().isNotEmpty == true) 'السلامة: ${e['safety_notes']}',
                                   if (e['source_title']?.toString().trim().isNotEmpty == true) 'المرجع: ${e['source_title']} — ${e['source_author'] ?? ''} (${e['source_year'] ?? 'د.ت'}) — الصفحة/القسم: ${e['source_page'] ?? 'غير محدد'}',
                                 ].join('\n'),
-                                textAlign: TextAlign.right,
+                                  textAlign: TextAlign.right,
+                                  textWidthBasis: TextWidthBasis.parent,
+                                  softWrap: true,
+                                  maxLines: null,
+                                ),
                               ),
-                            ),
+                            )
                             Align(
                               alignment: Alignment.centerLeft,
                               child: PopupMenuButton<String>(

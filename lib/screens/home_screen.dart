@@ -426,36 +426,32 @@ class _MenuGroup extends StatelessWidget {
           data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
           child: ExpansionTile(
             initiallyExpanded: false,
-            tilePadding: const EdgeInsetsDirectional.fromSTEB(14, 7, 12, 7),
+            tilePadding: const EdgeInsetsDirectional.fromSTEB(8, 12, 8, 12),
             childrenPadding: const EdgeInsetsDirectional.fromSTEB(9, 0, 9, 8),
-            leading: Container(
-              width: 46,
-              height: 46,
-              decoration: BoxDecoration(
-                color: const Color(0xFFEAF1FF),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              alignment: Alignment.center,
-              child: Icon(icon, color: const Color(0xFF2563EB), size: 24),
-            ),
-            title: Text(
-              title,
-              style: const TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w900,
-                color: Color(0xFF14243A),
-              ),
-            ),
-            subtitle: Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                subtitle,
-                style: const TextStyle(
-                  fontSize: 11.5,
-                  height: 1.35,
-                  color: Color(0xFF718096),
+            title: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w900,
+                    color: Color(0xFF14243A),
+                  ),
                 ),
-              ),
+                const SizedBox(height: 10),
+                Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEAF1FF),
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(icon, color: const Color(0xFF2563EB), size: 28),
+                ),
+              ],
             ),
             children: children,
           ),

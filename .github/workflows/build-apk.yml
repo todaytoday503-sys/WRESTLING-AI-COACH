@@ -15,6 +15,7 @@ on:
       - feature/v459-flexible-intensity-and-collapsed-cards
       - feature/v460-grouped-home-menu
       - feature/v461-home-grid-two-columns
+      - feature/v462-minimal-home-cards
   pull_request:
     branches:
       - main

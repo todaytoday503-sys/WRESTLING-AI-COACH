@@ -1672,7 +1672,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                                   maxLines: null,
                                 ),
                               ),
-                            )
+                            ),
                             Align(
                               alignment: Alignment.centerLeft,
                               child: PopupMenuButton<String>(

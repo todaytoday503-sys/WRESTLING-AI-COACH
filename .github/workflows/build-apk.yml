@@ -16,6 +16,7 @@ on:
       - feature/v460-grouped-home-menu
       - feature/v461-home-grid-two-columns
       - feature/v462-minimal-home-cards
+      - feature/v463-training-text-layout-fix
   pull_request:
     branches:
       - main

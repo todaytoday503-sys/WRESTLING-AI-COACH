@@ -16,6 +16,7 @@ on:
       - feature/v460-grouped-home-menu
       - feature/v461-home-grid-two-columns
       - feature/v462-minimal-home-cards
+      - feature/v463-training-text-layout-fix
   pull_request:
     branches:
       - main
@@ -99,3 +100,5 @@ jobs:
           name: wrestling-ai-coach-release
           path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 14
+# V463 build uses the corrected full-width training text layout.
+# Final V463 workflow revision.

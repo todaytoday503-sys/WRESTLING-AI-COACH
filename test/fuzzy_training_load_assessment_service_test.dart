@@ -19,6 +19,35 @@ void main() {
           throwsArgumentError);
     });
 
+    test('missing readiness prevents an increase recommendation', () {
+      const increase = FuzzyLoadResult(
+        recommendation: LoadRecommendation.increaseSlightly,
+        outputScore: 0.8,
+        explanation: 'provisional',
+        isSafetyHold: false,
+      );
+      final guarded = FuzzyTrainingLoadAssessmentService.applyReadinessCompletenessGuard(
+        increase,
+        readinessWasRecorded: false,
+      );
+      expect(guarded.recommendation, LoadRecommendation.maintain);
+      expect(guarded.isSafetyHold, isTrue);
+    });
+
+    test('recorded readiness preserves the engine result', () {
+      const increase = FuzzyLoadResult(
+        recommendation: LoadRecommendation.increaseSlightly,
+        outputScore: 0.8,
+        explanation: 'provisional',
+        isSafetyHold: false,
+      );
+      final unchanged = FuzzyTrainingLoadAssessmentService.applyReadinessCompletenessGuard(
+        increase,
+        readinessWasRecorded: true,
+      );
+      expect(unchanged.recommendation, LoadRecommendation.increaseSlightly);
+    });
+
     test('any reported pain blocks automated load-change advice', () {
       expect(FuzzyTrainingLoadAssessmentService.painLevelForScore(0),
           PainLevel.none);

@@ -12,10 +12,12 @@ on:
       - main
       - feature/program-execution-and-assessments
       - fix/program-tables-rendering-454
+      - feature/wac-hybrid-independent-app
   pull_request:
     branches:
       - main
       - feature/program-execution-and-assessments
+      - feature/wac-hybrid-independent-app
   workflow_dispatch:
 
 jobs:
@@ -45,13 +47,13 @@ jobs:
           channel: stable
           cache: true
       - name: Generate Android project files
-        run: flutter create --platforms=android --org com.wrestlingaicoach .
+        run: flutter create --platforms=android --org com.wrestlingaicoach.hybrid .
       - name: Configure PDFBox JP2 optional decoder
         run: |
           mkdir -p android/app
           printf '%s\n' '-dontwarn com.gemalto.jp2.**' > android/app/proguard-rules.pro
       - name: Set Android launcher name
-        run: sed -i 's/android:label="wrestling_ai_coach"/android:label="WAC"/' android/app/src/main/AndroidManifest.xml
+        run: sed -i 's/android:label="wrestling_ai_coach"/android:label="WAC HYBRID"/' android/app/src/main/AndroidManifest.xml
       - name: Install WAC launcher identity
         run: |
           mkdir -p android/app/src/main/res/drawable
@@ -89,6 +91,6 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: wrestling-ai-coach-release
+          name: wrestling-ai-coach-hybrid-release
           path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 14

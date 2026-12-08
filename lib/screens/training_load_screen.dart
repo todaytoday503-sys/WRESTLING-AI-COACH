@@ -106,7 +106,12 @@ class _TrainingLoadScreenState extends State<TrainingLoadScreen> {
         notes: notes.text.trim().isEmpty ? null : notes.text.trim(),
       );
       if (!mounted) return;
-      setState(() { saving = false; notes.clear(); });
+      setState(() {
+        saving = false;
+        notes.clear();
+        _assessmentFuture = null;
+        _assessmentAthleteId = null;
+      });
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم حفظ الحمل التدريبي للمصارع')));
     } catch (e) {
       if (mounted) {

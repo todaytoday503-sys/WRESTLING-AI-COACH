@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../database/app_database.dart';
 import '../models/athlete.dart';
 import '../services/fuzzy_training_load_engine.dart';
+import '../services/fuzzy_training_load_assessment_service.dart';
 
 class TrainingLoadScreen extends StatefulWidget {
   const TrainingLoadScreen({super.key});
@@ -16,10 +17,10 @@ class _TrainingLoadScreenState extends State<TrainingLoadScreen> {
   int? programId;
   int? sessionId;
   double rpe = 5;
-  double fatigue = 5;
-  double recovery = 5;
-  PainLevel pain = PainLevel.none;
-  final FuzzyTrainingLoadEngine _fuzzyEngine = const FuzzyTrainingLoadEngine();
+  final FuzzyTrainingLoadAssessmentService _assessmentService =
+      const FuzzyTrainingLoadAssessmentService();
+  Future<FuzzyRecordedAssessment?>? _assessmentFuture;
+  int? _assessmentAthleteId;
   final duration = TextEditingController(text: '90');
   final notes = TextEditingController();
   bool loading = true;
@@ -39,7 +40,17 @@ class _TrainingLoadScreenState extends State<TrainingLoadScreen> {
     super.dispose();
   }
 
+  Future<FuzzyRecordedAssessment?> _assessmentFor(int id) {
+    if (_assessmentFuture == null || _assessmentAthleteId != id) {
+      _assessmentAthleteId = id;
+      _assessmentFuture = _assessmentService.assessLatestCompletedSession(id);
+    }
+    return _assessmentFuture!;
+  }
+
   Future<void> _load() async {
+    _assessmentFuture = null;
+    _assessmentAthleteId = null;
     setState(() { loading = true; error = null; });
     try {
       final a = await AppDatabase.instance.getAthletes();
@@ -169,67 +180,100 @@ class _TrainingLoadScreenState extends State<TrainingLoadScreen> {
               const Text('يتغير الحساب وفق قيمة RPE والمدة الفعلية.'),
             ]))),
             const SizedBox(height: 14),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Builder(builder: (context) {
-                  final result = _fuzzyEngine.assess(FuzzyLoadInput(
-                    rpe: rpe, fatigue: fatigue, recovery: recovery, pain: pain,
-                  ));
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('مساعد المنطق الضبابي للحمل التالي',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                      const SizedBox(height: 5),
-                      const Text('أدخل تقييم التعب بعد الوحدة، والاستشفاء/الاستعداد الحالي، وحدد حالة الألم. تُستخدم قيمة RPE أعلاه مع هذه المدخلات لإنتاج توصية أولية.',
-                        style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
-                      const SizedBox(height: 12),
-                      Text('التعب المدرك: ${fatigue.toStringAsFixed(0)} / 10'),
-                      Slider(value: fatigue, min: 0, max: 10, divisions: 10,
-                        label: fatigue.toStringAsFixed(0),
-                        onChanged: (v) => setState(() => fatigue = v)),
-                      Text('الاستشفاء / الاستعداد: ${recovery.toStringAsFixed(0)} / 10'),
-                      Slider(value: recovery, min: 0, max: 10, divisions: 10,
-                        label: recovery.toStringAsFixed(0),
-                        onChanged: (v) => setState(() => recovery = v)),
-                      DropdownButtonFormField<PainLevel>(
-                        value: pain,
-                        decoration: const InputDecoration(labelText: 'حالة الألم'),
-                        items: const [
-                          DropdownMenuItem(value: PainLevel.none, child: Text('لا يوجد ألم')),
-                          DropdownMenuItem(value: PainLevel.mild, child: Text('ألم خفيف')),
-                          DropdownMenuItem(value: PainLevel.moderate, child: Text('ألم متوسط')),
-                          DropdownMenuItem(value: PainLevel.severe, child: Text('ألم شديد')),
-                        ],
-                        onChanged: (v) => setState(() => pain = v ?? PainLevel.none),
-                      ),
-                      const SizedBox(height: 12),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: _recommendationColor(result.recommendation).withValues(alpha: .08),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: _recommendationColor(result.recommendation).withValues(alpha: .35)),
-                        ),
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text('التوصية: ${_recommendationLabel(result.recommendation)}',
-                            style: TextStyle(fontWeight: FontWeight.bold,
-                              color: _recommendationColor(result.recommendation))),
-                          const SizedBox(height: 5),
-                          Text(result.explanation),
-                          Text('مؤشر النموذج: ${result.outputScore.toStringAsFixed(2)}',
-                            style: const TextStyle(fontSize: 11, color: Colors.blueGrey)),
-                        ]),
-                      ),
-                      const SizedBox(height: 8),
-                      const Text('هذه توصية تجريبية ناتجة عن قواعد وحدود أولية غير مقننة. لا تُغيّر الحمل تلقائيًا؛ راجع سجلات المصارع والبرنامج والألم، والقرار النهائي للمدرب. الألم المتوسط أو الشديد يستلزم مراجعة الحالة، والألم الشديد يوقف التوصية الآلية.',
-                        style: TextStyle(fontSize: 11, color: Colors.blueGrey)),
-                    ],
+            FutureBuilder<FuzzyRecordedAssessment?>(
+              key: ValueKey('fuzzy-assessment-$athleteId'),
+              future: athleteId == null
+                  ? Future<FuzzyRecordedAssessment?>.value(null)
+                  : _assessmentFor(athleteId!),
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Card(
+                    child: Padding(
+                      padding: EdgeInsets.all(14),
+                      child: LinearProgressIndicator(),
+                    ),
                   );
-                }),
-              ),
+                }
+                if (snapshot.hasError) {
+                  return Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Text('تعذر قراءة سجلات الاستجابة: ${snapshot.error}'),
+                    ),
+                  );
+                }
+                final assessment = snapshot.data;
+                if (assessment == null) {
+                  return const Card(
+                    child: Padding(
+                      padding: EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('مساعد المنطق الضبابي للحمل التالي',
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                          SizedBox(height: 8),
+                          Text('لا توجد وحدة مكتملة تجمع سجل الحمل وRPE مع استجابة ما بعد الوحدة. سجّل استجابة المصارع بعد الوحدة ثم أعد فتح هذه الشاشة لقراءة البيانات تلقائيًا.'),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+                final result = assessment.result;
+                final date = DateTime.tryParse(assessment.sessionDate);
+                final dateLabel = date == null
+                    ? assessment.sessionDate
+                    : '${date.day}/${date.month}/${date.year}';
+                return Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('مساعد المنطق الضبابي للحمل التالي',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                        const SizedBox(height: 6),
+                        const Text('يقرأ المساعد آخر وحدة مكتملة لها سجل حمل واستجابة بعد الوحدة؛ لا يحتاج المدرب إلى إعادة إدخال التعب أو الاستعداد.',
+                          style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
+                        const SizedBox(height: 10),
+                        Text('مصدر التقييم: $dateLabel • ${assessment.objective}'),
+                        const SizedBox(height: 6),
+                        Text('RPE المسجل: ${assessment.rpe.toStringAsFixed(1)} / 10 • المدة: ${assessment.durationMinutes} دقيقة'),
+                        Text('التعب بعد الوحدة (بعد التحويل): ${assessment.fatigue.toStringAsFixed(1)} / 10'),
+                        Text(assessment.readinessWasRecorded
+                          ? 'الاستعداد قبل الوحدة (بعد التحويل): ${assessment.recovery.toStringAsFixed(1)} / 10'
+                          : 'الاستعداد قبل الوحدة غير مسجل؛ استُخدمت قيمة وسطية محايدة مؤقتًا (5/10).'),
+                        Text('أعلى ألم مسجل قبل/بعد الوحدة: ${assessment.painScore} / 10'),
+                        const SizedBox(height: 12),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: _recommendationColor(result.recommendation).withValues(alpha: .08),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: _recommendationColor(result.recommendation).withValues(alpha: .35)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('التوصية: ${_recommendationLabel(result.recommendation)}',
+                                style: TextStyle(fontWeight: FontWeight.bold,
+                                  color: _recommendationColor(result.recommendation))),
+                              const SizedBox(height: 5),
+                              Text(result.explanation),
+                              Text('مؤشر النموذج: ${result.outputScore.toStringAsFixed(2)}',
+                                style: const TextStyle(fontSize: 11, color: Colors.blueGrey)),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        const Text('تحويل مقياس الاستجابة من 1–5 إلى 0–10 هو تطبيع برمجي أولي وليس مقياسًا مقننًا. القواعد والحدود تجريبية؛ لا يغيّر التطبيق الحمل تلقائيًا. أي ألم مسجل يوقف توصية تغيير الحمل لحين مراجعة المدرب، والقرار النهائي للمدرب.',
+                          style: TextStyle(fontSize: 11, color: Colors.blueGrey)),
+                      ],
+                    ),
+                  ),
+                );
+              },
             ),
             const SizedBox(height: 10),
             FilledButton.icon(onPressed: saving || sessionId == null ? null : _save, icon: const Icon(Icons.save), label: Text(saving ? 'جارٍ الحفظ...' : 'حفظ الحمل للمصارع')),

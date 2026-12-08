@@ -17,7 +17,8 @@ void main() {
     final r=engine.assess(const FuzzyLoadInput(rpe:6,fatigue:6,recovery:4));
     expect(r.isSafetyHold,isFalse);
     expect(r.outputScore.isFinite,isTrue);
-    expect(r.outputScore,inInclusiveRange(-2,1));
+    expect(r.outputScore,greaterThanOrEqualTo(-2));
+    expect(r.outputScore,lessThanOrEqualTo(1));
   });
   test('out-of-range input is rejected', () {
     expect(()=>engine.assess(const FuzzyLoadInput(rpe:11,fatigue:4,recovery:5)),throwsArgumentError);

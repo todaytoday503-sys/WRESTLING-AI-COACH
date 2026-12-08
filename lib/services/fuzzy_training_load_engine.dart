@@ -2,7 +2,7 @@
 /// review and empirical validation before operational coaching use.
 enum FuzzyLevel { low, medium, high }
 enum LoadRecommendation { reduceGreatly, reduce, maintain, increaseSlightly }
-enum PainLevel { none, mild, moderate, severe }
+enum PainLevel { none, mild, moderate, severe, reported }
 
 class FuzzyLoadInput {
   const FuzzyLoadInput({required this.rpe, required this.fatigue,
@@ -49,6 +49,10 @@ class FuzzyTrainingLoadEngine {
       case PainLevel.mild:
         return const FuzzyLoadResult(recommendation: LoadRecommendation.maintain,
           outputScore: 0, explanation: 'تنبيه ألم: لا تُرفع الشدة آليًا وتُراجع الحالة.',
+          isSafetyHold: true);
+      case PainLevel.reported:
+        return const FuzzyLoadResult(recommendation: LoadRecommendation.maintain,
+          outputScore: 0, explanation: 'تم تسجيل ألم؛ أُوقفت توصية تغيير الحمل آليًا لحين مراجعة المدرب للحالة.',
           isSafetyHold: true);
       case PainLevel.none: break;
     }

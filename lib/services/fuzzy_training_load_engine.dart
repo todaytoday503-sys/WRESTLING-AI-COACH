@@ -86,7 +86,7 @@ class FuzzyTrainingLoadEngine {
       for (final f in FuzzyLevel.values) {
         for (final c in FuzzyLevel.values) {
           final burden = _rank(r) + _rank(f) + (2 - _rank(c));
-          final output = burden >= 7 ? -2.0 : burden >= 5 ? -1.0
+          final output = burden >= 6 ? -2.0 : burden >= 4 ? -1.0
             : burden <= 1 ? 1.0 : 0.0;
           result.add(_Rule(r, f, c, output));
         }

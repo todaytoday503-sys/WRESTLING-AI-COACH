@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../database/app_database.dart';
 import '../models/athlete.dart';
+import '../services/fuzzy_training_load_engine.dart';
 
 class TrainingLoadScreen extends StatefulWidget {
   const TrainingLoadScreen({super.key});
@@ -15,6 +16,10 @@ class _TrainingLoadScreenState extends State<TrainingLoadScreen> {
   int? programId;
   int? sessionId;
   double rpe = 5;
+  double fatigue = 5;
+  double recovery = 5;
+  PainLevel pain = PainLevel.none;
+  final FuzzyTrainingLoadEngine _fuzzyEngine = const FuzzyTrainingLoadEngine();
   final duration = TextEditingController(text: '90');
   final notes = TextEditingController();
   bool loading = true;
@@ -51,6 +56,20 @@ class _TrainingLoadScreenState extends State<TrainingLoadScreen> {
       if (mounted) setState(() { loading = false; error = e.toString(); });
     }
   }
+
+  String _recommendationLabel(LoadRecommendation value) => switch (value) {
+    LoadRecommendation.reduceGreatly => 'خفض كبير للحمل التالي',
+    LoadRecommendation.reduce => 'خفض الحمل التالي',
+    LoadRecommendation.maintain => 'الإبقاء على الحمل',
+    LoadRecommendation.increaseSlightly => 'زيادة طفيفة مقترحة',
+  };
+
+  Color _recommendationColor(LoadRecommendation value) => switch (value) {
+    LoadRecommendation.reduceGreatly => Colors.red,
+    LoadRecommendation.reduce => Colors.deepOrange,
+    LoadRecommendation.maintain => Colors.blueGrey,
+    LoadRecommendation.increaseSlightly => Colors.teal,
+  };
 
   String _date(DateTime d) => '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
 
@@ -149,6 +168,70 @@ class _TrainingLoadScreenState extends State<TrainingLoadScreen> {
               Text('${(rpe * (int.tryParse(duration.text) ?? 0)).toStringAsFixed(1)} وحدة اعتباطية (AU)', style: Theme.of(context).textTheme.titleLarge),
               const Text('يتغير الحساب وفق قيمة RPE والمدة الفعلية.'),
             ]))),
+            const SizedBox(height: 14),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Builder(builder: (context) {
+                  final result = _fuzzyEngine.assess(FuzzyLoadInput(
+                    rpe: rpe, fatigue: fatigue, recovery: recovery, pain: pain,
+                  ));
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('مساعد المنطق الضبابي للحمل التالي',
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                      const SizedBox(height: 5),
+                      const Text('أدخل تقييم التعب بعد الوحدة، والاستشفاء/الاستعداد الحالي، وحدد حالة الألم. تُستخدم قيمة RPE أعلاه مع هذه المدخلات لإنتاج توصية أولية.',
+                        style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
+                      const SizedBox(height: 12),
+                      Text('التعب المدرك: ${fatigue.toStringAsFixed(0)} / 10'),
+                      Slider(value: fatigue, min: 0, max: 10, divisions: 10,
+                        label: fatigue.toStringAsFixed(0),
+                        onChanged: (v) => setState(() => fatigue = v)),
+                      Text('الاستشفاء / الاستعداد: ${recovery.toStringAsFixed(0)} / 10'),
+                      Slider(value: recovery, min: 0, max: 10, divisions: 10,
+                        label: recovery.toStringAsFixed(0),
+                        onChanged: (v) => setState(() => recovery = v)),
+                      DropdownButtonFormField<PainLevel>(
+                        value: pain,
+                        decoration: const InputDecoration(labelText: 'حالة الألم'),
+                        items: const [
+                          DropdownMenuItem(value: PainLevel.none, child: Text('لا يوجد ألم')),
+                          DropdownMenuItem(value: PainLevel.mild, child: Text('ألم خفيف')),
+                          DropdownMenuItem(value: PainLevel.moderate, child: Text('ألم متوسط')),
+                          DropdownMenuItem(value: PainLevel.severe, child: Text('ألم شديد')),
+                        ],
+                        onChanged: (v) => setState(() => pain = v ?? PainLevel.none),
+                      ),
+                      const SizedBox(height: 12),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: _recommendationColor(result.recommendation).withValues(alpha: .08),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: _recommendationColor(result.recommendation).withValues(alpha: .35)),
+                        ),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('التوصية: ${_recommendationLabel(result.recommendation)}',
+                            style: TextStyle(fontWeight: FontWeight.bold,
+                              color: _recommendationColor(result.recommendation))),
+                          const SizedBox(height: 5),
+                          Text(result.explanation),
+                          Text('مؤشر النموذج: ${result.outputScore.toStringAsFixed(2)}',
+                            style: const TextStyle(fontSize: 11, color: Colors.blueGrey)),
+                        ]),
+                      ),
+                      const SizedBox(height: 8),
+                      const Text('هذه توصية تجريبية ناتجة عن قواعد وحدود أولية غير مقننة. لا تُغيّر الحمل تلقائيًا؛ راجع سجلات المصارع والبرنامج والألم، والقرار النهائي للمدرب. الألم المتوسط أو الشديد يستلزم مراجعة الحالة، والألم الشديد يوقف التوصية الآلية.',
+                        style: TextStyle(fontSize: 11, color: Colors.blueGrey)),
+                    ],
+                  );
+                }),
+              ),
+            ),
+            const SizedBox(height: 10),
             FilledButton.icon(onPressed: saving || sessionId == null ? null : _save, icon: const Icon(Icons.save), label: Text(saving ? 'جارٍ الحفظ...' : 'حفظ الحمل للمصارع')),
           ],
           const Divider(height: 32),

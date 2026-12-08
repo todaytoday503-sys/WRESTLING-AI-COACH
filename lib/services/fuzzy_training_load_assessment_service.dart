@@ -48,6 +48,24 @@ class FuzzyTrainingLoadAssessmentService {
     return score == 0 ? PainLevel.none : PainLevel.reported;
   }
 
+  /// Missing pre-session readiness must never produce an increase suggestion.
+  static FuzzyLoadResult applyReadinessCompletenessGuard(
+    FuzzyLoadResult result, {
+    required bool readinessWasRecorded,
+  }) {
+    if (!readinessWasRecorded &&
+        !result.isSafetyHold &&
+        result.recommendation == LoadRecommendation.increaseSlightly) {
+      return FuzzyLoadResult(
+        recommendation: LoadRecommendation.maintain,
+        outputScore: result.outputScore > 0.54 ? 0.54 : result.outputScore,
+        explanation: 'لم يُسجل الاستعداد قبل الوحدة؛ حُجبت زيادة الحمل حتى تتوفر البيانات.',
+        isSafetyHold: true,
+      );
+    }
+    return result;
+  }
+
   Future<FuzzyRecordedAssessment?> assessLatestCompletedSession(
     int athleteId,
   ) async {
@@ -95,12 +113,16 @@ class FuzzyTrainingLoadAssessmentService {
         ? 5.0
         : scaleFivePointToTen(readiness.toInt());
 
-    final result = const FuzzyTrainingLoadEngine().assess(FuzzyLoadInput(
+    var result = const FuzzyTrainingLoadEngine().assess(FuzzyLoadInput(
       rpe: rpeValue,
       fatigue: fatigueValue,
       recovery: recoveryValue,
       pain: painLevelForScore(painScore),
     ));
+    result = applyReadinessCompletenessGuard(
+      result,
+      readinessWasRecorded: readiness != null,
+    );
 
     return FuzzyRecordedAssessment(
       sessionDate: row['session_date']?.toString() ?? '',

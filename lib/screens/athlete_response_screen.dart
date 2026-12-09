@@ -156,7 +156,7 @@ class _AthleteResponseScreenState extends State<AthleteResponseScreen> {
             ButtonSegment(value:'post',label:Text('بعد الوحدة')),
           ],selected:{_stage},onSelectionChanged:(v)=>setState(()=>_stage=v.first)),
           const SizedBox(height:8),
-          Text(_stage=='pre'?'يسجل المصارع حالته قبل بدء التدريب.':'يسجل المصارع حالته بعد انتهاء التدريب.',style:const TextStyle(color:Colors.blueGrey)),
+          Text(_stage=='pre'?'يسجل المصارع حالته قبل بدء التدريب.':'يسجل المصارع حالته بعد انتهاء التدريب، ويُسجل المدرب RPE والمدة الفعلية هنا مرة واحدة.',style:const TextStyle(color:Colors.blueGrey)),
           _rating('التعب الحالي',_fatigue,(v)=>setState(()=>_fatigue=v),low:'قليل',high:'شديد'),
           if(_stage=='pre')...[
             _rating('الاستعداد للتدريب',_readiness,(v)=>setState(()=>_readiness=v),low:'غير مستعد',high:'مستعد جدًا'),
@@ -167,7 +167,7 @@ class _AthleteResponseScreenState extends State<AthleteResponseScreen> {
             Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
               Text('الجهد المدرك RPE: ${_rpe.toStringAsFixed(1)} / 10',style:const TextStyle(fontWeight:FontWeight.bold)),
               Slider(value:_rpe,min:0,max:10,divisions:20,label:_rpe.toStringAsFixed(1),onChanged:(v)=>setState(()=>_rpe=v)),
-              TextField(controller:_actualDuration,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'مدة التنفيذ الفعلية بالدقائق')),
+              TextField(controller:_actualDuration,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'مدة التنفيذ الفعلية بالدقائق'),onChanged:(_)=>setState((){})),
               const SizedBox(height:4),
               Text('الحمل الداخلي المحسوب: ${(_rpe*(int.tryParse(_actualDuration.text)??0)).toStringAsFixed(1)} AU',style:const TextStyle(fontWeight:FontWeight.w600)),
             ]))),

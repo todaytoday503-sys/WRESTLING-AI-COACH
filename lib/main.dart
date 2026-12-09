@@ -31,7 +31,7 @@ class WrestlingAiCoachApp extends StatelessWidget {
     );
 
     return MaterialApp(
-      title: 'WAC - Wrestling AI Coach',
+      title: 'WRESTLING AI COACH HYBRID',
       debugShowCheckedModeBanner: false,
       locale: const Locale('ar'),
       supportedLocales: const [Locale('ar'), Locale('en')],

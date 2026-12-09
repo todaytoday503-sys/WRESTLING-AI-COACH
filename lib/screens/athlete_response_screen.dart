@@ -50,12 +50,14 @@ class _AthleteResponseScreenState extends State<AthleteResponseScreen> {
     try{
       final programs=await AppDatabase.instance.getTrainingProgramsForAthlete(athleteId);
       if(!mounted||_athleteId!=athleteId)return;
+      final requestedProgramId=_programId;
+      final requestedProgramExists=programs.any((p)=>p['id']==requestedProgramId);
       setState((){
         _programs=programs;
-        _programId=programs.any((p)=>p['id']==_programId)
-            ?_programId:(programs.isEmpty?null:programs.first['id'] as int);
-        // Preserve a unit passed from its own card; otherwise clear stale selection.
-        if(!programs.any((p)=>p['id']==_programId)) _sessionId=null;
+        _programId=requestedProgramExists
+            ?requestedProgramId:(programs.isEmpty?null:programs.first['id'] as int);
+        // Preserve the unit only when its original program belongs to this athlete.
+        if(!requestedProgramExists) _sessionId=null;
       });
     }catch(e){
       if(mounted)setState(()=>_error=e.toString());

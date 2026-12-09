@@ -884,15 +884,8 @@ class _TrainingScreenState extends State<TrainingScreen> {
                         contentPadding: EdgeInsets.zero,
                         title: Text(athlete['name']?.toString() ?? 'مصارع'),
                         subtitle: Text(recorded
-                            ? 'RPE: ${rpeValue!.toStringAsFixed(1)} / 10 • المدة: $durationValue د • الحمل: ${(load['session_load'] as num).toStringAsFixed(1)}'
-                              + ((unit['target_rpe'] is num)
-                                  ? '\n' + (rpeValue > (unit['target_rpe'] as num).toDouble()
-                                      ? 'التوصية: الجهد أعلى من المستهدف؛ راجع خفض شدة/حجم الوحدة التالية لهذا المصارع.'
-                                      : rpeValue < (unit['target_rpe'] as num).toDouble()
-                                          ? 'التوصية: الجهد أقل من المستهدف؛ راجع إمكانية الزيادة تدريجيًا بعد التحقق من الاستشفاء.'
-                                          : 'التوصية: الجهد مطابق للمستهدف؛ يمكن الاستمرار بالخطة مع متابعة الاستجابة.')
-                                  : '\nحدد RPE مستهدفًا للوحدة لعرض توصية مقارنة.')
-                            : 'لم يتم تسجيل RPE لهذه الوحدة بعد'),
+                            ? 'تم تسجيل الاستجابة • الحمل الداخلي: ${(load['session_load'] as num).toStringAsFixed(1)} AU'
+                            : 'لم تُسجل استجابة ما بعد الوحدة بعد'),
                         trailing: TextButton(
                           onPressed: () => _recordSessionLoad(unit, athlete),
                           child: Text(recorded ? 'عرض/تعديل الاستجابة' : 'تسجيل الاستجابة'),

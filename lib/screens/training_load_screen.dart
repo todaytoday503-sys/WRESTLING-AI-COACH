@@ -164,10 +164,10 @@ class _TrainingLoadScreenState extends State<TrainingLoadScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (loading) return Scaffold(appBar: AppBar(title: const Text('متابعة الحمل التدريبي')), body: const Center(child: CircularProgressIndicator()));
-    if (error != null) return Scaffold(appBar: AppBar(title: const Text('متابعة الحمل التدريبي')), body: Center(child: Text('تعذر تحميل البيانات: $error')));
+    if (loading) return Scaffold(appBar: AppBar(title: const Text('تحليل الحمل والتوصيات')), body: const Center(child: CircularProgressIndicator()));
+    if (error != null) return Scaffold(appBar: AppBar(title: const Text('تحليل الحمل والتوصيات')), body: Center(child: Text('تعذر تحميل البيانات: $error')));
     return Scaffold(
-      appBar: AppBar(title: const Text('متابعة الحمل التدريبي'), actions: [IconButton(onPressed: _load, icon: const Icon(Icons.refresh))]),
+      appBar: AppBar(title: const Text('تحليل الحمل والتوصيات'), actions: [IconButton(onPressed: _load, icon: const Icon(Icons.refresh))]),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(padding: const EdgeInsets.all(16), children: [

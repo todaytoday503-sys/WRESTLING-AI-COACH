@@ -5,6 +5,7 @@ import 'fuzzy_training_load_engine.dart';
 /// that has both a saved internal-load record and a post-session response.
 class FuzzyRecordedAssessment {
   const FuzzyRecordedAssessment({
+    required this.sessionId,
     required this.sessionDate,
     required this.objective,
     required this.rpe,
@@ -16,6 +17,7 @@ class FuzzyRecordedAssessment {
     required this.result,
   });
 
+  final int sessionId;
   final String sessionDate;
   final String objective;
   final double rpe;
@@ -72,6 +74,7 @@ class FuzzyTrainingLoadAssessmentService {
     final db = await AppDatabase.instance.database;
     final rows = await db.rawQuery('''
       SELECT
+        l.session_id,
         l.rpe,
         l.actual_duration_minutes,
         s.session_date,
@@ -125,6 +128,7 @@ class FuzzyTrainingLoadAssessmentService {
     );
 
     return FuzzyRecordedAssessment(
+      sessionId: (row['session_id'] as num).toInt(),
       sessionDate: row['session_date']?.toString() ?? '',
       objective: row['objective']?.toString() ?? 'وحدة تدريبية',
       rpe: rpeValue,

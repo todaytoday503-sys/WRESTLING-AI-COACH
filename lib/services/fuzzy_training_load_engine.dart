@@ -12,13 +12,20 @@ class FuzzyLoadInput {
   final double recovery;  // Perceived recovery/readiness: 0..10
   final PainLevel pain;   // Independent safety override
 }
+class FuzzyRuleTrace {
+  const FuzzyRuleTrace({required this.ruleLabel, required this.activation, required this.consequent});
+  final String ruleLabel;
+  final double activation;
+  final String consequent;
+}
 class FuzzyLoadResult {
   const FuzzyLoadResult({required this.recommendation, required this.outputScore,
-    required this.explanation, required this.isSafetyHold});
+    required this.explanation, required this.isSafetyHold, this.ruleTrace = const []});
   final LoadRecommendation recommendation;
   final double outputScore; // Provisional centroid on -2..+1
   final String explanation;
   final bool isSafetyHold;
+  final List<FuzzyRuleTrace> ruleTrace;
 }
 class _Rule {
   const _Rule(this.r, this.f, this.c, this.output);
@@ -58,12 +65,18 @@ class FuzzyTrainingLoadEngine {
     }
 
     final aggregate = List<double>.filled(301, 0);
+    final trace = <FuzzyRuleTrace>[];
     for (final rule in _rules()) {
-      final strength = _min3(
-        _membership(input.rpe, rule.r, _Axis.rpe),
-        _membership(input.fatigue, rule.f, _Axis.fatigue),
-        _membership(input.recovery, rule.c, _Axis.recovery));
+      final rMembership = _membership(input.rpe, rule.r, _Axis.rpe);
+      final fMembership = _membership(input.fatigue, rule.f, _Axis.fatigue);
+      final cMembership = _membership(input.recovery, rule.c, _Axis.recovery);
+      final strength = _min3(rMembership, fMembership, cMembership);
       if (strength == 0) continue;
+      trace.add(FuzzyRuleTrace(
+        ruleLabel: 'RPE ' + _levelAr(rule.r) + ' AND التعب ' + _levelAr(rule.f) + ' AND الاستعداد ' + _levelAr(rule.c),
+        activation: strength,
+        consequent: _consequentAr(rule.output),
+      ));
       for (var i = 0; i < aggregate.length; i++) {
         final x = -2 + i * .01;
         final clipped = _min(strength, _outMf(x, rule.output));
@@ -81,7 +94,8 @@ class FuzzyTrainingLoadEngine {
       : score < .55 ? LoadRecommendation.maintain
       : LoadRecommendation.increaseSlightly;
     return FuzzyLoadResult(recommendation: rec, outputScore: score,
-      explanation: _explain(rec), isSafetyHold: false);
+      explanation: _explain(rec), isSafetyHold: false,
+      ruleTrace: List.unmodifiable(trace..sort((a, b) => b.activation.compareTo(a.activation))));
   }
 
   static List<_Rule> _rules() {
@@ -98,6 +112,10 @@ class FuzzyTrainingLoadEngine {
     }
     return result; // 3 x 3 x 3 = 27 initial rules
   }
+  static String _levelAr(FuzzyLevel x) => switch (x) {
+    FuzzyLevel.low => 'منخفض', FuzzyLevel.medium => 'متوسط', FuzzyLevel.high => 'مرتفع' };
+  static String _consequentAr(double output) => switch (output) {
+    -2.0 => 'خفض كبير للحمل', -1.0 => 'خفض الحمل', 0.0 => 'تثبيت الحمل', _ => 'زيادة طفيفة مقترحة' };
   static int _rank(FuzzyLevel x) => switch (x) {
     FuzzyLevel.low => 0, FuzzyLevel.medium => 1, FuzzyLevel.high => 2 };
   static double _membership(double x, FuzzyLevel level, _Axis axis) {

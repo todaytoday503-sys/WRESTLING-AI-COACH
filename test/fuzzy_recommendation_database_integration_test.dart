@@ -43,6 +43,13 @@ void main() {
       'main_content': 'محتوى اختباري',
       'created_at': now,
     });
+    await db.insert('training_program_athletes', {
+      'program_id': programId,
+      'athlete_id': athleteId,
+      'created_at': now,
+    });
+    await db.update('training_sessions', {'completed': 1},
+      where: 'id = ?', whereArgs: [sessionId]);
     await db.insert('training_load_records', {
       'session_id': sessionId,
       'athlete_id': athleteId,

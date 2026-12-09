@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build Android APK # WAC HYBRID dashboard redesign build
 
 concurrency:
   # Keep main builds independent from pull-request builds; a PR must not

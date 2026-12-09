@@ -82,16 +82,21 @@ class _AthleteResponseScreenState extends State<AthleteResponseScreen> {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('أدخل مدة التنفيذ الفعلية بالدقائق بصورة صحيحة')));
         return;
       }
-      await AppDatabase.instance.saveAthleteResponse(
-        athleteId:_athleteId!,sessionId:_sessionId!,responseStage:_stage,
-        fatigueLevel:_fatigue,readinessLevel:_stage=='pre'?_readiness:null,
-        sleepQuality:_stage=='pre'?_sleep:null,moodLevel:_stage=='pre'?_mood:null,
-        sorenessLevel:_soreness,painScore:_pain,painLocation:_painLocation.text,
-        symptoms:_symptoms.text,notes:_notes.text);
       if(_stage=='post'){
-        await AppDatabase.instance.saveTrainingLoad(
-          sessionId:_sessionId!,athleteId:_athleteId!,rpe:_rpe,
-          actualDurationMinutes:actualMinutes!,notes:_notes.text.trim().isEmpty?null:_notes.text.trim());
+        await AppDatabase.instance.savePostSessionResponseAndLoad(
+          athleteId:_athleteId!,sessionId:_sessionId!,
+          fatigueLevel:_fatigue,sorenessLevel:_soreness,painScore:_pain,
+          rpe:_rpe,actualDurationMinutes:actualMinutes!,
+          painLocation:_painLocation.text,symptoms:_symptoms.text,
+          responseNotes:_notes.text,
+          loadNotes:_notes.text.trim().isEmpty?null:_notes.text.trim());
+      }else{
+        await AppDatabase.instance.saveAthleteResponse(
+          athleteId:_athleteId!,sessionId:_sessionId!,responseStage:'pre',
+          fatigueLevel:_fatigue,readinessLevel:_readiness,
+          sleepQuality:_sleep,moodLevel:_mood,
+          sorenessLevel:_soreness,painScore:_pain,painLocation:_painLocation.text,
+          symptoms:_symptoms.text,notes:_notes.text);
       }
       if(!mounted)return;
       setState(()=>_saving=false);

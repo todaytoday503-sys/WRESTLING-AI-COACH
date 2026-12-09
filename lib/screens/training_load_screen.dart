@@ -120,6 +120,12 @@ class _TrainingLoadScreenState extends State<TrainingLoadScreen> {
   Future<void> _saveRecommendationDecision(
     FuzzyRecordedAssessment assessment, String decision) async {
     if (athleteId == null) return;
+    if (decision == 'modified' && coachDecisionNote.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('اكتب التعديل الذي اعتمدته قبل حفظ القرار المعدل')),
+      );
+      return;
+    }
     setState(() => saving = true);
     try {
       final result = assessment.result;
@@ -372,7 +378,7 @@ class _TrainingLoadScreenState extends State<TrainingLoadScreen> {
                           controller: coachDecisionNote,
                           maxLines: 2,
                           decoration: const InputDecoration(
-                            labelText: 'مبررات القبول أو الرفض أو التعديل (اختياري)',
+                            labelText: 'مبررات القرار؛ واكتب التعديل المعتمد عند اختيار قرار معدل',
                             border: OutlineInputBorder(),
                           ),
                         ),

@@ -54,7 +54,8 @@ class _AthleteResponseScreenState extends State<AthleteResponseScreen> {
         _programs=programs;
         _programId=programs.any((p)=>p['id']==_programId)
             ?_programId:(programs.isEmpty?null:programs.first['id'] as int);
-        _sessionId=null;
+        // Preserve a unit passed from its own card; otherwise clear stale selection.
+        if(!programs.any((p)=>p['id']==_programId)) _sessionId=null;
       });
     }catch(e){
       if(mounted)setState(()=>_error=e.toString());

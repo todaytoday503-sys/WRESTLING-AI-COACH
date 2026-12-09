@@ -18,7 +18,7 @@ class AppDatabase {
   Future<Database> get database async {
     if (_database != null) return _database!;
 
-    final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach.db');
+    final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach_hybrid.db');
     _database = await openDatabase(
       dbPath,
       version: 36,

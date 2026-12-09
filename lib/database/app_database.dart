@@ -1340,6 +1340,9 @@ class AppDatabase {
     final weights = await db.query('weight_records', orderBy: 'id');
     final tests = await db.query('test_records', orderBy: 'id');
     final programs = await db.query('training_programs', orderBy: 'id');
+    final programAthletes = await db.query('training_program_athletes', orderBy: 'program_id, athlete_id');
+    final programAthleteObjectives = await db.query('program_athlete_objectives', orderBy: 'id');
+    final programTestRecords = await db.query('program_test_records', orderBy: 'id');
     final programReviews = await db.query('training_program_reviews', orderBy: 'id');
     final sessions = await db.query('training_sessions', orderBy: 'id');
     final sessionReviews = await db.query('training_session_reviews', orderBy: 'id');
@@ -1350,6 +1353,7 @@ class AppDatabase {
     final exerciseLibrary = await db.query('exercise_library', orderBy: 'id');
     final exerciseReviewHistory = await db.query('exercise_review_history', orderBy: 'id');
     final sessionExercises = await db.query('session_exercises', orderBy: 'id');
+    final sessionExerciseAthleteAssignments = await db.query('session_exercise_athlete_assignments', orderBy: 'id');
     final scientificReferences = await db.query('scientific_references', orderBy: 'id');
     final scientificReferencePages = await db.query('scientific_reference_pages', orderBy: 'reference_id, page_number');
     final referencePdfFiles = <Map<String, Object?>>[];
@@ -1384,6 +1388,9 @@ class AppDatabase {
       'weight_records': weights,
       'test_records': tests,
       'training_programs': programs,
+      'training_program_athletes': programAthletes,
+      'program_athlete_objectives': programAthleteObjectives,
+      'program_test_records': programTestRecords,
       'training_program_reviews': programReviews,
       'training_sessions': sessions,
       'training_session_reviews': sessionReviews,
@@ -1394,6 +1401,7 @@ class AppDatabase {
       'exercise_library': exerciseLibrary,
       'exercise_review_history': exerciseReviewHistory,
       'session_exercises': sessionExercises,
+      'session_exercise_athlete_assignments': sessionExerciseAthleteAssignments,
       'scientific_references': scientificReferences,
       'scientific_reference_pages': scientificReferencePages,
       'reference_pdf_files': referencePdfFiles,
@@ -1437,6 +1445,9 @@ class AppDatabase {
     final tests = rows('test_records');
     final programs = decoded['training_programs'] == null ? <Map<String, Object?>>[] : rows('training_programs');
     final sessions = decoded['training_sessions'] == null ? <Map<String, Object?>>[] : rows('training_sessions');
+    final programAthletes = decoded['training_program_athletes'] == null ? <Map<String, Object?>>[] : rows('training_program_athletes');
+    final programAthleteObjectives = decoded['program_athlete_objectives'] == null ? <Map<String, Object?>>[] : rows('program_athlete_objectives');
+    final programTestRecords = decoded['program_test_records'] == null ? <Map<String, Object?>>[] : rows('program_test_records');
     final programReviews = decoded['training_program_reviews'] == null ? <Map<String, Object?>>[] : rows('training_program_reviews');
     final sessionReviews = decoded['training_session_reviews'] == null ? <Map<String, Object?>>[] : rows('training_session_reviews');
     final approvalHistory = decoded['training_approval_history'] == null ? <Map<String, Object?>>[] : rows('training_approval_history');
@@ -1446,6 +1457,7 @@ class AppDatabase {
     final exerciseLibrary = decoded['exercise_library'] == null ? <Map<String, Object?>>[] : rows('exercise_library');
     final exerciseReviewHistory = decoded['exercise_review_history'] == null ? <Map<String, Object?>>[] : rows('exercise_review_history');
     final sessionExercises = decoded['session_exercises'] == null ? <Map<String, Object?>>[] : rows('session_exercises');
+    final sessionExerciseAthleteAssignments = decoded['session_exercise_athlete_assignments'] == null ? <Map<String, Object?>>[] : rows('session_exercise_athlete_assignments');
     final scientificReferences = decoded['scientific_references'] == null ? <Map<String, Object?>>[] : rows('scientific_references');
     final scientificReferencePages = decoded['scientific_reference_pages'] == null ? <Map<String, Object?>>[] : rows('scientific_reference_pages');
     final referencePdfFiles = decoded['reference_pdf_files'] == null
@@ -1486,6 +1498,10 @@ class AppDatabase {
 
     final db = await database;
     await db.transaction((txn) async {
+      await txn.delete('session_exercise_athlete_assignments');
+      await txn.delete('program_test_records');
+      await txn.delete('program_athlete_objectives');
+      await txn.delete('training_program_athletes');
       await txn.delete('athlete_response_records');
       await txn.delete('training_load_records');
       await txn.delete('session_exercises');
@@ -1543,6 +1559,15 @@ class AppDatabase {
       for (final row in programs) {
         await txn.insert('training_programs', row, conflictAlgorithm: ConflictAlgorithm.replace);
       }
+      for (final row in programAthletes) {
+        await txn.insert('training_program_athletes', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final row in programAthleteObjectives) {
+        await txn.insert('program_athlete_objectives', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final row in programTestRecords) {
+        await txn.insert('program_test_records', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
       for (final row in programReviews) {
         await txn.insert('training_program_reviews', row, conflictAlgorithm: ConflictAlgorithm.replace);
       }
@@ -1575,6 +1600,9 @@ class AppDatabase {
       }
       for (final row in sessionExercises) {
         await txn.insert('session_exercises', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final row in sessionExerciseAthleteAssignments) {
+        await txn.insert('session_exercise_athlete_assignments', row, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       for (final row in scientificReferences) {
         await txn.insert('scientific_references', row, conflictAlgorithm: ConflictAlgorithm.replace);

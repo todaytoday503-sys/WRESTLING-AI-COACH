@@ -47,6 +47,8 @@ class BackupImportPreflight {
     _ForeignKey('training_session_reviews', 'session_id', 'training_sessions'),
     _ForeignKey('training_load_records', 'session_id', 'training_sessions'),
     _ForeignKey('training_load_records', 'athlete_id', 'athletes'),
+    _ForeignKey('fuzzy_recommendation_decisions', 'athlete_id', 'athletes'),
+    _ForeignKey('fuzzy_recommendation_decisions', 'session_id', 'training_sessions'),
     _ForeignKey('athlete_response_records', 'session_id', 'training_sessions'),
     _ForeignKey('athlete_response_records', 'athlete_id', 'athletes'),
     _ForeignKey('session_exercises', 'session_id', 'training_sessions'),
@@ -168,6 +170,23 @@ class BackupImportPreflight {
             'ارتباط البرنامج/المصارع غير موجود داخل $table للسجل رقم ${index + 1}: $pair',
           );
         }
+      }
+    }
+
+    // A coach decision must refer to a load record for the same athlete/session.
+    final loadLinks = (rowsByTable['training_load_records'] ??
+        const <Map<String, dynamic>>[])
+        .map((row) => '${row['session_id']}|${row['athlete_id']}')
+        .toSet();
+    final decisions = rowsByTable['fuzzy_recommendation_decisions'] ??
+        const <Map<String, dynamic>>[];
+    for (var index = 0; index < decisions.length; index++) {
+      final row = decisions[index];
+      final pair = '${row['session_id']}|${row['athlete_id']}';
+      if (!loadLinks.contains(pair)) {
+        throw FormatException(
+          'قرار المدرب غير مرتبط بسجل حمل للمصارع والوحدة نفسيهما في السجل رقم ${index + 1}',
+        );
       }
     }
 

@@ -3817,6 +3817,9 @@ class AppDatabase {
     if (!{'accepted', 'rejected', 'modified'}.contains(decision)) {
       throw ArgumentError('قرار المدرب غير صحيح');
     }
+    if (decision == 'modified' && (coachNote == null || coachNote.trim().isEmpty)) {
+      throw ArgumentError('يجب توثيق سبب تعديل توصية المحرك');
+    }
     if (!outputScore.isFinite) throw ArgumentError('درجة التوصية غير صالحة');
     final db = await database;
     final links = await db.rawQuery('''

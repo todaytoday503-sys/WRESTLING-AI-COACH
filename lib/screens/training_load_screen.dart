@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../database/app_database.dart';
 import '../models/athlete.dart';
@@ -23,6 +24,7 @@ class _TrainingLoadScreenState extends State<TrainingLoadScreen> {
   int? _assessmentAthleteId;
   final duration = TextEditingController(text: '90');
   final notes = TextEditingController();
+  final coachDecisionNote = TextEditingController();
   bool loading = true;
   bool saving = false;
   String? error;
@@ -37,6 +39,7 @@ class _TrainingLoadScreenState extends State<TrainingLoadScreen> {
   void dispose() {
     duration.dispose();
     notes.dispose();
+    coachDecisionNote.dispose();
     super.dispose();
   }
 
@@ -87,6 +90,42 @@ class _TrainingLoadScreenState extends State<TrainingLoadScreen> {
   DateTime get _weekStart {
     final now = DateTime.now();
     return DateTime(now.year, now.month, now.day).subtract(Duration(days: now.weekday - 1));
+  }
+
+  Future<void> _saveRecommendationDecision(
+    FuzzyRecordedAssessment assessment, String decision) async {
+    if (athleteId == null) return;
+    setState(() => saving = true);
+    try {
+      final result = assessment.result;
+      final trace = result.ruleTrace.map((rule) => {
+        'rule': rule.ruleLabel,
+        'activation': rule.activation,
+        'consequent': rule.consequent,
+      }).toList();
+      await AppDatabase.instance.saveFuzzyRecommendationDecision(
+        athleteId: athleteId!,
+        sessionId: assessment.sessionId,
+        recommendation: result.recommendation.name,
+        outputScore: result.outputScore,
+        decision: decision,
+        ruleTraceJson: jsonEncode(trace),
+        coachNote: coachDecisionNote.text,
+      );
+      if (!mounted) return;
+      setState(() { saving = false; coachDecisionNote.clear(); });
+      final label = switch (decision) {
+        'accepted' => 'تم تسجيل قبول التوصية',
+        'rejected' => 'تم تسجيل رفض التوصية',
+        _ => 'تم تسجيل تعديل المدرب',
+      };
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(label)));
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تعذر حفظ قرار المدرب: $e')));
+    }
   }
 
   Future<void> _save() async {
@@ -294,6 +333,39 @@ class _TrainingLoadScreenState extends State<TrainingLoadScreen> {
                         ),
                         const SizedBox(height: 8),
                         const Text('تحويل مقياس الاستجابة من 1–5 إلى 0–10 هو تطبيع برمجي أولي وليس مقياسًا مقننًا. القواعد والحدود تجريبية؛ لا يغيّر التطبيق الحمل تلقائيًا. أي ألم مسجل يوقف توصية تغيير الحمل لحين مراجعة المدرب، والقرار النهائي للمدرب.',
+                          style: TextStyle(fontSize: 11, color: Colors.blueGrey)),
+                        const SizedBox(height: 12),
+                        const Text('قرار المدرب بشأن التوصية',
+                          style: TextStyle(fontWeight: FontWeight.bold)),
+                        const SizedBox(height: 6),
+                        TextField(
+                          controller: coachDecisionNote,
+                          maxLines: 2,
+                          decoration: const InputDecoration(
+                            labelText: 'مبررات القبول أو الرفض أو التعديل (اختياري)',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(spacing: 8, runSpacing: 8, children: [
+                          OutlinedButton.icon(
+                            onPressed: saving ? null : () => _saveRecommendationDecision(assessment, 'accepted'),
+                            icon: const Icon(Icons.check_circle_outline),
+                            label: const Text('قبول التوصية'),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: saving ? null : () => _saveRecommendationDecision(assessment, 'rejected'),
+                            icon: const Icon(Icons.cancel_outlined),
+                            label: const Text('رفض التوصية'),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: saving ? null : () => _saveRecommendationDecision(assessment, 'modified'),
+                            icon: const Icon(Icons.edit_outlined),
+                            label: const Text('قرار معدل'),
+                          ),
+                        ]),
+                        const SizedBox(height: 4),
+                        const Text('يسجل هذا الاختيار لأغراض التوثيق فقط؛ لا يغيّر شدة الوحدة أو حملها تلقائيًا.',
                           style: TextStyle(fontSize: 11, color: Colors.blueGrey)),
                       ],
                     ),

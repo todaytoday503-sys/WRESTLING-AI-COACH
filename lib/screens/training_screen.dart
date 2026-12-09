@@ -874,12 +874,6 @@ class _TrainingScreenState extends State<TrainingScreen> {
                       final athleteId = athlete['id'] as int;
                       final load = loads[athleteId];
                       final recorded = load != null;
-                      final rpeValue = recorded
-                          ? (load['rpe'] as num).toDouble()
-                          : null;
-                      final durationValue = recorded
-                          ? load['actual_duration_minutes'] as int
-                          : null;
                       return ListTile(
                         contentPadding: EdgeInsets.zero,
                         title: Text(athlete['name']?.toString() ?? 'مصارع'),

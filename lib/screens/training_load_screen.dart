@@ -17,15 +17,13 @@ class _TrainingLoadScreenState extends State<TrainingLoadScreen> {
   int? athleteId;
   int? programId;
   int? sessionId;
-  double rpe = 5;
   final FuzzyTrainingLoadAssessmentService _assessmentService =
       const FuzzyTrainingLoadAssessmentService();
   Future<FuzzyRecordedAssessment?>? _assessmentFuture;
   int? _assessmentAthleteId;
+  int? _assessmentSessionId;
   Future<List<Map<String, Object?>>>? _decisionHistoryFuture;
   int? _decisionHistoryAthleteId;
-  final duration = TextEditingController(text: '90');
-  final notes = TextEditingController();
   final coachDecisionNote = TextEditingController();
   bool loading = true;
   bool saving = false;
@@ -39,16 +37,15 @@ class _TrainingLoadScreenState extends State<TrainingLoadScreen> {
 
   @override
   void dispose() {
-    duration.dispose();
-    notes.dispose();
     coachDecisionNote.dispose();
     super.dispose();
   }
 
-  Future<FuzzyRecordedAssessment?> _assessmentFor(int id) {
-    if (_assessmentFuture == null || _assessmentAthleteId != id) {
+  Future<FuzzyRecordedAssessment?> _assessmentFor(int id, int? selectedSessionId) {
+    if (_assessmentFuture == null || _assessmentAthleteId != id || _assessmentSessionId != selectedSessionId) {
       _assessmentAthleteId = id;
-      _assessmentFuture = _assessmentService.assessLatestCompletedSession(id);
+      _assessmentSessionId = selectedSessionId;
+      _assessmentFuture = _assessmentService.assessLatestCompletedSession(id, sessionId: selectedSessionId);
     }
     return _assessmentFuture!;
   }
@@ -79,6 +76,7 @@ class _TrainingLoadScreenState extends State<TrainingLoadScreen> {
   Future<void> _load() async {
     _assessmentFuture = null;
     _assessmentAthleteId = null;
+    _assessmentSessionId = null;
     setState(() { loading = true; error = null; });
     try {
       final a = await AppDatabase.instance.getAthletes();
@@ -164,38 +162,6 @@ class _TrainingLoadScreenState extends State<TrainingLoadScreen> {
     }
   }
 
-  Future<void> _save() async {
-    if (athleteId == null || sessionId == null) return;
-    final mins = int.tryParse(duration.text.trim());
-    if (mins == null || mins <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('أدخل مدة فعلية صحيحة بالدقائق')));
-      return;
-    }
-    setState(() => saving = true);
-    try {
-      await AppDatabase.instance.saveTrainingLoad(
-        sessionId: sessionId!,
-        athleteId: athleteId!,
-        rpe: rpe,
-        actualDurationMinutes: mins,
-        notes: notes.text.trim().isEmpty ? null : notes.text.trim(),
-      );
-      if (!mounted) return;
-      setState(() {
-        saving = false;
-        notes.clear();
-        _assessmentFuture = null;
-        _assessmentAthleteId = null;
-      });
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم حفظ الحمل التدريبي للمصارع')));
-    } catch (e) {
-      if (mounted) {
-        setState(() => saving = false);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر الحفظ: $e')));
-      }
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     if (loading) return Scaffold(appBar: AppBar(title: const Text('متابعة الحمل التدريبي')), body: const Center(child: CircularProgressIndicator()));
@@ -205,7 +171,7 @@ class _TrainingLoadScreenState extends State<TrainingLoadScreen> {
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(padding: const EdgeInsets.all(16), children: [
-          const Card(child: Padding(padding: EdgeInsets.all(12), child: Text('يسجل المدرب تقييم الجهد المدرك لكل مصارع بعد الوحدة. الحمل الداخلي للوحدة = RPE × مدة التدريب الفعلية بالدقائق. مقياس RPE من 0 إلى 10.'))),
+          const Card(child: Padding(padding: EdgeInsets.all(12), child: Text('هذه الشاشة مخصصة لتحليل الحمل والتوصيات وسجل قرارات المدرب. يُسجل RPE والمدة الفعلية مرة واحدة من شاشة «استجابة المصارع والاستشفاء» بعد الوحدة. الحمل الداخلي = RPE × مدة التنفيذ الفعلية.'))),
           if (athletes.isEmpty || programs.isEmpty)
             const Card(child: Padding(padding: EdgeInsets.all(12), child: Text('يلزم إضافة مصارع وبرنامج ووحدة تدريبية قبل تسجيل الحمل.')))
           else ...[
@@ -247,24 +213,12 @@ class _TrainingLoadScreenState extends State<TrainingLoadScreen> {
                   );
                 },
               ),
-            const SizedBox(height: 16),
-            Text('تقييم الجهد المدرك RPE: ${rpe.toStringAsFixed(1)} / 10', style: const TextStyle(fontWeight: FontWeight.bold)),
-            Slider(value: rpe, min: 0, max: 10, divisions: 20, label: rpe.toStringAsFixed(1), onChanged: (v) => setState(() => rpe = v)),
-            TextField(controller: duration, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مدة التدريب الفعلية (دقيقة)', border: OutlineInputBorder())),
-            const SizedBox(height: 12),
-            TextField(controller: notes, maxLines: 2, decoration: const InputDecoration(labelText: 'ملاحظات المدرب (اختياري)', border: OutlineInputBorder())),
-            const SizedBox(height: 12),
-            Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('الحمل الداخلي المحسوب', style: TextStyle(fontWeight: FontWeight.bold)),
-              Text('${(rpe * (int.tryParse(duration.text) ?? 0)).toStringAsFixed(1)} وحدة اعتباطية (AU)', style: Theme.of(context).textTheme.titleLarge),
-              const Text('يتغير الحساب وفق قيمة RPE والمدة الفعلية.'),
-            ]))),
             const SizedBox(height: 14),
             FutureBuilder<FuzzyRecordedAssessment?>(
-              key: ValueKey('fuzzy-assessment-$athleteId'),
-              future: athleteId == null
+              key: ValueKey('fuzzy-assessment-$athleteId-$sessionId'),
+              future: athleteId == null || sessionId == null
                   ? Future<FuzzyRecordedAssessment?>.value(null)
-                  : _assessmentFor(athleteId!),
+                  : _assessmentFor(athleteId!, sessionId),
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
                   return const Card(
@@ -293,7 +247,7 @@ class _TrainingLoadScreenState extends State<TrainingLoadScreen> {
                           Text('مساعد المنطق الضبابي للحمل التالي',
                             style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                           SizedBox(height: 8),
-                          Text('لا توجد وحدة مكتملة تجمع سجل الحمل وRPE مع استجابة ما بعد الوحدة. سجّل استجابة المصارع بعد الوحدة ثم أعد فتح هذه الشاشة لقراءة البيانات تلقائيًا.'),
+                          Text('لا توجد بيانات مكتملة لهذه الوحدة تجمع RPE مع استجابة ما بعد الوحدة. سجّل استجابة المصارع بعد التنفيذ من شاشة «استجابة المصارع والاستشفاء».'),
                         ],
                       ),
                     ),
@@ -313,7 +267,7 @@ class _TrainingLoadScreenState extends State<TrainingLoadScreen> {
                         const Text('مساعد المنطق الضبابي للحمل التالي',
                           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                         const SizedBox(height: 6),
-                        const Text('يقرأ المساعد آخر وحدة مكتملة لها سجل حمل واستجابة بعد الوحدة؛ لا يحتاج المدرب إلى إعادة إدخال التعب أو الاستعداد.',
+                        const Text('يقرأ المساعد الوحدة المحددة أعلاه فقط، مع بيانات المصارع المرتبطة بها؛ ولا يعرض تقييم وحدة أخرى.',
                           style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
                         const SizedBox(height: 10),
                         Text('مصدر التقييم: $dateLabel • ${assessment.objective}'),

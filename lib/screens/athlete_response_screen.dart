@@ -3,7 +3,12 @@ import '../database/app_database.dart';
 import '../models/athlete.dart';
 
 class AthleteResponseScreen extends StatefulWidget {
-  const AthleteResponseScreen({super.key});
+  const AthleteResponseScreen({super.key, this.athleteId, this.programId, this.sessionId, this.initialStage = 'pre', this.plannedDurationMinutes});
+  final int? athleteId;
+  final int? programId;
+  final int? sessionId;
+  final String initialStage;
+  final int? plannedDurationMinutes;
   @override
   State<AthleteResponseScreen> createState() => _AthleteResponseScreenState();
 }
@@ -13,6 +18,8 @@ class _AthleteResponseScreenState extends State<AthleteResponseScreen> {
   int? _athleteId, _programId, _sessionId;
   String _stage='pre';
   int _fatigue=2, _readiness=4, _sleep=4, _mood=4, _soreness=1, _pain=0;
+  double _rpe=5;
+  final _actualDuration=TextEditingController(text:'90');
   final _painLocation=TextEditingController();
   final _symptoms=TextEditingController();
   final _notes=TextEditingController();
@@ -20,9 +27,9 @@ class _AthleteResponseScreenState extends State<AthleteResponseScreen> {
   String? _error;
 
   @override
-  void initState(){super.initState();_load();}
+  void initState(){super.initState();_athleteId=widget.athleteId;_programId=widget.programId;_sessionId=widget.sessionId;_stage=widget.initialStage;_actualDuration.text=(widget.plannedDurationMinutes??90).toString();_load();}
   @override
-  void dispose(){_painLocation.dispose();_symptoms.dispose();_notes.dispose();super.dispose();}
+  void dispose(){_painLocation.dispose();_symptoms.dispose();_notes.dispose();_actualDuration.dispose();super.dispose();}
   Future<void> _load() async {
     try {
       final a=await AppDatabase.instance.getAthletes();
@@ -66,12 +73,23 @@ class _AthleteResponseScreenState extends State<AthleteResponseScreen> {
     }
     setState(()=>_saving=true);
     try{
+      final actualMinutes=_stage=='post'?int.tryParse(_actualDuration.text.trim()):null;
+      if(_stage=='post'&&(actualMinutes==null||actualMinutes<=0)){
+        setState(()=>_saving=false);
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('أدخل مدة التنفيذ الفعلية بالدقائق بصورة صحيحة')));
+        return;
+      }
       await AppDatabase.instance.saveAthleteResponse(
         athleteId:_athleteId!,sessionId:_sessionId!,responseStage:_stage,
         fatigueLevel:_fatigue,readinessLevel:_stage=='pre'?_readiness:null,
         sleepQuality:_stage=='pre'?_sleep:null,moodLevel:_stage=='pre'?_mood:null,
         sorenessLevel:_soreness,painScore:_pain,painLocation:_painLocation.text,
         symptoms:_symptoms.text,notes:_notes.text);
+      if(_stage=='post'){
+        await AppDatabase.instance.saveTrainingLoad(
+          sessionId:_sessionId!,athleteId:_athleteId!,rpe:_rpe,
+          actualDurationMinutes:actualMinutes!,notes:_notes.text.trim().isEmpty?null:_notes.text.trim());
+      }
       if(!mounted)return;
       setState(()=>_saving=false);
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تم حفظ استجابة المصارع')));
@@ -141,6 +159,15 @@ class _AthleteResponseScreenState extends State<AthleteResponseScreen> {
             _rating('الاستعداد للتدريب',_readiness,(v)=>setState(()=>_readiness=v),low:'غير مستعد',high:'مستعد جدًا'),
             _rating('جودة النوم',_sleep,(v)=>setState(()=>_sleep=v),low:'سيئة',high:'جيدة جدًا'),
             _rating('الحالة المزاجية',_mood,(v)=>setState(()=>_mood=v),low:'منخفضة',high:'جيدة جدًا'),
+          ],
+          if(_stage=='post')...[
+            Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+              Text('الجهد المدرك RPE: ${_rpe.toStringAsFixed(1)} / 10',style:const TextStyle(fontWeight:FontWeight.bold)),
+              Slider(value:_rpe,min:0,max:10,divisions:20,label:_rpe.toStringAsFixed(1),onChanged:(v)=>setState(()=>_rpe=v)),
+              TextField(controller:_actualDuration,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'مدة التنفيذ الفعلية بالدقائق')),
+              const SizedBox(height:4),
+              Text('الحمل الداخلي المحسوب: ${(_rpe*(int.tryParse(_actualDuration.text)??0)).toStringAsFixed(1)} AU',style:const TextStyle(fontWeight:FontWeight.w600)),
+            ]))),
           ],
           _rating('الألم العضلي العام',_soreness,(v)=>setState(()=>_soreness=v),low:'لا يكاد يذكر',high:'شديد'),
           Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[

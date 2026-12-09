@@ -5,6 +5,7 @@ import '../widgets/training_compatibility_panel.dart';
 import 'program_objective_coverage_screen.dart';
 import 'demo_training_models_screen.dart';
 import 'program_assessment_screen.dart';
+import 'athlete_response_screen.dart';
 
 class TrainingScreen extends StatefulWidget {
   const TrainingScreen({super.key});
@@ -729,79 +730,19 @@ class _TrainingScreenState extends State<TrainingScreen> {
     Map<String, Object?> unit,
     Map<String, Object?> athlete,
   ) async {
-    final rpe = TextEditingController();
-    final duration = TextEditingController(
-      text: (unit['duration_minutes'] ?? 90).toString(),
-    );
-    final notes = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('تسجيل الجهد الفعلي — ${athlete['name']}'),
-        content: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextField(
-              controller: rpe,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(
-                labelText: 'RPE الفعلي من 0 إلى 10',
-                helperText: 'قيّم الجهد المدرك للمصارع بعد انتهاء الوحدة.',
-              ),
-            ),
-            TextField(
-              controller: duration,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'مدة التنفيذ الفعلية بالدقائق',
-              ),
-            ),
-            TextField(
-              controller: notes,
-              maxLines: 2,
-              decoration: const InputDecoration(labelText: 'ملاحظات المدرب'),
-            ),
-          ]),
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AthleteResponseScreen(
+          athleteId: athlete['id'] as int,
+          programId: unit['program_id'] as int?,
+          sessionId: unit['id'] as int,
+          initialStage: 'post',
+          plannedDurationMinutes: (unit['duration_minutes'] as num?)?.toInt(),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('إلغاء'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final value = double.tryParse(rpe.text.trim());
-              final minutes = int.tryParse(duration.text.trim());
-              Navigator.pop(ctx,
-                value != null && value >= 0 && value <= 10 &&
-                minutes != null && minutes > 0);
-            },
-            child: const Text('حفظ الحمل'),
-          ),
-        ],
       ),
     );
-    if (ok == true) {
-      try {
-        final value = double.parse(rpe.text.trim());
-        final minutes = int.parse(duration.text.trim());
-        await AppDatabase.instance.saveTrainingLoad(
-          sessionId: unit['id'] as int,
-          athleteId: athlete['id'] as int,
-          rpe: value,
-          actualDurationMinutes: minutes,
-          notes: notes.text.trim().isEmpty ? null : notes.text.trim(),
-        );
-        _message(
-          'تم تسجيل الحمل الداخلي للمصارع: ${(value * minutes).toStringAsFixed(1)} وحدة',
-        );
-        if (mounted) setState(_load);
-      } catch (e) {
-        _message('تعذر تسجيل RPE: ${e.toString().replaceFirst('Bad state: ', '')}');
-      }
-    }
-    rpe.dispose();
-    duration.dispose();
-    notes.dispose();
+    if (mounted) setState(_load);
   }
 
   String _recommendedNextIntensity(String previousIntensity, double averageRpe, double? targetRpe, {String? nextPhase}) {
@@ -925,7 +866,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const Text(
-                      'تنفيذ الوحدة — RPE والحمل الداخلي لكل مصارع',
+                      'استجابة ما بعد الوحدة — تسجيل موحد لكل مصارع',
                       style: TextStyle(fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 6),
@@ -954,7 +895,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                             : 'لم يتم تسجيل RPE لهذه الوحدة بعد'),
                         trailing: TextButton(
                           onPressed: () => _recordSessionLoad(unit, athlete),
-                          child: Text(recorded ? 'تعديل' : 'تسجيل RPE'),
+                          child: Text(recorded ? 'عرض/تعديل الاستجابة' : 'تسجيل الاستجابة'),
                         ),
                       );
                     }),

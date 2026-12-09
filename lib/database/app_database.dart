@@ -7,6 +7,7 @@ import 'package:sqflite/sqflite.dart';
 import '../models/athlete.dart';
 import '../data/wrestling_exercise_seed.dart';
 import '../services/training_compatibility_engine.dart';
+import '../services/backup_import_preflight.dart';
 
 class AppDatabase {
   AppDatabase._();
@@ -1411,6 +1412,9 @@ class AppDatabase {
   }
 
   Future<void> importBackupJson(String source) async {
+    // Reject malformed or relationally inconsistent backups before touching
+    // reference files or starting the replacement transaction.
+    BackupImportPreflight.validate(source);
     final decoded = jsonDecode(source);
     if (decoded is! Map<String, dynamic> ||
         decoded['format'] != 'WRESTLING_AI_COACH_BACKUP' ||

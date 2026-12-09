@@ -100,6 +100,34 @@ void main() {
       );
     });
 
+    test('accepts coach decisions linked to the same athlete-session load', () {
+      final backup = _validBackup()
+        ..['training_load_records'] = [
+          {'id': 100, 'session_id': 50, 'athlete_id': 10},
+        ]
+        ..['fuzzy_recommendation_decisions'] = [
+          {'id': 101, 'session_id': 50, 'athlete_id': 10, 'decision': 'accepted'},
+        ];
+      expect(
+        () => BackupImportPreflight.validate(jsonEncode(backup)),
+        returnsNormally,
+      );
+    });
+
+    test('rejects coach decisions without a matching athlete-session load record', () {
+      final backup = _validBackup()
+        ..['training_load_records'] = [
+          {'id': 100, 'session_id': 50, 'athlete_id': 10},
+        ]
+        ..['fuzzy_recommendation_decisions'] = [
+          {'id': 101, 'session_id': 50, 'athlete_id': 999, 'decision': 'accepted'},
+        ];
+      expect(
+        () => BackupImportPreflight.validate(jsonEncode(backup)),
+        throwsFormatException,
+      );
+    });
+
     test('rejects an individualized assignment linked to a different session', () {
       final backup = _validBackup()
         ..['training_program_athletes'] = [

@@ -149,7 +149,7 @@ class BackupImportPreflight {
     // keys to prevent attaching an athlete to the wrong program.
     Set<String> pairSet(String table, String first, String second) {
       final rows = rowsByTable[table] ?? const <Map<String, dynamic>>[];
-      return rows.map((row) => '\${row[first]}|\${row[second]}').toSet();
+      return rows.map((row) => '${row[first]}|${row[second]}').toSet();
     }
 
     final programAthletePairs = pairSet(
@@ -162,10 +162,10 @@ class BackupImportPreflight {
       }
       for (var index = 0; index < childRows.length; index++) {
         final row = childRows[index];
-        final pair = '\${row['program_id']}|\${row['athlete_id']}';
+        final pair = '${row['program_id']}|${row['athlete_id']}';
         if (!programAthletePairs.contains(pair)) {
           throw FormatException(
-            'ارتباط البرنامج/المصارع غير موجود داخل $table للسجل رقم \${index + 1}: $pair',
+            'ارتباط البرنامج/المصارع غير موجود داخل $table للسجل رقم ${index + 1}: $pair',
           );
         }
       }
@@ -188,13 +188,13 @@ class BackupImportPreflight {
       final linkedSession = exerciseSessionById[row['session_exercise_id']];
       if (linkedSession != row['session_id']) {
         throw FormatException(
-          'تعارض الوحدة المرتبطة بالتدريب الفردي في السجل رقم \${index + 1}',
+          'تعارض الوحدة المرتبطة بالتدريب الفردي في السجل رقم ${index + 1}',
         );
       }
       final linkedProgram = sessionProgramById[row['session_id']];
       if (linkedProgram != row['program_id']) {
         throw FormatException(
-          'تعارض البرنامج المرتبط بالتدريب الفردي في السجل رقم \${index + 1}',
+          'تعارض البرنامج المرتبط بالتدريب الفردي في السجل رقم ${index + 1}',
         );
       }
     }

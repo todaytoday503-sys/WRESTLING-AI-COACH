@@ -268,6 +268,27 @@ class _TrainingLoadScreenState extends State<TrainingLoadScreen> {
                               Text(result.explanation),
                               Text('مؤشر النموذج: ${result.outputScore.toStringAsFixed(2)}',
                                 style: const TextStyle(fontSize: 11, color: Colors.blueGrey)),
+                              const SizedBox(height: 6),
+                              ExpansionTile(
+                                tilePadding: EdgeInsets.zero,
+                                childrenPadding: const EdgeInsets.only(bottom: 8),
+                                title: const Text('كيف وصل المحرك إلى هذه التوصية؟',
+                                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                                subtitle: Text('${result.ruleTrace.length} قاعدة فعّالة من أصل 27 قاعدة أولية'),
+                                children: result.ruleTrace.isEmpty
+                                  ? const [Text('لم تُفعّل قواعد الاستدلال؛ قد تكون التوصية ناتجة عن قاعدة أمان أو حارس نقص البيانات.')]
+                                  : result.ruleTrace.take(8).map((rule) => Padding(
+                                      padding: const EdgeInsets.symmetric(vertical: 4),
+                                      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                          Text(rule.ruleLabel, style: const TextStyle(fontSize: 12)),
+                                          Text('النتيجة: ${rule.consequent}', style: const TextStyle(fontSize: 11, color: Colors.blueGrey)),
+                                        ])),
+                                        Text('${(rule.activation * 100).toStringAsFixed(0)}%',
+                                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                                      ]),
+                                    )).toList(),
+                              ),
                             ],
                           ),
                         ),

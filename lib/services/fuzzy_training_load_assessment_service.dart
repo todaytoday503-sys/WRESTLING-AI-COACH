@@ -69,7 +69,7 @@ class FuzzyTrainingLoadAssessmentService {
   }
 
   Future<FuzzyRecordedAssessment?> assessLatestCompletedSession(
-    int athleteId,
+    int athleteId, {int? sessionId}
   ) async {
     final db = await AppDatabase.instance.database;
     final rows = await db.rawQuery('''
@@ -94,9 +94,10 @@ class FuzzyTrainingLoadAssessmentService {
         AND pre.session_id = l.session_id
         AND pre.response_stage = 'pre'
       WHERE l.athlete_id = ? AND s.completed = 1
+        AND (? IS NULL OR s.id = ?)
       ORDER BY l.recorded_at DESC, l.id DESC
       LIMIT 1
-    ''', [athleteId]);
+    ''', [athleteId, sessionId, sessionId]);
 
     if (rows.isEmpty) return null;
     final row = rows.first;

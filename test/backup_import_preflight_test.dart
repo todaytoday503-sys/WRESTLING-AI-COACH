@@ -77,5 +77,51 @@ void main() {
         throwsFormatException,
       );
     });
+
+    test('accepts legacy backups without the newer program-link tables', () {
+      final backup = _validBackup();
+      expect(
+        () => BackupImportPreflight.validate(jsonEncode(backup)),
+        returnsNormally,
+      );
+    });
+
+    test('rejects a program objective without a matching roster pair', () {
+      final backup = _validBackup()
+        ..['program_athlete_objectives'] = [
+          {'id': 80, 'program_id': 40, 'athlete_id': 999},
+        ]
+        ..['training_program_athletes'] = [
+          {'program_id': 40, 'athlete_id': 10},
+        ];
+      expect(
+        () => BackupImportPreflight.validate(jsonEncode(backup)),
+        throwsFormatException,
+      );
+    });
+
+    test('rejects an individualized assignment linked to a different session', () {
+      final backup = _validBackup()
+        ..['training_program_athletes'] = [
+          {'program_id': 40, 'athlete_id': 10},
+        ]
+        ..['training_sessions'] = [
+          {'id': 50, 'program_id': 40},
+          {'id': 51, 'program_id': 40},
+        ]
+        ..['session_exercise_athlete_assignments'] = [
+          {
+            'id': 90,
+            'session_exercise_id': 70,
+            'session_id': 51,
+            'program_id': 40,
+            'athlete_id': 10,
+          },
+        ];
+      expect(
+        () => BackupImportPreflight.validate(jsonEncode(backup)),
+        throwsFormatException,
+      );
+    });
   });
 }

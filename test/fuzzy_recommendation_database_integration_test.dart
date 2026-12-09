@@ -67,6 +67,17 @@ void main() {
       },
     ];
     final traceJson = jsonEncode(trace);
+    await expectLater(
+      appDatabase.saveFuzzyRecommendationDecision(
+        athleteId: athleteId,
+        sessionId: sessionId,
+        recommendation: 'خفض الحمل',
+        outputScore: -0.8,
+        decision: 'modified',
+        ruleTraceJson: traceJson,
+      ),
+      throwsArgumentError,
+    );
     final decisionId = await appDatabase.saveFuzzyRecommendationDecision(
       athleteId: athleteId,
       sessionId: sessionId,

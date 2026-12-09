@@ -94,6 +94,29 @@ void main() {
       expect(LoadRecommendation.values, contains(result.recommendation));
       expect(result.explanation, isNotEmpty);
     });
+
+    test('returns a ranked and inspectable trace of activated rules', () {
+      final result = engine.assess(
+        const FuzzyLoadInput(rpe: 7, fatigue: 8, recovery: 3),
+      );
+      expect(result.ruleTrace, isNotEmpty);
+      expect(result.ruleTrace.every((rule) =>
+        rule.activation > 0 && rule.activation <= 1), isTrue);
+      expect(result.ruleTrace.every((rule) =>
+        rule.ruleLabel.isNotEmpty && rule.consequent.isNotEmpty), isTrue);
+      for (var i = 1; i < result.ruleTrace.length; i++) {
+        expect(result.ruleTrace[i - 1].activation,
+            greaterThanOrEqualTo(result.ruleTrace[i].activation));
+      }
+    });
+
+    test('pain safety override has no ordinary fuzzy rule trace', () {
+      final result = engine.assess(const FuzzyLoadInput(
+        rpe: 7, fatigue: 8, recovery: 3, pain: PainLevel.reported,
+      ));
+      expect(result.isSafetyHold, isTrue);
+      expect(result.ruleTrace, isEmpty);
+    });
   });
 
   group('Pain safety override', () {

@@ -106,6 +106,58 @@ void main() {
     );
     expect(stored, hasLength(1));
     expect(stored.single['output_score'], -0.8);
+    // Prove the post response and RPE/load are one atomic database operation.
+    await db.execute('''
+      CREATE TRIGGER fail_test_load_insert
+      BEFORE INSERT ON training_load_records
+      WHEN NEW.session_id = $sessionId AND NEW.athlete_id = $athleteId
+      BEGIN SELECT RAISE(ABORT, 'forced integration-test failure'); END
+    ''');
+    await expectLater(
+      appDatabase.savePostSessionResponseAndLoad(
+        athleteId: athleteId,
+        sessionId: sessionId,
+        fatigueLevel: 3,
+        sorenessLevel: 2,
+        painScore: 0,
+        rpe: 6,
+        actualDurationMinutes: 45,
+      ),
+      throwsA(isA<Exception>()),
+    );
+    final rolledBack = await db.query(
+      'athlete_response_records',
+      where: 'athlete_id = ? AND session_id = ? AND response_stage = ?',
+      whereArgs: [athleteId, sessionId, 'post'],
+    );
+    expect(rolledBack, isEmpty);
+    await db.execute('DROP TRIGGER fail_test_load_insert');
+
+    final savedLoadId = await appDatabase.savePostSessionResponseAndLoad(
+      athleteId: athleteId,
+      sessionId: sessionId,
+      fatigueLevel: 3,
+      sorenessLevel: 2,
+      painScore: 0,
+      rpe: 6,
+      actualDurationMinutes: 45,
+      responseNotes: 'استجابة بعد الوحدة',
+    );
+    expect(savedLoadId, greaterThan(0));
+    final committedResponse = await db.query(
+      'athlete_response_records',
+      where: 'athlete_id = ? AND session_id = ? AND response_stage = ?',
+      whereArgs: [athleteId, sessionId, 'post'],
+    );
+    expect(committedResponse, hasLength(1));
+    final committedLoad = await db.query(
+      'training_load_records',
+      where: 'athlete_id = ? AND session_id = ?',
+      whereArgs: [athleteId, sessionId],
+    );
+    expect(committedLoad, hasLength(1));
+    expect(committedLoad.single['session_load'], 270.0);
+
     await db.close();
   });
 }

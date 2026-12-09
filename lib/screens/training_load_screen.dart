@@ -364,7 +364,6 @@ class _TrainingLoadScreenState extends State<TrainingLoadScreen> {
               },
             ),
             const SizedBox(height: 10),
-            FilledButton.icon(onPressed: saving || sessionId == null ? null : _save, icon: const Icon(Icons.save), label: Text(saving ? 'جارٍ الحفظ...' : 'حفظ الحمل للمصارع')),
           ],
           const Divider(height: 32),
           const Text('سجل قرارات المدرب السابقة', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),

@@ -162,7 +162,7 @@ class HomeScreen extends StatelessWidget {
             items: [
               _NavItem('قاعدة المعرفة التدريبية', 'قواعد علمية مرتبطة بالمراجع', Icons.account_tree_outlined, () => _open(context, const KnowledgeBaseScreen())),
               _NavItem('المراجع العلمية', 'إدارة المصادر العلمية والتحقق منها', Icons.menu_book, () => _open(context, const ReferenceLibraryScreen())),
-              _NavItem('متابعة الحمل التدريبي', 'تسجيل RPE وحساب الحمل الداخلي', Icons.monitor_heart, () => _open(context, const TrainingLoadScreen())),
+              _NavItem('تحليل الحمل والتوصيات', 'التوصيات الضبابية وسجل قرارات المدرب', Icons.monitor_heart, () => _open(context, const TrainingLoadScreen())),
               _NavItem('استجابة المصارع والاستشفاء', 'التعب والاستعداد والنوم والألم', Icons.health_and_safety_outlined, () => _open(context, const AthleteResponseScreen())),
               _NavItem('تحليل الحمل والاستجابة', 'قراءة البيانات ودعم قرار المدرب', Icons.analytics_outlined, () => _open(context, const TrainingMonitoringScreen())),
             ],

@@ -22,6 +22,8 @@ class _TrainingLoadScreenState extends State<TrainingLoadScreen> {
       const FuzzyTrainingLoadAssessmentService();
   Future<FuzzyRecordedAssessment?>? _assessmentFuture;
   int? _assessmentAthleteId;
+  Future<List<Map<String, Object?>>>? _decisionHistoryFuture;
+  int? _decisionHistoryAthleteId;
   final duration = TextEditingController(text: '90');
   final notes = TextEditingController();
   final coachDecisionNote = TextEditingController();
@@ -50,6 +52,29 @@ class _TrainingLoadScreenState extends State<TrainingLoadScreen> {
     }
     return _assessmentFuture!;
   }
+
+  Future<List<Map<String, Object?>>> _decisionHistoryFor(int id) {
+    if (_decisionHistoryFuture == null || _decisionHistoryAthleteId != id) {
+      _decisionHistoryAthleteId = id;
+      _decisionHistoryFuture = AppDatabase.instance.getFuzzyRecommendationDecisions(id);
+    }
+    return _decisionHistoryFuture!;
+  }
+
+  String _decisionLabel(String value) => switch (value) {
+    'accepted' => 'قبِل التوصية',
+    'rejected' => 'رفض التوصية',
+    'modified' => 'عدّل التوصية',
+    _ => 'قرار غير معروف',
+  };
+
+  String _storedRecommendationLabel(String value) => switch (value) {
+    'reduceGreatly' => 'خفض كبير للحمل التالي',
+    'reduce' => 'خفض الحمل التالي',
+    'maintain' => 'الإبقاء على الحمل',
+    'increaseSlightly' => 'زيادة طفيفة مقترحة',
+    _ => value,
+  };
 
   Future<void> _load() async {
     _assessmentFuture = null;
@@ -113,7 +138,12 @@ class _TrainingLoadScreenState extends State<TrainingLoadScreen> {
         coachNote: coachDecisionNote.text,
       );
       if (!mounted) return;
-      setState(() { saving = false; coachDecisionNote.clear(); });
+      setState(() {
+        saving = false;
+        coachDecisionNote.clear();
+        _decisionHistoryFuture = null;
+        _decisionHistoryAthleteId = null;
+      });
       final label = switch (decision) {
         'accepted' => 'تم تسجيل قبول التوصية',
         'rejected' => 'تم تسجيل رفض التوصية',
@@ -377,6 +407,60 @@ class _TrainingLoadScreenState extends State<TrainingLoadScreen> {
             FilledButton.icon(onPressed: saving || sessionId == null ? null : _save, icon: const Icon(Icons.save), label: Text(saving ? 'جارٍ الحفظ...' : 'حفظ الحمل للمصارع')),
           ],
           const Divider(height: 32),
+          const Text('سجل قرارات المدرب السابقة', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+          if (athleteId != null)
+            FutureBuilder<List<Map<String, Object?>>>(
+              key: ValueKey('fuzzy-decisions-$athleteId'),
+              future: _decisionHistoryFor(athleteId!),
+              builder: (context, snap) {
+                if (snap.connectionState == ConnectionState.waiting) {
+                  return const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: LinearProgressIndicator(),
+                  );
+                }
+                if (snap.hasError) {
+                  return Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Text('تعذر تحميل سجل قرارات المدرب: ${snap.error}'),
+                  );
+                }
+                final rows = snap.data ?? const <Map<String, Object?>>[];
+                if (rows.isEmpty) {
+                  return const Card(
+                    child: Padding(
+                      padding: EdgeInsets.all(12),
+                      child: Text('لم تُسجل قرارات سابقة لهذا المصارع بعد.'),
+                    ),
+                  );
+                }
+                return Column(
+                  children: rows.map((row) {
+                    final date = DateTime.tryParse(row['session_date'] as String? ?? '');
+                    final dateLabel = date == null
+                        ? (row['session_date']?.toString() ?? 'تاريخ غير متاح')
+                        : _date(date.toLocal());
+                    final note = (row['coach_note'] as String? ?? '').trim();
+                    return Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.history),
+                        title: Text('${_decisionLabel(row['decision']?.toString() ?? '')} • $dateLabel'),
+                        subtitle: Text(
+                          '${row['objective'] ?? 'وحدة تدريبية'}\n'
+                          'التوصية: ${_storedRecommendationLabel(row['recommendation']?.toString() ?? '')}'
+                          '${note.isEmpty ? '' : '\nملاحظة المدرب: $note'}',
+                        ),
+                        isThreeLine: note.isNotEmpty,
+                        trailing: Text(
+                          (row['output_score'] as num?)?.toStringAsFixed(2) ?? '—',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                );
+              },
+            ),
           const Text('ملخص الحمل الأسبوعي', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
           if (athleteId != null)
             FutureBuilder<double>(

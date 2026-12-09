@@ -1365,6 +1365,7 @@ class AppDatabase {
     final approvalHistory = await db.query('training_approval_history', orderBy: 'id');
     final trainingLoads = await db.query('training_load_records', orderBy: 'id');
     final athleteResponses = await db.query('athlete_response_records', orderBy: 'id');
+    final fuzzyRecommendationDecisions = await db.query('fuzzy_recommendation_decisions', orderBy: 'id');
     final methodologyTemplates = await db.query('training_methodology_templates', orderBy: 'id');
     final exerciseLibrary = await db.query('exercise_library', orderBy: 'id');
     final exerciseReviewHistory = await db.query('exercise_review_history', orderBy: 'id');
@@ -1413,6 +1414,7 @@ class AppDatabase {
       'training_approval_history': approvalHistory,
       'training_load_records': trainingLoads,
       'athlete_response_records': athleteResponses,
+      'fuzzy_recommendation_decisions': fuzzyRecommendationDecisions,
       'training_methodology_templates': methodologyTemplates,
       'exercise_library': exerciseLibrary,
       'exercise_review_history': exerciseReviewHistory,
@@ -1469,6 +1471,7 @@ class AppDatabase {
     final approvalHistory = decoded['training_approval_history'] == null ? <Map<String, Object?>>[] : rows('training_approval_history');
     final trainingLoads = decoded['training_load_records'] == null ? <Map<String, Object?>>[] : rows('training_load_records');
     final athleteResponses = decoded['athlete_response_records'] == null ? <Map<String, Object?>>[] : rows('athlete_response_records');
+    final fuzzyRecommendationDecisions = decoded['fuzzy_recommendation_decisions'] == null ? <Map<String, Object?>>[] : rows('fuzzy_recommendation_decisions');
     final methodologyTemplates = decoded['training_methodology_templates'] == null ? <Map<String, Object?>>[] : rows('training_methodology_templates');
     final exerciseLibrary = decoded['exercise_library'] == null ? <Map<String, Object?>>[] : rows('exercise_library');
     final exerciseReviewHistory = decoded['exercise_review_history'] == null ? <Map<String, Object?>>[] : rows('exercise_review_history');
@@ -1518,6 +1521,7 @@ class AppDatabase {
       await txn.delete('program_test_records');
       await txn.delete('program_athlete_objectives');
       await txn.delete('training_program_athletes');
+      await txn.delete('fuzzy_recommendation_decisions');
       await txn.delete('athlete_response_records');
       await txn.delete('training_load_records');
       await txn.delete('session_exercises');
@@ -1604,6 +1608,9 @@ class AppDatabase {
       }
       for (final row in athleteResponses) {
         await txn.insert('athlete_response_records', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final row in fuzzyRecommendationDecisions) {
+        await txn.insert('fuzzy_recommendation_decisions', row, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       for (final row in methodologyTemplates) {
         await txn.insert('training_methodology_templates', row, conflictAlgorithm: ConflictAlgorithm.replace);

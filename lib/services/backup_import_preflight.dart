@@ -37,6 +37,12 @@ class BackupImportPreflight {
     _ForeignKey('weight_records', 'athlete_id', 'athletes'),
     _ForeignKey('test_records', 'athlete_id', 'athletes'),
     _ForeignKey('training_program_reviews', 'program_id', 'training_programs'),
+    _ForeignKey('training_program_athletes', 'program_id', 'training_programs'),
+    _ForeignKey('training_program_athletes', 'athlete_id', 'athletes'),
+    _ForeignKey('program_athlete_objectives', 'program_id', 'training_programs'),
+    _ForeignKey('program_athlete_objectives', 'athlete_id', 'athletes'),
+    _ForeignKey('program_test_records', 'program_id', 'training_programs'),
+    _ForeignKey('program_test_records', 'athlete_id', 'athletes'),
     _ForeignKey('training_sessions', 'program_id', 'training_programs'),
     _ForeignKey('training_session_reviews', 'session_id', 'training_sessions'),
     _ForeignKey('training_load_records', 'session_id', 'training_sessions'),
@@ -45,6 +51,10 @@ class BackupImportPreflight {
     _ForeignKey('athlete_response_records', 'athlete_id', 'athletes'),
     _ForeignKey('session_exercises', 'session_id', 'training_sessions'),
     _ForeignKey('session_exercises', 'exercise_id', 'exercise_library'),
+    _ForeignKey('session_exercise_athlete_assignments', 'session_exercise_id', 'session_exercises'),
+    _ForeignKey('session_exercise_athlete_assignments', 'session_id', 'training_sessions'),
+    _ForeignKey('session_exercise_athlete_assignments', 'program_id', 'training_programs'),
+    _ForeignKey('session_exercise_athlete_assignments', 'athlete_id', 'athletes'),
     _ForeignKey('scientific_reference_pages', 'reference_id', 'scientific_references'),
     _ForeignKey('knowledge_rule_sources', 'rule_id', 'knowledge_rules'),
     _ForeignKey('knowledge_rule_sources', 'reference_id', 'scientific_references'),
@@ -131,6 +141,61 @@ class BackupImportPreflight {
             'للسجل رقم ${index + 1}: $foreignId',
           );
         }
+      }
+    }
+
+    // Validate composite program/athlete relationships. Simple per-column
+    // foreign-key checks are insufficient because the database uses composite
+    // keys to prevent attaching an athlete to the wrong program.
+    Set<String> pairSet(String table, String first, String second) {
+      final rows = rowsByTable[table] ?? const <Map<String, dynamic>>[];
+      return rows.map((row) => '\${row[first]}|\${row[second]}').toSet();
+    }
+
+    final programAthletePairs = pairSet(
+      'training_program_athletes', 'program_id', 'athlete_id');
+    for (final table in ['program_athlete_objectives', 'program_test_records',
+      'session_exercise_athlete_assignments']) {
+      final childRows = rowsByTable[table] ?? const <Map<String, dynamic>>[];
+      if (childRows.isNotEmpty && !rowsByTable.containsKey('training_program_athletes')) {
+        throw FormatException('جدول training_program_athletes مطلوب للتحقق من علاقات $table');
+      }
+      for (var index = 0; index < childRows.length; index++) {
+        final row = childRows[index];
+        final pair = '\${row['program_id']}|\${row['athlete_id']}';
+        if (!programAthletePairs.contains(pair)) {
+          throw FormatException(
+            'ارتباط البرنامج/المصارع غير موجود داخل $table للسجل رقم \${index + 1}: $pair',
+          );
+        }
+      }
+    }
+
+    final sessionRows = rowsByTable['training_sessions'] ?? const <Map<String, dynamic>>[];
+    final sessionProgramById = <Object, Object?>{
+      for (final row in sessionRows)
+        if (row['id'] != null) row['id'] as Object: row['program_id'],
+    };
+    final exerciseRows = rowsByTable['session_exercises'] ?? const <Map<String, dynamic>>[];
+    final exerciseSessionById = <Object, Object?>{
+      for (final row in exerciseRows)
+        if (row['id'] != null) row['id'] as Object: row['session_id'],
+    };
+    final assignments = rowsByTable['session_exercise_athlete_assignments'] ??
+        const <Map<String, dynamic>>[];
+    for (var index = 0; index < assignments.length; index++) {
+      final row = assignments[index];
+      final linkedSession = exerciseSessionById[row['session_exercise_id']];
+      if (linkedSession != row['session_id']) {
+        throw FormatException(
+          'تعارض الوحدة المرتبطة بالتدريب الفردي في السجل رقم \${index + 1}',
+        );
+      }
+      final linkedProgram = sessionProgramById[row['session_id']];
+      if (linkedProgram != row['program_id']) {
+        throw FormatException(
+          'تعارض البرنامج المرتبط بالتدريب الفردي في السجل رقم \${index + 1}',
+        );
       }
     }
 

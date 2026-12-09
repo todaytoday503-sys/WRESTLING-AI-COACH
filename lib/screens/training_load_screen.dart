@@ -441,20 +441,51 @@ class _TrainingLoadScreenState extends State<TrainingLoadScreen> {
                         ? (row['session_date']?.toString() ?? 'تاريخ غير متاح')
                         : _date(date.toLocal());
                     final note = (row['coach_note'] as String? ?? '').trim();
+                    var trace = <dynamic>[];
+                    try {
+                      final decoded = jsonDecode(row['rule_trace_json'] as String? ?? '[]');
+                      if (decoded is List) trace = decoded;
+                    } catch (_) {
+                      trace = [];
+                    }
                     return Card(
-                      child: ListTile(
-                        leading: const Icon(Icons.history),
-                        title: Text('${_decisionLabel(row['decision']?.toString() ?? '')} • $dateLabel'),
-                        subtitle: Text(
-                          '${row['objective'] ?? 'وحدة تدريبية'}\n'
-                          'التوصية: ${_storedRecommendationLabel(row['recommendation']?.toString() ?? '')}'
-                          '${note.isEmpty ? '' : '\nملاحظة المدرب: $note'}',
-                        ),
-                        isThreeLine: note.isNotEmpty,
-                        trailing: Text(
-                          (row['output_score'] as num?)?.toStringAsFixed(2) ?? '—',
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
+                      child: Column(
+                        children: [
+                          ListTile(
+                            leading: const Icon(Icons.history),
+                            title: Text('${_decisionLabel(row['decision']?.toString() ?? '')} • $dateLabel'),
+                            subtitle: Text(
+                              '${row['objective'] ?? 'وحدة تدريبية'}\n'
+                              'التوصية: ${_storedRecommendationLabel(row['recommendation']?.toString() ?? '')}'
+                              '${note.isEmpty ? '' : '\nملاحظة المدرب: $note'}',
+                            ),
+                            isThreeLine: note.isNotEmpty,
+                            trailing: Text(
+                              (row['output_score'] as num?)?.toStringAsFixed(2) ?? '—',
+                              style: const TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                          if (trace.isNotEmpty)
+                            ExpansionTile(
+                              title: Text('القواعد المؤثرة في القرار (${trace.length})'),
+                              children: trace.take(8).whereType<Map>().map((rule) {
+                                final activation = (rule['activation'] as num?)?.toDouble();
+                                return ListTile(
+                                  dense: true,
+                                  title: Text(rule['rule']?.toString() ?? 'قاعدة ضبابية'),
+                                  subtitle: Text(
+                                    'النتيجة: ${rule['consequent'] ?? 'غير محددة'}'
+                                    ' • درجة التفعيل: ${activation == null ? '—' : (activation * 100).toStringAsFixed(1) + '%'}',
+                                  ),
+                                );
+                              }).toList(),
+                            )
+                          else
+                            const Padding(
+                              padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
+                              child: Text('لا تتوفر تفاصيل القواعد لهذا القرار.'),
+                            ),
+                        ],
                       ),
                     );
                   }).toList(),

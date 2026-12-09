@@ -3611,7 +3611,7 @@ class AppDatabase {
     required int actualDurationMinutes,
     String? notes,
   }) async {
-    if (rpe < 0 || rpe > 10) throw ArgumentError('يجب أن تكون قيمة RPE بين 0 و10');
+    if (!rpe.isFinite || rpe < 0 || rpe > 10) throw ArgumentError('يجب أن تكون قيمة RPE بين 0 و10');
     if (actualDurationMinutes <= 0) throw ArgumentError('مدة الوحدة الفعلية يجب أن تكون أكبر من صفر');
     final db = await database;
     final now = DateTime.now().toIso8601String();
@@ -3670,6 +3670,83 @@ class AppDatabase {
       WHERE l.athlete_id = ? AND s.session_date >= ? AND s.session_date < ?
     ''', [athleteId, startIso, endIso]);
     return (rows.first['total'] as num).toDouble();
+  }
+
+  /// Atomically saves a post-session response and its matching RPE/internal load.
+  /// Either both records are committed, or neither record is kept.
+  Future<int> savePostSessionResponseAndLoad({
+    required int athleteId,
+    required int sessionId,
+    required int fatigueLevel,
+    required int sorenessLevel,
+    required int painScore,
+    required double rpe,
+    required int actualDurationMinutes,
+    String? painLocation,
+    String? symptoms,
+    String? responseNotes,
+    String? loadNotes,
+  }) async {
+    if (fatigueLevel < 1 || fatigueLevel > 5 ||
+        sorenessLevel < 1 || sorenessLevel > 5 ||
+        painScore < 0 || painScore > 10) {
+      throw ArgumentError('راجع درجات التعب والألم');
+    }
+    if (!rpe.isFinite || rpe < 0 || rpe > 10) {
+      throw ArgumentError('يجب أن تكون قيمة RPE بين 0 و10');
+    }
+    if (actualDurationMinutes <= 0) {
+      throw ArgumentError('مدة الوحدة الفعلية يجب أن تكون أكبر من صفر');
+    }
+
+    final db = await database;
+    final now = DateTime.now().toIso8601String();
+    return db.transaction((txn) async {
+      final sessions = await txn.rawQuery('''
+        SELECT s.completed,
+          EXISTS(
+            SELECT 1 FROM training_program_athletes pa
+            WHERE pa.program_id = s.program_id AND pa.athlete_id = ?
+          ) AS athlete_is_rostered
+        FROM training_sessions s WHERE s.id = ? LIMIT 1
+      ''', [athleteId, sessionId]);
+      if (sessions.isEmpty) throw StateError('الوحدة التدريبية غير موجودة');
+      if ((sessions.first['athlete_is_rostered'] as int? ?? 0) != 1) {
+        throw StateError('هذا المصارع غير مسجل ضمن قائمة مصارعي البرنامج المرتبط بهذه الوحدة');
+      }
+      if ((sessions.first['completed'] as int? ?? 0) != 1) {
+        throw StateError('لا يمكن تسجيل استجابة ما بعد الوحدة قبل تسجيل الوحدة كمكتملة');
+      }
+      final athlete = await txn.query('athletes', columns: ['id'],
+        where: 'id = ?', whereArgs: [athleteId], limit: 1);
+      if (athlete.isEmpty) throw StateError('المصارع غير موجود');
+
+      await txn.insert('athlete_response_records', {
+        'athlete_id': athleteId,
+        'session_id': sessionId,
+        'response_stage': 'post',
+        'fatigue_level': fatigueLevel,
+        'readiness_level': null,
+        'sleep_quality': null,
+        'mood_level': null,
+        'soreness_level': sorenessLevel,
+        'pain_score': painScore,
+        'pain_location': painLocation?.trim(),
+        'symptoms': symptoms?.trim(),
+        'notes': responseNotes?.trim(),
+        'recorded_at': now,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+
+      return txn.insert('training_load_records', {
+        'session_id': sessionId,
+        'athlete_id': athleteId,
+        'rpe': rpe,
+        'actual_duration_minutes': actualDurationMinutes,
+        'session_load': rpe * actualDurationMinutes,
+        'notes': loadNotes?.trim(),
+        'recorded_at': now,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    });
   }
 
   Future<int> saveAthleteResponse({

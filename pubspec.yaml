@@ -1,7 +1,7 @@
 name: wrestling_ai_coach
 description: تطبيق WRESTLING AI COACH HYBRID لإدارة المصارعين والاختبارات البدنية
 publish_to: 'none'
-version: 2.0.0+1
+version: 2.0.0+2
 environment:
   sdk: '>=3.13.0 <4.0.0'
 dependencies:

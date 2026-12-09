@@ -21,7 +21,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach_hybrid.db');
     _database = await openDatabase(
       dbPath,
-      version: 36,
+      version: 37,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -246,6 +246,22 @@ class AppDatabase {
         notes TEXT,
         recorded_at TEXT NOT NULL,
         UNIQUE(athlete_id, session_id, response_stage),
+        FOREIGN KEY(athlete_id) REFERENCES athletes(id) ON DELETE CASCADE,
+        FOREIGN KEY(session_id) REFERENCES training_sessions(id) ON DELETE CASCADE
+      )
+    ''');
+    
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS fuzzy_recommendation_decisions(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        athlete_id INTEGER NOT NULL,
+        session_id INTEGER NOT NULL,
+        recommendation TEXT NOT NULL,
+        output_score REAL NOT NULL,
+        decision TEXT NOT NULL CHECK(decision IN ('accepted','rejected','modified')),
+        coach_note TEXT,
+        rule_trace_json TEXT NOT NULL,
+        recorded_at TEXT NOT NULL,
         FOREIGN KEY(athlete_id) REFERENCES athletes(id) ON DELETE CASCADE,
         FOREIGN KEY(session_id) REFERENCES training_sessions(id) ON DELETE CASCADE
       )
@@ -3700,6 +3716,52 @@ class AppDatabase {
       JOIN training_sessions s ON s.id = r.session_id
       WHERE r.athlete_id = ?
       ORDER BY r.recorded_at DESC, r.id DESC LIMIT ?
+    ''', [athleteId, limit]);
+  }
+
+
+  /// Persists the coach's explicit decision without changing any training load.
+  Future<int> saveFuzzyRecommendationDecision({
+    required int athleteId,
+    required int sessionId,
+    required String recommendation,
+    required double outputScore,
+    required String decision,
+    required String ruleTraceJson,
+    String? coachNote,
+  }) async {
+    if (!{'accepted', 'rejected', 'modified'}.contains(decision)) {
+      throw ArgumentError('قرار المدرب غير صحيح');
+    }
+    if (!outputScore.isFinite) throw ArgumentError('درجة التوصية غير صالحة');
+    final db = await database;
+    final links = await db.rawQuery('''
+      SELECT COUNT(*) AS n FROM training_load_records
+      WHERE athlete_id = ? AND session_id = ?
+    ''', [athleteId, sessionId]);
+    if ((links.first['n'] as int? ?? 0) == 0) {
+      throw StateError('لا يوجد سجل حمل مرتبط بهذه التوصية');
+    }
+    return db.insert('fuzzy_recommendation_decisions', {
+      'athlete_id': athleteId,
+      'session_id': sessionId,
+      'recommendation': recommendation,
+      'output_score': outputScore,
+      'decision': decision,
+      'coach_note': coachNote?.trim(),
+      'rule_trace_json': ruleTraceJson,
+      'recorded_at': DateTime.now().toIso8601String(),
+    });
+  }
+
+  Future<List<Map<String, Object?>>> getFuzzyRecommendationDecisions(
+      int athleteId, {int limit = 30}) async {
+    return (await database).rawQuery('''
+      SELECT d.*, s.session_date, s.objective
+      FROM fuzzy_recommendation_decisions d
+      JOIN training_sessions s ON s.id = d.session_id
+      WHERE d.athlete_id = ?
+      ORDER BY d.recorded_at DESC, d.id DESC LIMIT ?
     ''', [athleteId, limit]);
   }
 

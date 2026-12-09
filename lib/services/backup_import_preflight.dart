@@ -47,6 +47,7 @@ class BackupImportPreflight {
     _ForeignKey('session_exercises', 'exercise_id', 'exercise_library'),
     _ForeignKey('scientific_reference_pages', 'reference_id', 'scientific_references'),
     _ForeignKey('knowledge_rule_sources', 'rule_id', 'knowledge_rules'),
+    _ForeignKey('knowledge_rule_sources', 'reference_id', 'scientific_references'),
     _ForeignKey('knowledge_rule_reviews', 'rule_id', 'knowledge_rules'),
     _ForeignKey('knowledge_rule_versions', 'rule_id', 'knowledge_rules'),
     _ForeignKey('knowledge_rule_change_log', 'rule_id', 'knowledge_rules'),

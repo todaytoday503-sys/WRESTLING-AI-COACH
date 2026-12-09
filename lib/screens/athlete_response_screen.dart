@@ -65,7 +65,7 @@ class _AthleteResponseScreenState extends State<AthleteResponseScreen> {
   }
   void _reset(){
     setState((){
-      _fatigue=2;_readiness=4;_sleep=4;_mood=4;_soreness=1;_pain=0;
+      _fatigue=2;_readiness=4;_sleep=4;_mood=4;_soreness=1;_pain=0;_rpe=5;_actualDuration.text=(widget.plannedDurationMinutes??90).toString();
       _painLocation.clear();_symptoms.clear();_notes.clear();
     });
   }
@@ -95,7 +95,7 @@ class _AthleteResponseScreenState extends State<AthleteResponseScreen> {
       }
       if(!mounted)return;
       setState(()=>_saving=false);
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تم حفظ استجابة المصارع')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(_stage=='post'?'تم حفظ الاستجابة وRPE والحمل الداخلي للوحدة':'تم حفظ استجابة ما قبل الوحدة')));
       _reset();
     }catch(e){
       if(mounted){setState(()=>_saving=false);ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر الحفظ: $e')));}

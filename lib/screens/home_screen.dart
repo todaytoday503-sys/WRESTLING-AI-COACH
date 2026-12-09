@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../widgets/wac_brand_mark.dart';
 import 'athletes_screen.dart';
 import 'onboarding_screen.dart';
 import 'tests_screen.dart';
@@ -87,7 +86,18 @@ class HomeScreen extends StatelessWidget {
                   ],
                 )),
                 const SizedBox(width: 8),
-                const WacBrandMark(size: 92),
+                Container(
+                  width: 88, height: 88,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.white.withValues(alpha: .10),
+                    border: Border.all(color: const Color(0xFFFFC247), width: 1.5),
+                  ),
+                  child: const Stack(alignment: Alignment.center, children: [
+                    Icon(Icons.psychology_alt_rounded, color: Color(0xFF65D8FF), size: 54),
+                    Positioned(bottom: 7, child: Icon(Icons.sports_mma_rounded, color: Color(0xFFFFC247), size: 25)),
+                  ]),
+                ),
               ],
             ),
           ),

@@ -3493,7 +3493,20 @@ class AppDatabase {
           whereArgs: [key],
           limit: 1,
         );
-        if (existing.isNotEmpty) continue;
+        if (existing.isNotEmpty) {
+          // Repair only the known exact Wrist Roller link when an earlier
+          // idempotent import staged it before the catalog row was available.
+          // Never replace an existing link or alter reviewed/coach-approved rows.
+          if (key == 'aydin_2023:WAC-EX-059' && wristRollerId != null) {
+            await txn.update(
+              'exercise_dose_evidence',
+              {'exercise_id': wristRollerId, 'updated_at': now},
+              where: "evidence_key = ? AND exercise_id IS NULL AND review_status = 'pending_scientific_review' AND coach_approval_status = 'pending_coach_review'",
+              whereArgs: [key],
+            );
+          }
+          continue;
+        }
         final linked = entry['exercise_id_link'] == true;
         await txn.insert('exercise_dose_evidence', {
           'evidence_key': key,

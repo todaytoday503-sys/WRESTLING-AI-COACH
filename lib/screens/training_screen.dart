@@ -20,11 +20,12 @@ class _TrainingScreenState extends State<TrainingScreen> {
   void _load() => programs = AppDatabase.instance.getTrainingPrograms();
   String _canonicalIntensity(String? value) {
     switch ((value ?? '').trim()) {
-      case 'منخفضة': return 'منخفض';
+      case 'منخفضة': return 'خفيف';
       case 'متوسطة': return 'متوسط';
-      case 'مرتفعة': return 'عالي';
+      case 'مرتفعة': case 'عالي': return 'أقل من الأقصى';
       case 'قصوى': return 'أقصى';
-      case 'منخفض': case 'متوسط': case 'عالي': case 'أقصى': return value!.trim();
+      case 'منخفض': return 'خفيف';
+      case 'متوسط': case 'أقل من الأقصى': case 'أقصى': case 'خفيف': case 'راحة إيجابية': return value!.trim();
       default: return 'متوسط';
     }
   }
@@ -139,7 +140,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
           TextField(controller: mainMinutes, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن الجزء الرئيسي بالدقائق')),
           TextField(controller: cooldownMinutes, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن التهدئة بالدقائق')),
           const Text('مجموع الأجزاء الثلاثة يجب أن يساوي الزمن الكلي. لا توجد نسب مفروضة مسبقًا.', style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
-          DropdownButtonFormField<String>(value: intensity, decoration: const InputDecoration(labelText: 'الشدة المخططة'), items: ['متوسط','عالي','أقصى', if (phase == 'المرحلة الانتقالية') 'منخفض'].map((x)=>DropdownMenuItem(value:x,child:Text(x))).toList(), onChanged:(x)=>setDialog(()=>intensity=x ?? intensity)),
+          DropdownButtonFormField<String>(value: intensity, decoration: const InputDecoration(labelText: 'الشدة المخططة'), items: ['راحة إيجابية','خفيف','متوسط','أقل من الأقصى','أقصى'].map((x)=>DropdownMenuItem(value:x,child:Text(x))).toList(), onChanged:(x)=>setDialog(()=>intensity=x ?? intensity)),
           TextField(controller: targetRpe, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'RPE المستهدف للوحدة (اختياري، 0–10)', helperText: 'يحدده المدرب؛ يستخدم لمقارنة الجهد الفعلي وتقديم توصية للوحدة التالية.')),
           TextField(controller:warmup,maxLines:2,decoration:const InputDecoration(labelText:'الإحماء')),
           TextField(controller:main,maxLines:4,decoration:const InputDecoration(labelText:'الجزء الرئيسي ومحتوياته *')),
@@ -185,8 +186,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
     String phase = unit['phase']?.toString() ?? 'الإعداد العام';
     String intensity = _canonicalIntensity(unit['intensity']?.toString());
     const phases = ['الإعداد العام','الإعداد الخاص','ما قبل المنافسات','المنافسات','المرحلة الانتقالية'];
-    final intensities = ['متوسط','عالي','أقصى', if (phase == 'المرحلة الانتقالية') 'منخفض'];
-    if (phase != 'المرحلة الانتقالية' && intensity == 'منخفض') intensity = 'متوسط';
+    final intensities = ['راحة إيجابية','خفيف','متوسط','أقل من الأقصى','أقصى'];
     final ok = await showDialog<bool>(context: context, builder: (ctx) =>
       StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
         title: const Text('تعديل بيانات الوحدة التدريبية'),

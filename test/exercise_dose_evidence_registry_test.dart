@@ -24,12 +24,12 @@ void main() {
     final evidenceCount = sqflite.Sqflite.firstIntValue(
       await db.rawQuery('SELECT COUNT(*) FROM exercise_dose_evidence'),
     );
-    expect(evidenceCount, 22); // 13 Wrestling+ + 9 additional youth-study records.
+    expect(evidenceCount, 23); // 13 Wrestling+ + 9 youth-study + 1 adult elite female record.
 
     final sourceCount = sqflite.Sqflite.firstIntValue(
       await db.rawQuery('SELECT COUNT(*) FROM exercise_evidence_sources'),
     );
-    expect(sourceCount, 4); // Wrestling+ + Machaidze + Vasilescu + Yavuz.
+    expect(sourceCount, 5); // Wrestling+ + Machaidze + Vasilescu + Yavuz + Bai.
 
     final cadetFreestyle = await db.query(
       'exercise_dose_evidence',
@@ -80,6 +80,20 @@ void main() {
     expect(circuit['rest_between_reps_seconds'], 40);
     expect(circuit['rest_between_sets_seconds'], 300);
     expect(circuit['review_status'], 'pending_scientific_review');
+
+    final adultFemale = await db.query(
+      'exercise_dose_evidence',
+      where: 'evidence_key = ?',
+      whereArgs: ['bai_2024:elite_female_drop_jump'],
+      limit: 1,
+    );
+    expect(adultFemale, hasLength(1));
+    expect(adultFemale.single['age_group'], 'المتقدمين');
+    expect(adultFemale.single['sex'], 'إناث');
+    expect(adultFemale.single['wrestling_style'], 'غير محدد');
+    expect(adultFemale.single['training_level'], 'متقدم');
+    expect(adultFemale.single['rest_between_sets_seconds'], 120);
+    expect(adultFemale.single['review_status'], 'pending_scientific_review');
 
     final linkedExercises = await db.query(
       'exercise_library',

@@ -3501,7 +3501,7 @@ class AppDatabase {
             await txn.update(
               'exercise_dose_evidence',
               {'exercise_id': wristRollerId, 'updated_at': now},
-              where: "evidence_key = ? AND exercise_id IS NULL AND review_status = 'pending_scientific_review' AND coach_approval_status = 'pending_coach_review'",
+              where: 'evidence_key = ? AND exercise_id IS NULL',
               whereArgs: [key],
             );
           }

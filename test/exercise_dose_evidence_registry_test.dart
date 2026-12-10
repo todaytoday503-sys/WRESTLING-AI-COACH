@@ -29,7 +29,7 @@ void main() {
     final sourceCount = sqflite.Sqflite.firstIntValue(
       await db.rawQuery('SELECT COUNT(*) FROM exercise_evidence_sources'),
     );
-    expect(sourceCount, 12); // Original five sources + six population studies + Aydin grip study.
+    expect(sourceCount, 13); // Original five + seven population/assessment studies + Aydin grip study.
 
     final cadetFreestyle = await db.query(
       'exercise_dose_evidence',
@@ -142,6 +142,36 @@ void main() {
     expect(femaleProfile, hasLength(1));
     expect(femaleProfile.single['source_type'], 'cross_sectional_population_profile');
     expect(femaleProfile.single['metadata_json'], contains('U-12'));
+
+    final femaleAssessmentSource = await db.query(
+      'exercise_evidence_sources',
+      where: 'source_id = ?',
+      whereArgs: ['doi:10.22161/jhed.7.4.7'],
+      limit: 1,
+    );
+    expect(femaleAssessmentSource, hasLength(1));
+    expect(femaleAssessmentSource.single['metadata_json'], contains('30 m high-start run'));
+    expect(femaleAssessmentSource.single['metadata_json'], contains('Age 15 n=22'));
+
+    final femaleKurashSource = await db.query(
+      'exercise_evidence_sources',
+      where: 'source_id = ?',
+      whereArgs: ['doi:10.65149/eajss.2025.v5i11.a001'],
+      limit: 1,
+    );
+    expect(femaleKurashSource, hasLength(1));
+    expect(femaleKurashSource.single['source_type'], 'female_youth_assessment_study');
+    expect(femaleKurashSource.single['metadata_json'], contains('20 minutes'));
+
+    final youthMethodologySource = await db.query(
+      'exercise_evidence_sources',
+      where: 'source_id = ?',
+      whereArgs: ['doi:10.65149/eajss.2026.v6i5.a001'],
+      limit: 1,
+    );
+    expect(youthMethodologySource, hasLength(1));
+    expect(youthMethodologySource.single['metadata_json'], contains('24 wrestlers aged 13–15'));
+    expect(youthMethodologySource.single['metadata_json'], contains('not reproducibly listed'));
 
     final femaleCoreSource = await db.query(
       'exercise_evidence_sources',

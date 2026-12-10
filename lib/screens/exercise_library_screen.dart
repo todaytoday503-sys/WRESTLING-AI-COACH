@@ -526,7 +526,11 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
   Widget doseEvidenceHistory(int exerciseId) {
     return FutureBuilder<List<Map<String, Object?>>>(
       future: AppDatabase.instance.getExerciseDoseEvidence(
-        exerciseId: exerciseId,\n        ageGroup: evidenceAgeFilter == 'الكل' ? null : evidenceAgeFilter,\n        sex: evidenceSexFilter == 'الكل' ? null : evidenceSexFilter,\n        wrestlingStyle: evidenceStyleFilter == 'الكل' ? null : evidenceStyleFilter,\n        trainingLevel: evidenceLevelFilter == 'الكل' ? null : evidenceLevelFilter,\n      ),
+        exerciseId: exerciseId,
+        ageGroup: evidenceAgeFilter == 'الكل' ? null : evidenceAgeFilter,
+        sex: evidenceSexFilter == 'الكل' ? null : evidenceSexFilter,
+        wrestlingStyle: evidenceStyleFilter == 'الكل' ? null : evidenceStyleFilter,
+        trainingLevel: evidenceLevelFilter == 'الكل' ? null : evidenceLevelFilter,\n      ),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Padding(

@@ -21,7 +21,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach_hybrid.db');
     _database = await openDatabase(
       dbPath,
-      version: 37,
+      version: 38,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -154,6 +154,26 @@ class AppDatabase {
     await db.execute('''
       CREATE INDEX IF NOT EXISTS idx_program_athlete_objectives
       ON program_athlete_objectives(program_id, athlete_id)
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS athlete_development_target_reviews(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        athlete_id INTEGER NOT NULL,
+        target_name TEXT NOT NULL,
+        source TEXT NOT NULL DEFAULT 'coach',
+        rationale TEXT,
+        status TEXT NOT NULL DEFAULT 'pending'
+          CHECK(status IN ('pending','approved','rejected')),
+        coach_note TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(athlete_id, target_name),
+        FOREIGN KEY(athlete_id) REFERENCES athletes(id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_athlete_development_target_reviews
+      ON athlete_development_target_reviews(athlete_id, status)
     ''');
 
     await db.execute('''
@@ -1358,6 +1378,7 @@ class AppDatabase {
     final programs = await db.query('training_programs', orderBy: 'id');
     final programAthletes = await db.query('training_program_athletes', orderBy: 'program_id, athlete_id');
     final programAthleteObjectives = await db.query('program_athlete_objectives', orderBy: 'id');
+    final developmentTargetReviews = await db.query('athlete_development_target_reviews', orderBy: 'id');
     final programTestRecords = await db.query('program_test_records', orderBy: 'id');
     final programReviews = await db.query('training_program_reviews', orderBy: 'id');
     final sessions = await db.query('training_sessions', orderBy: 'id');
@@ -1407,6 +1428,7 @@ class AppDatabase {
       'training_programs': programs,
       'training_program_athletes': programAthletes,
       'program_athlete_objectives': programAthleteObjectives,
+      'athlete_development_target_reviews': developmentTargetReviews,
       'program_test_records': programTestRecords,
       'training_program_reviews': programReviews,
       'training_sessions': sessions,
@@ -1465,6 +1487,7 @@ class AppDatabase {
     final sessions = decoded['training_sessions'] == null ? <Map<String, Object?>>[] : rows('training_sessions');
     final programAthletes = decoded['training_program_athletes'] == null ? <Map<String, Object?>>[] : rows('training_program_athletes');
     final programAthleteObjectives = decoded['program_athlete_objectives'] == null ? <Map<String, Object?>>[] : rows('program_athlete_objectives');
+    final developmentTargetReviews = decoded['athlete_development_target_reviews'] == null ? <Map<String, Object?>>[] : rows('athlete_development_target_reviews');
     final programTestRecords = decoded['program_test_records'] == null ? <Map<String, Object?>>[] : rows('program_test_records');
     final programReviews = decoded['training_program_reviews'] == null ? <Map<String, Object?>>[] : rows('training_program_reviews');
     final sessionReviews = decoded['training_session_reviews'] == null ? <Map<String, Object?>>[] : rows('training_session_reviews');
@@ -1520,6 +1543,7 @@ class AppDatabase {
       await txn.delete('session_exercise_athlete_assignments');
       await txn.delete('program_test_records');
       await txn.delete('program_athlete_objectives');
+      await txn.delete('athlete_development_target_reviews');
       await txn.delete('training_program_athletes');
       await txn.delete('fuzzy_recommendation_decisions');
       await txn.delete('athlete_response_records');
@@ -1584,6 +1608,9 @@ class AppDatabase {
       }
       for (final row in programAthleteObjectives) {
         await txn.insert('program_athlete_objectives', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final row in developmentTargetReviews) {
+        await txn.insert('athlete_development_target_reviews', row, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       for (final row in programTestRecords) {
         await txn.insert('program_test_records', row, conflictAlgorithm: ConflictAlgorithm.replace);
@@ -2954,6 +2981,61 @@ class AppDatabase {
         reason: 'تحديث الأهداف الفردية للمصارعين؛ يلزم إعادة مراجعة واعتماد البرنامج');
     });
   }
+
+  Future<List<Map<String, Object?>>> getDevelopmentTargetReviews(int athleteId) async =>
+      (await database).query(
+        'athlete_development_target_reviews',
+        where: 'athlete_id = ?',
+        whereArgs: [athleteId],
+        orderBy: "CASE status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END, target_name COLLATE NOCASE",
+      );
+
+  Future<int> saveDevelopmentTargetReview({
+    required int athleteId,
+    required String targetName,
+    required String source,
+    String? rationale,
+    String status = 'pending',
+    String? coachNote,
+  }) async {
+    final name = targetName.trim();
+    if (name.isEmpty) throw ArgumentError('اسم عنصر التطوير مطلوب');
+    if (!{'pending', 'approved', 'rejected'}.contains(status)) {
+      throw ArgumentError('حالة مراجعة عنصر التطوير غير صالحة');
+    }
+    final db = await database;
+    final now = DateTime.now().toIso8601String();
+    final existing = await db.query(
+      'athlete_development_target_reviews',
+      columns: ['id'],
+      where: 'athlete_id = ? AND target_name = ?',
+      whereArgs: [athleteId, name],
+      limit: 1,
+    );
+    final values = <String, Object?>{
+      'athlete_id': athleteId,
+      'target_name': name,
+      'source': source,
+      'rationale': rationale,
+      'status': status,
+      'coach_note': coachNote,
+      'updated_at': now,
+    };
+    if (existing.isNotEmpty) {
+      return db.update('athlete_development_target_reviews', values,
+        where: 'id = ?', whereArgs: [existing.first['id']]);
+    }
+    values['created_at'] = now;
+    return db.insert('athlete_development_target_reviews', values);
+  }
+
+  Future<List<Map<String, Object?>>> getApprovedDevelopmentTargets(int athleteId) async =>
+      (await database).query(
+        'athlete_development_target_reviews',
+        where: "athlete_id = ? AND status = 'approved'",
+        whereArgs: [athleteId],
+        orderBy: 'target_name COLLATE NOCASE',
+      );
 
   Future<List<Map<String, Object?>>> getProgramAthleteObjectives(int programId) async =>
       (await database).rawQuery('''

@@ -84,8 +84,8 @@ class WrestlingLoadDosageEngine {
           : trainingLevel == 'متقدم'
               ? 'أقصى مقترح (90–100%)؛ اعتماد المدرب ومراجعة الجاهزية مطلوبان'
               : 'أقل من الأقصى مقترح بدلًا من الأقصى لعدم اختيار مستوى متقدم';
-    } else if (unitIntensity == 'أقل من الأقصى' ||
-        unitIntensity == 'عالي' || unitIntensity == 'مرتفعة') {
+    } else if (effectiveIntensity == 'أقل من الأقصى' ||
+        effectiveIntensity == 'عالي' || effectiveIntensity == 'مرتفعة') {
       intensity = 'أقل من الأقصى مقترح (75–90%)';
     } else if (effectiveIntensity == 'متوسط' || effectiveIntensity == 'متوسطة') {
       intensity = 'متوسط مقترح (50–أقل من 75%)';
@@ -136,9 +136,9 @@ class WrestlingLoadDosageEngine {
           break;
       }
     }
-    final isLightLoad = unitIntensity == 'خفيف' ||
-        unitIntensity == 'منخفض' || unitIntensity == 'منخفضة';
-    final isActiveRecovery = unitIntensity == 'راحة إيجابية';
+    final isLightLoad = effectiveIntensity == 'خفيف' ||
+        effectiveIntensity == 'منخفض' || effectiveIntensity == 'منخفضة';
+    final isActiveRecovery = effectiveIntensity == 'راحة إيجابية';
     if (!isWarmup && !isCooldown && trainingMethod != 'مستمر' &&
         (isBeginners || (averageExperienceYears != null && averageExperienceYears < 1))) {
       preferredSets = 2;

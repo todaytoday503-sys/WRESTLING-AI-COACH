@@ -55,6 +55,8 @@ class AppDatabase {
     await ensureWrestlingPlusDoseEvidenceRecords();
     await ensureAdditionalYouthDoseEvidenceRecords();
     await ensureAdultFemaleDropJumpEvidenceRecord();
+    await ensureAdditionalPopulationResearchSources();
+    await ensureAydinGripTrainingEvidenceRecords();
     return _database!;
   }
 
@@ -3188,6 +3190,319 @@ class AppDatabase {
       'updated_at': now,
     }, conflictAlgorithm: ConflictAlgorithm.ignore);
     return 1;
+  }
+
+  /// Adds population-profile and assessment references without treating them
+  /// as exercise prescriptions. Metadata stays source-level until exact full-text
+  /// protocols are verified.
+  Future<int> ensureAdditionalPopulationResearchSources() async {
+    final db = await database;
+    final now = DateTime.now().toIso8601String();
+    const sources = <Map<String, Object?>>[
+      {
+        'source_id': 'doi:10.3390/sports8060081',
+        'title': 'Body Composition and Physical Fitness Profiles of Elite Female Japanese Wrestlers Aged <12 Years until >20 Years',
+        'authors': 'H. Arakawa, Daichi Yamashita, T. Arimitsu, Takashi Kawano, Takahiro Wada, S. Shimizu',
+        'year': 2020,
+        'journal': 'Sports',
+        'doi': '10.3390/sports8060081',
+        'url': 'https://doi.org/10.3390/sports8060081',
+        'source_type': 'cross_sectional_population_profile',
+        'peer_reviewed': 1,
+        'quality_assessment': 'Full text reviewed. Female elite Japanese cohort, 114 wrestlers, five source-defined age categories; cross-sectional profiling only, not an intervention or dose source.',
+        'metadata_json': jsonEncode({
+          'population': '114 elite Japanese female wrestlers',
+          'age_categories': ['U-12 (<12)', 'U-15 (<15)', 'U-17 (<17)', 'U-20 (<20)', 'Senior (>20)'],
+          'sample_counts': {'U-12':25,'U-15':29,'U-17':19,'U-20':27,'Senior':14},
+          'style': 'not reported',
+          'measures': ['BMI','body fat','fat-free mass','FFMI','grip strength','back strength','incline sit-up','rope climbing','300 m intermittent running'],
+          'training_dose': 'not applicable; cross-sectional profile',
+          'limitations': 'Elite national-camp cohort; no male comparator, no longitudinal data, no training-age years; source age labels must be preserved exactly.'
+        }),
+      },
+      {
+        'source_id': 'doi:10.1177/17479541251346725',
+        'title': 'Effects of core stabilization exercises on trunk muscle strength, upper extremity performance, and balance in female wrestlers: A randomized controlled trial',
+        'authors': 'Merve Turgut, E. Atici, Gamze Aydın',
+        'year': 2025,
+        'journal': 'International Journal of Sports Science & Coaching',
+        'doi': '10.1177/17479541251346725',
+        'url': 'https://doi.org/10.1177/17479541251346725',
+        'source_type': 'peer_reviewed_intervention_study',
+        'peer_reviewed': 1,
+        'quality_assessment': 'Abstract/metadata reviewed; full text unavailable in current retrieval. No exercise-level dose imported.',
+        'metadata_json': jsonEncode({
+          'population': '20 female wrestlers; mean age 17.5 ± 2.16 years',
+          'groups': 'Core stabilization n=10; control n=10',
+          'style': 'not reported in available abstract',
+          'intervention': 'Progressive core stabilization in addition to regular wrestling training',
+          'dose_reported': 'Progressive program stated; exercise-level sets, reps, rest, frequency, and duration not available in retrieved abstract.',
+          'outcomes': ['trunk flexion strength','medicine-ball throw','closed kinetic chain upper-extremity test','upper-extremity Y-balance','functional reach'],
+          'limitations': 'Exact age range, style, training age, and full intervention protocol require full text; do not infer age-group assignment from mean ± SD.'
+        }),
+      },
+      {
+        'source_id': 'doi:10.1055/a-1128-7166',
+        'title': 'Strength Training Induces Greater Increase in Handgrip Strength than Wrestling Training per se',
+        'authors': 'Konstantina Karatrantou, Christina Katsoula, Nikolaos Tsiakaras, P. Ioakimidis, V. Gerodimos',
+        'year': 2020,
+        'journal': 'International Journal of Sports Medicine',
+        'doi': '10.1055/a-1128-7166',
+        'url': 'https://doi.org/10.1055/a-1128-7166',
+        'source_type': 'peer_reviewed_intervention_study',
+        'peer_reviewed': 1,
+        'quality_assessment': 'Abstract reviewed; full text unavailable in current retrieval. Program-level frequency and duration are reported, but exercise-specific protocol is not.',
+        'metadata_json': jsonEncode({
+          'population': '72 young wrestlers: 36 children aged 8–10 and 36 adolescents aged 13–15',
+          'sex': 'not specified in available abstract',
+          'style': 'not specified in available abstract',
+          'intervention': 'Specialized handgrip training added to wrestling training',
+          'program_dose': '4 months; 2 sessions/week; more than 14 specialized sessions required for greater adaptation',
+          'exercise_dose': 'Exact exercise names, sets, reps, intensity, and rest not available in abstract; do not populate exercise-dose records.',
+          'limitations': 'Do not infer sex or wrestling style. Full-text extraction needed before any exercise mapping.'
+        }),
+      },
+      {
+        'source_id': 'doi:10.1519/JSC.0000000000005260',
+        'title': 'Plyometric and Ballistic Training Have Similar Effects on Young Amateur Male Wrestlers’ Athletic Performance',
+        'authors': 'A. Haghighi, Hamidreza Hosseinzadeh Shandiz, S. A. Hosseini-Kakhak, H. Shahrabadi, V. Coswig, P. Gentil',
+        'year': 2025,
+        'journal': 'Journal of Strength and Conditioning Research',
+        'doi': '10.1519/JSC.0000000000005260',
+        'url': 'https://doi.org/10.1519/JSC.0000000000005260',
+        'source_type': 'peer_reviewed_intervention_study',
+        'peer_reviewed': 1,
+        'quality_assessment': 'Abstract reviewed; full text unavailable in current retrieval. Program-level dose only; no exercise-level numeric prescription imported.',
+        'metadata_json': jsonEncode({
+          'population': '20 amateur male wrestlers aged 16–18',
+          'sex': 'male',
+          'style': 'not specified in available abstract',
+          'level': 'young amateur',
+          'intervention': 'Resistance-plyometric versus resistance-ballistic training alongside wrestling training',
+          'program_dose': '6 weeks; 3 sessions/week; preseason',
+          'outcomes': ['bench press strength','leg press strength','bench press endurance','leg press endurance','T-test agility','3 kg medicine-ball throw','Sargent jump','flying mare','duck under','rear throw'],
+          'exercise_dose': 'Exact exercise lists, sets, reps, resistance, rest, and progression require full text.'
+        }),
+      },
+      {
+        'source_id': 'doi:10.22161/jhed.7.4.7',
+        'title': 'Selecting a Specialized Physical Assessment Test for Female Wrestlers Aged 14–15',
+        'authors': 'Ta Dinh Duc',
+        'year': 2025,
+        'journal': 'Journal of Humanities and Education Development',
+        'doi': '10.22161/jhed.7.4.7',
+        'url': 'https://doi.org/10.22161/jhed.7.4.7',
+        'source_type': 'female_youth_assessment_selection',
+        'peer_reviewed': 1,
+        'quality_assessment': 'Bibliographic metadata and abstract reviewed; assessment-test selection study, not an intervention dose source.',
+        'metadata_json': jsonEncode({
+          'population': 'Female freestyle wrestlers aged 14–15',
+          'tests_selected': 14,
+          'domains': {'speed':2,'strength':6,'endurance':3,'coordination':3},
+          'training_dose': 'not applicable; assessment selection',
+          'limitations': 'Exact test protocols and psychometric properties require full-text review.'
+        }),
+      },
+      {
+        'source_id': 'doi:10.65149/eajss.2025.v5i11.a001',
+        'title': 'The importance of physical training in the training process for female wrestlers at the practice-training stage',
+        'authors': 'Mekhribon Abdurakhmonova',
+        'year': 2025,
+        'journal': 'Eurasian Journal of Sport Science',
+        'doi': '10.65149/eajss.2025.v5i11.a001',
+        'url': 'https://doi.org/10.65149/eajss.2025.v5i11.a001',
+        'source_type': 'female_youth_physical_preparation_study',
+        'peer_reviewed': 1,
+        'quality_assessment': 'Abstract reviewed; group comparisons at baseline were nonsignificant; the abstract does not establish a validated intervention dose.',
+        'metadata_json': jsonEncode({
+          'population': 'Female wrestlers aged 12–14',
+          'sex': 'female',
+          'intervention_status': 'Abstract reports pedagogical experiment and baseline/control-experimental comparisons; exact training program not established from abstract.',
+          'reported_assessment_examples': ['over-shoulder throw with elastic band for 10 s','partner squat-and-stand','rope climbing','bridge entry and pass-over','sweeping technique test'],
+          'training_dose': 'not imported; exact intervention protocol and source locations require full text.',
+          'limitations': 'Do not treat the reported test means as training targets or dose prescriptions.'
+        }),
+      },
+    ];
+    var inserted = 0;
+    for (final source in sources) {
+      final existing = await db.query(
+        'exercise_evidence_sources',
+        columns: ['source_id'],
+        where: 'source_id = ?',
+        whereArgs: [source['source_id']],
+        limit: 1,
+      );
+      if (existing.isNotEmpty) continue;
+      await db.insert('exercise_evidence_sources', {
+        ...source,
+        'created_at': now,
+        'updated_at': now,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      inserted++;
+    }
+    return inserted;
+  }
+
+  /// Imports the directly reported grip-training schedule from Aydin & Baş
+  /// (2023). Only Wrist Roller is linked to an existing exact catalog movement;
+  /// other named exercises remain unlinked candidates pending duplicate review.
+  Future<int> ensureAydinGripTrainingEvidenceRecords() async {
+    final db = await database;
+    final now = DateTime.now().toIso8601String();
+    const sourceId = 'doi:10.32706/tusbid.1301113';
+    await db.insert('exercise_evidence_sources', {
+      'source_id': sourceId,
+      'title': 'The Effects of Specialized Grip Strength Training on Hand-Grip Performance of Male Wrestlers Aged 13-17',
+      'authors': 'İ. Aydin, O. Baş',
+      'year': 2023,
+      'journal': 'Türkiye Spor Bilimleri Dergisi',
+      'doi': '10.32706/tusbid.1301113',
+      'url': 'https://doi.org/10.32706/tusbid.1301113',
+      'source_type': 'peer_reviewed_intervention_study',
+      'peer_reviewed': 1,
+      'quality_assessment': 'Full text reviewed. Table 1 gives exercise-specific doses, but the Methods section conflicts with the table on set count; table-level values are retained with the discrepancy flagged.',
+      'metadata_json': jsonEncode({
+        'population': '40 male wrestlers aged 13–17; experimental n=20, control n=20',
+        'training_age_years': '4–8; mean 6.03 ± 1.61',
+        'style': 'not reported',
+        'program': '8 weeks; 24 sessions; Monday/Wednesday/Friday; added to annual wrestling plan',
+        'dose_discrepancy': 'Methods text describes five stations, five sets and 15 repetitions; Table 1 specifies four sets for listed exercises and 30-second holds for Pinch Grip and Support Grip. Preserve table-specific entries and flag conflict.',
+        'unreported': ['intensity/load','rest','progression','exercise equipment/resistance specification','tempo','unilateral/bilateral method']
+      }),
+      'created_at': now,
+      'updated_at': now,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+
+    final exerciseRows = await db.query(
+      'exercise_library',
+      columns: ['id'],
+      where: 'catalog_key = ?',
+      whereArgs: ['WAC-EX-059'],
+      limit: 1,
+    );
+    final wristRollerId = exerciseRows.isEmpty ? null : exerciseRows.single['id'] as int;
+    const entries = <Map<String, Object?>>[
+      {
+        'evidence_key': 'aydin_2023:WAC-EX-059',
+        'catalog_key': 'WAC-EX-059',
+        'candidate_exercise_name': 'لف أسطوانة المعصم (Wrist Roller)',
+        'sets': 4,
+        'reps': '15',
+        'execution_protocol': 'Table 1: Wrist Roller 4×15, scheduled Monday, Wednesday, and Friday; added to the regular annual wrestling training plan.',
+        'source_page': 'PDF p. 3',
+        'table_figure': 'Table 1',
+        'exercise_id_link': true,
+      },
+      {
+        'evidence_key': 'aydin_2023:candidate_crush_grip',
+        'candidate_exercise_name': 'Crush Grip',
+        'sets': 4,
+        'reps': '15',
+        'execution_protocol': 'Table 1: Crush Grip 4×15, scheduled Monday, Wednesday, and Friday. Exact tool and execution details are not described.',
+        'source_page': 'PDF p. 3',
+        'table_figure': 'Table 1',
+        'exercise_id_link': false,
+      },
+      {
+        'evidence_key': 'aydin_2023:candidate_pinch_grip',
+        'candidate_exercise_name': 'Pinch Grip',
+        'sets': 4,
+        'reps': '30 sec hold',
+        'execution_protocol': 'Table 1: Pinch Grip 4×30 seconds, scheduled Monday, Wednesday, and Friday. Exact tool and execution details are not described.',
+        'source_page': 'PDF p. 3',
+        'table_figure': 'Table 1',
+        'exercise_id_link': false,
+      },
+      {
+        'evidence_key': 'aydin_2023:candidate_support_grip',
+        'candidate_exercise_name': 'Support Grip',
+        'sets': 4,
+        'reps': '30 sec hold',
+        'execution_protocol': 'Table 1: Support Grip 4×30 seconds, scheduled Monday, Wednesday, and Friday. Exact tool and execution details are not described.',
+        'source_page': 'PDF p. 3',
+        'table_figure': 'Table 1',
+        'exercise_id_link': false,
+      },
+      {
+        'evidence_key': 'aydin_2023:candidate_towel_curl',
+        'candidate_exercise_name': 'Towel Curl',
+        'sets': 4,
+        'reps': '15',
+        'execution_protocol': 'Table 1: Towel Curl 4×15, scheduled Monday, Wednesday, and Friday. Exact tool, resistance, and execution details are not described.',
+        'source_page': 'PDF p. 3',
+        'table_figure': 'Table 1',
+        'exercise_id_link': false,
+      },
+    ];
+
+    var inserted = 0;
+    await db.transaction((txn) async {
+      for (final entry in entries) {
+        final key = entry['evidence_key'] as String;
+        final existing = await txn.query(
+          'exercise_dose_evidence',
+          columns: ['id'],
+          where: 'evidence_key = ?',
+          whereArgs: [key],
+          limit: 1,
+        );
+        if (existing.isNotEmpty) continue;
+        final linked = entry['exercise_id_link'] == true;
+        await txn.insert('exercise_dose_evidence', {
+          'evidence_key': key,
+          'exercise_id': linked ? wristRollerId : null,
+          'candidate_exercise_name': entry['candidate_exercise_name'],
+          'source_id': sourceId,
+          'dose_class': 'direct_protocol',
+          'age_group': 'ناشئين',
+          'age_min': 13,
+          'age_max': 17,
+          'sex': 'ذكور',
+          'wrestling_style': 'غير محدد',
+          'training_level': 'غير محدد',
+          'training_age_years_min': 4,
+          'training_age_years_max': 8,
+          'sample_size': 40,
+          'sample_description': '40 male wrestlers aged 13–17; experimental n=20, control n=20; mean sport experience 6.03 ± 1.61 years, range 4–8 years. Style and competitive level not reported.',
+          'goal': 'Grip strength',
+          'sets': entry['sets'],
+          'reps': entry['reps'],
+          'frequency_per_week': 3,
+          'intervention_weeks': 8,
+          'execution_protocol': entry['execution_protocol'],
+          'source_page': entry['source_page'],
+          'source_section': 'Intervention / specialized grip training',
+          'table_figure': entry['table_figure'],
+          'reported_fields_json': jsonEncode([
+            'age_min','age_max','sex','sample_size','training_age_years_min',
+            'training_age_years_max','sets','reps','frequency_per_week',
+            'intervention_weeks','weekly_schedule'
+          ]),
+          'unreported_fields_json': jsonEncode([
+            'wrestling_style','training_level','intensity_value','rest_between_reps_seconds',
+            'rest_between_sets_seconds','progression_description','equipment',
+            'resistance_load','tempo','unilateral_or_bilateral','session_duration_seconds'
+          ]),
+          'applicability_json': jsonEncode({
+            'wac_age_group_mapping': 'ناشئين',
+            'exact_source_age_range': '13–17 years',
+            'sex_match': 'ذكور',
+            'style_match': 'غير محدد',
+            'training_age_match': '4–8 years; mean 6.03 ± 1.61',
+            'coach_use': 'Pending scientific review and coach approval; do not infer missing load/rest/progression.'
+          }),
+          'limitations': 'Table 1 exercise-specific prescription conflicts with Methods text: Methods describes five stations, five sets and 15 repetitions, while Table 1 lists four sets and includes 30-second holds for Pinch/Support Grip. Preserve Table 1 values for each named entry and flag the discrepancy. Exact style, equipment, intensity, rest, and progression are not reported.',
+          'safety_constraints': 'Grip resistance and duration require coach supervision and age-appropriate equipment; monitor hand/wrist discomfort. Do not infer maximal grip loading.',
+          'review_status': 'pending_scientific_review',
+          'coach_approval_status': 'pending_coach_review',
+          'created_at': now,
+          'updated_at': now,
+        });
+        inserted++;
+      }
+    });
+    return inserted;
   }
 
   /// Stores a bibliographic source independently from any exercise dose.

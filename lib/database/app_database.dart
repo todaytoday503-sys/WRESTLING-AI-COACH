@@ -51,6 +51,7 @@ class AppDatabase {
     await ensureReferenceCatalogEntries();
     await ensureLoadRegulationReferenceEntries();
     await ensureWrestlingExerciseSeed();
+    await ensureWrestlingPlusDoseEvidenceEnrichment();
     return _database!;
   }
 
@@ -2517,6 +2518,130 @@ class AppDatabase {
       });
     });
     return inserted;
+  }
+
+  /// Adds verified Wrestling+ protocol metadata to existing catalog rows without
+  /// overwriting coach-entered doses or previously reviewed evidence.
+  Future<int> ensureWrestlingPlusDoseEvidenceEnrichment() async {
+    final db = await database;
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS exercise_enrichment_registry(
+        enrichment_key TEXT PRIMARY KEY,
+        imported_at TEXT NOT NULL,
+        item_count INTEGER NOT NULL
+      )
+    ''');
+    const enrichmentKey = 'wrestling_plus_2025_protocol_v1';
+    final alreadyApplied = await db.query(
+      'exercise_enrichment_registry',
+      where: 'enrichment_key = ?',
+      whereArgs: [enrichmentKey],
+      limit: 1,
+    );
+    if (alreadyApplied.isNotEmpty) return 0;
+
+    var updated = 0;
+    final now = DateTime.now().toIso8601String();
+    await db.transaction((txn) async {
+      final marker = await txn.query(
+        'exercise_enrichment_registry',
+        where: 'enrichment_key = ?',
+        whereArgs: [enrichmentKey],
+        limit: 1,
+      );
+      if (marker.isNotEmpty) return;
+
+      for (final entry in WrestlingExerciseSeed.entries) {
+        if (entry['dose_evidence_class'] != 'direct_protocol') continue;
+        final key = entry['catalog_key']?.toString();
+        if (key == null || key.isEmpty) continue;
+        final rows = await txn.query(
+          'exercise_library',
+          where: 'catalog_key = ?',
+          whereArgs: [key],
+          limit: 1,
+        );
+        if (rows.isEmpty) continue;
+        final row = rows.first;
+        final hasExistingDoseEvidence =
+            (row['dose_evidence_class'] != null &&
+                row['dose_evidence_class'] != 'not_established') ||
+            row['dose_evidence_note'] != null ||
+            row['dose_source_title'] != null ||
+            row['dose_source_author'] != null ||
+            row['dose_source_year'] != null ||
+            row['dose_source_page'] != null ||
+            row['dose_source_url'] != null ||
+            row['dose_protocol_population'] != null ||
+            row['dose_protocol_context'] != null;
+        final hasCoachDose =
+            row['recommended_sets'] != null ||
+            row['recommended_reps'] != null ||
+            row['recommended_work_seconds'] != null ||
+            row['recommended_rest_seconds'] != null ||
+            row['recommended_intensity'] != null ||
+            (row['dose_basis'] != null && row['dose_basis'] != 'not_reported');
+        if (hasExistingDoseEvidence || hasCoachDose) continue;
+
+        await txn.update(
+          'exercise_library',
+          {
+            'dose_basis': entry['dose_basis'],
+            'dose_evidence_class': entry['dose_evidence_class'],
+            'dose_evidence_note': entry['dose_evidence_note'],
+            'dose_source_title': entry['dose_source_title'],
+            'dose_source_author': entry['dose_source_author'],
+            'dose_source_year': entry['dose_source_year'],
+            'dose_source_page': entry['dose_source_page'],
+            'dose_source_url': entry['dose_source_url'],
+            'dose_protocol_population': entry['dose_protocol_population'],
+            'dose_protocol_context': entry['dose_protocol_context'],
+            'updated_at': now,
+          },
+          where: 'id = ? AND dose_evidence_class = ?',
+          whereArgs: [row['id'], 'not_established'],
+        );
+        updated++;
+      }
+
+      // WAC-EX-219 is retained, but its current description is not the
+      // "Showing Hands" exercise shown in Figure 4. Correct only untouched,
+      // still-unreviewed seed metadata; never overwrite a coach review.
+      final mismatched = await txn.query(
+        'exercise_library',
+        columns: ['id', 'evidence_note', 'dosage_notes'],
+        where: 'catalog_key = ? AND evidence_class = ? AND review_status = ?',
+        whereArgs: ['WAC-EX-219', 'source_extracted', 'needs_review'],
+        limit: 1,
+      );
+      if (mismatched.isNotEmpty) {
+        final row = mismatched.first;
+        final oldEvidence = row['evidence_note']?.toString() ?? '';
+        final oldDose = row['dosage_notes']?.toString() ?? '';
+        if (oldEvidence.startsWith('تدريب مستخرج من برنامج Wrestling+') &&
+            oldDose.startsWith('الزمن المنشور في برنامج Wrestling+')) {
+          await txn.update(
+            'exercise_library',
+            {
+              'evidence_class': 'coach_adaptation',
+              'evidence_note': 'هذا المدخل بصيغته الحالية (دفع الشريك من الوقوف) لا يطابق وصف تمرين إظهار اليدين في Figure 4 من دراسة Wrestling+؛ لذلك لا يُعد مستخرجًا حرفيًا من هذا المصدر ولا تُنسب إليه جرعة الدراسة. يبقى كتكييف تدريبي يحتاج مراجعة المدرب.',
+              'dosage_notes': 'لا توجد جرعة مباشرة مثبتة لهذا الوصف في المرجع المرتبط. لا تعتمد عبارة مجموعتين × دقيقة لهذا المدخل قبل مطابقة تعريف التدريب مع البروتوكول.',
+              'updated_at': now,
+            },
+            where: 'id = ? AND evidence_class = ? AND review_status = ?',
+            whereArgs: [row['id'], 'source_extracted', 'needs_review'],
+          );
+          updated++;
+        }
+      }
+
+      await txn.insert('exercise_enrichment_registry', {
+        'enrichment_key': enrichmentKey,
+        'imported_at': now,
+        'item_count': updated,
+      });
+    });
+    return updated;
   }
 
   /// New entries remain unreviewed until a coach verifies the source and content.

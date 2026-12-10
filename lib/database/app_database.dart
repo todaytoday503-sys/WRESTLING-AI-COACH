@@ -52,6 +52,7 @@ class AppDatabase {
     await ensureLoadRegulationReferenceEntries();
     await ensureWrestlingExerciseSeed();
     await ensureWrestlingPlusDoseEvidenceEnrichment();
+    await ensureWrestlingPlusDoseEvidenceRecords();
     return _database!;
   }
 
@@ -2602,6 +2603,142 @@ class AppDatabase {
         'imported_at': now,
         'item_count': inserted,
       });
+    });
+    return inserted;
+  }
+
+  /// Migrates the already-reviewed Wrestling+ evidence labels into the normalized
+  /// source/dose registry. It links only existing catalog keys and never changes
+  /// exercise rows or coach-entered dose fields.
+  Future<int> ensureWrestlingPlusDoseEvidenceRecords() async {
+    final db = await database;
+    const sourceId = 'doi:10.1186/s13018-025-05911-z';
+    const sourceTitle =
+        'Effects of the wrestling+ injury prevention program in freestyle wrestlers: a two-arm randomized controlled trial';
+    const sourceAuthors = 'Bayati, R., Shamsi Majelan, A., & Zarei, H.';
+    const sourceUrl = 'https://doi.org/10.1186/s13018-025-05911-z';
+    final now = DateTime.now().toIso8601String();
+    var inserted = 0;
+
+    await db.transaction((txn) async {
+      await txn.insert('exercise_evidence_sources', {
+        'source_id': sourceId,
+        'title': sourceTitle,
+        'authors': sourceAuthors,
+        'year': 2025,
+        'journal': 'BMC Sports Science, Medicine and Rehabilitation',
+        'doi': '10.1186/s13018-025-05911-z',
+        'url': sourceUrl,
+        'source_type': 'peer_reviewed_randomized_controlled_trial',
+        'peer_reviewed': 1,
+        'quality_assessment': 'Primary study; protocol fields are recorded only where explicitly reported.',
+        'created_at': now,
+        'updated_at': now,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+
+      for (final entry in WrestlingExerciseSeed.entries) {
+        if (entry['dose_evidence_class'] != 'direct_protocol' ||
+            entry['dose_source_url'] != sourceUrl) {
+          continue;
+        }
+        final catalogKey = entry['catalog_key']?.toString();
+        if (catalogKey == null || catalogKey.isEmpty) continue;
+        final evidenceKey = 'wrestling_plus_2025:$catalogKey';
+        final existingEvidence = await txn.query(
+          'exercise_dose_evidence',
+          columns: ['id'],
+          where: 'evidence_key = ?',
+          whereArgs: [evidenceKey],
+          limit: 1,
+        );
+        if (existingEvidence.isNotEmpty) continue;
+
+        final exerciseRows = await txn.query(
+          'exercise_library',
+          columns: ['id'],
+          where: 'catalog_key = ?',
+          whereArgs: [catalogKey],
+          limit: 1,
+        );
+        if (exerciseRows.isEmpty) continue;
+
+        final protocolNote = entry['dose_evidence_note']?.toString() ?? '';
+        await txn.insert('exercise_dose_evidence', {
+          'evidence_key': evidenceKey,
+          'exercise_id': exerciseRows.first['id'],
+          'candidate_exercise_name': entry['exercise_name'],
+          'source_id': sourceId,
+          'dose_class': 'direct_protocol',
+          'age_group': 'ناشئين',
+          'age_min': 16,
+          'age_max': 17,
+          'sex': 'ذكور',
+          'wrestling_style': 'حرة',
+          'training_level': 'متقدم',
+          'training_age_years_min': 2,
+          'sample_size': 80,
+          'sample_description':
+              'Male cadet freestyle wrestlers aged 16–17 years; at least 2 years of training experience; study classification Tier 3 (highly trained/national level).',
+          'goal': 'Injury-prevention warm-up',
+          'sets': null,
+          'reps': null,
+          'work_seconds': null,
+          'rest_between_reps_seconds': null,
+          'rest_between_sets_seconds': null,
+          'intensity_value': null,
+          'intensity_method': null,
+          'frequency_per_week': 3,
+          'intervention_weeks': 24,
+          'session_duration_seconds': 1200,
+          'progression_description':
+              'Three progressive levels, each lasting 8 weeks; supervised intervention.',
+          'execution_protocol': protocolNote,
+          'source_page': entry['dose_source_page'],
+          'source_section': 'Methods—Participants and Intervention',
+          'table_figure': 'Figure 4',
+          'reported_fields_json': jsonEncode([
+            'age_min',
+            'age_max',
+            'sex',
+            'wrestling_style',
+            'training_age_years_min',
+            'sample_size',
+            'frequency_per_week',
+            'intervention_weeks',
+            'session_duration_seconds',
+            'progression_description',
+            'exercise_work_protocol_text',
+          ]),
+          'unreported_fields_json': jsonEncode([
+            'sets',
+            'reps',
+            'rest_between_reps_seconds',
+            'rest_between_sets_seconds',
+            'intensity_value',
+            'intensity_method',
+            'exercise_work_seconds_numeric',
+          ]),
+          'derived_fields_json': '[]',
+          'applicability_json': jsonEncode({
+            'age_group_match': 'ناشئين فقط؛ العينة 16–17 سنة',
+            'sex_match': 'ذكور فقط',
+            'style_match': 'حرة فقط',
+            'training_level_match': 'Tier 3 / highly trained',
+            'younger_children_transfer': 'not validated',
+            'greco_roman_transfer': 'not validated',
+            'female_transfer': 'not validated',
+          }),
+          'limitations':
+              'The published figure provides exercise-specific work descriptions but does not establish every numeric dose component. Do not infer missing sets, repetitions, rest, or intensity.',
+          'safety_constraints':
+              'Neck and partner-resisted movements require qualified supervision and exercise-specific risk review.',
+          'review_status': 'pending_scientific_review',
+          'coach_approval_status': 'pending_coach_review',
+          'created_at': now,
+          'updated_at': now,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+        inserted++;
+      }
     });
     return inserted;
   }

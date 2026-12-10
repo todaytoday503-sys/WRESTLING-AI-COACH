@@ -61,6 +61,26 @@ class _ProgramObjectiveCoverageScreenState
     }
   }
 
+  Future<void> _importApprovedTargets() async {
+    try {
+      final count = await AppDatabase.instance.importApprovedDevelopmentTargetsToProgram(
+        widget.program['id'] as int,
+      );
+      await _load();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(count == 0
+          ? 'لا توجد أهداف معتمدة جديدة للمصارعين المرتبطين بهذا البرنامج.'
+          : 'تم نقل $count هدفاً معتمداً إلى أهداف البرنامج الفردية.'),
+      ));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تعذر نقل الأهداف المعتمدة: $error')),
+      );
+    }
+  }
+
   String _date(String? value) {
     if (value == null) return 'غير محدد';
     final parsed = DateTime.tryParse(value);
@@ -116,6 +136,12 @@ class _ProgramObjectiveCoverageScreenState
                             style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
                         ]),
                       ),
+                    ),
+                    const SizedBox(height: 8),
+                    FilledButton.icon(
+                      onPressed: _importApprovedTargets,
+                      icon: const Icon(Icons.playlist_add_check_circle_outlined),
+                      label: const Text('نقل الأهداف المعتمدة من مراجعة المصارعين'),
                     ),
                     const SizedBox(height: 8),
                     Row(children: [

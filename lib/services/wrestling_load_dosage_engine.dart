@@ -19,7 +19,7 @@ class WrestlingLoadDosageEngine {
     final target = exercise['target_capacities']?.toString() ?? '';
     final text = '$category $target';
     final isBeginners = ageGroup.contains('براعم');
-    final isYouth = isBeginners || ageGroup.contains('ناشئين');
+    final isYouth = isBeginners || ageGroup.contains('ناشئين') || ageGroup.contains('المتقدمين');
     final isSkill = category == 'مهارات فنية' ||
         text.contains('مهاري') || text.contains('مهارة');
     final isTactical = category == 'تدريبات تكتيكية' ||

@@ -15,10 +15,20 @@ class TrainingUnitLoadAnalyzer {
     var inheritedIntensityExercises = 0;
     var unclassifiedIntensityExercises = 0;
     var nonComparableIntensityExercises = 0;
+    var percentageComparableExercises = 0;
     var analyzedExercises = 0;
     for (final exercise in exercises) {
       final id = exercise['id'];
       if (id is! int) continue;
+      final isPhysicalCapacity = const {
+        'قدرات بدنية عامة',
+        'قدرات بدنية خاصة',
+      }.contains(exercise['category']?.toString());
+      if (isPhysicalCapacity) {
+        percentageComparableExercises++;
+      } else {
+        nonComparableIntensityExercises++;
+      }
       final dose = doses[id];
       if (dose == null) continue;
       final sets = (dose['sets'] as num?)?.toInt() ?? 0;
@@ -32,14 +42,7 @@ class TrainingUnitLoadAnalyzer {
       activeWorkSeconds += work;
       restSeconds += rest;
       analyzedExercises++;
-      final isPhysicalCapacity = const {
-        'قدرات بدنية عامة',
-        'قدرات بدنية خاصة',
-      }.contains(exercise['category']?.toString());
-      if (!isPhysicalCapacity) {
-        nonComparableIntensityExercises++;
-        continue;
-      }
+      if (!isPhysicalCapacity) continue;
       final intensityPercent = _representativeIntensityPercent(
         dose['intensity']?.toString() ?? '',
       );
@@ -83,8 +86,9 @@ class TrainingUnitLoadAnalyzer {
       'inherited_intensity_exercises': inheritedIntensityExercises,
       'unclassified_intensity_exercises': unclassifiedIntensityExercises,
       'non_comparable_intensity_exercises': nonComparableIntensityExercises,
-      'intensity_source_status': independentIntensityExercises == analyzedExercises &&
-              analyzedExercises > 0
+      'percentage_comparable_exercises': percentageComparableExercises,
+      'intensity_source_status': independentIntensityExercises == percentageComparableExercises &&
+              percentageComparableExercises > 0
           ? 'all_exercises_independently_specified'
           : independentIntensityExercises > 0
               ? 'partially_independently_specified'
@@ -124,7 +128,7 @@ class TrainingUnitLoadAnalyzer {
         'الزمن المحسوب للعمل والراحة ${minutes(elapsed)} دقيقة؛ '
         'كثافة العمل ${density == null ? 'غير متاحة' : '${density.toStringAsFixed(1)}%'}؛ '
         'نسبة العمل إلى الراحة ${profile['work_rest_ratio'] ?? 'غير متاحة'}؛ '
-        'متوسط الشدة التقديري للمكون البدني فقط، موزونًا بزمن العمل '
+        'متوسط الشدة التقديري للمكون البدني فقط (بما فيه ما ورث هدف الوحدة)، موزونًا بزمن العمل '
         '${weighted == null ? 'غير متاح' : '${weighted.toStringAsFixed(1)}%'}؛ '
         'التدريبات البدنية ذات الشدة المستقلة المسجلة في المكتبة: $independentCount؛ '
         'التدريبات البدنية الموروثة من هدف الوحدة: $inheritedCount؛ '

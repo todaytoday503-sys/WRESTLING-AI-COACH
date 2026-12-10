@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:wrestling_ai_coach/database/app_database.dart';
+import 'package:wrestling_ai_coach/services/fuzzy_training_load_assessment_service.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -175,6 +176,23 @@ void main() {
     );
     expect(committedLoad, hasLength(1));
     expect(committedLoad.single['session_load'], 270.0);
+
+    // Assessment must be scoped to an athlete actually rostered in the
+    // program that owns the selected training session.
+    const assessmentService = FuzzyTrainingLoadAssessmentService();
+    final rosteredAssessment = await assessmentService
+        .assessLatestCompletedSession(athleteId, sessionId: sessionId);
+    expect(rosteredAssessment, isNotNull);
+    expect(rosteredAssessment!.sessionId, sessionId);
+
+    await db.delete(
+      'training_program_athletes',
+      where: 'program_id = ? AND athlete_id = ?',
+      whereArgs: [programId, athleteId],
+    );
+    final unrosteredAssessment = await assessmentService
+        .assessLatestCompletedSession(athleteId, sessionId: sessionId);
+    expect(unrosteredAssessment, isNull);
 
     await db.close();
   });

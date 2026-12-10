@@ -279,16 +279,21 @@ class WrestlingLoadDosageEngine {
             'intensity': intensity,
             'dose_intensity_source': isWarmup || isCooldown
                 ? 'section_default'
-                : hasLibraryIntensity
+                : hasLibraryIntensity && !(libraryRequestsMaximum &&
+                    (isBeginners || trainingLevel != 'متقدم'))
                     ? 'library_recorded_intensity'
-                    : 'unit_target_fallback',
+                    : libraryRequestsMaximum && hasLibraryIntensity
+                        ? 'eligibility_adjusted_library_intensity'
+                        : 'unit_target_fallback',
             'dose_intensity_source_note': isWarmup || isCooldown
                 ? 'شدة الإحماء أو التهدئة محددة بطبيعة الجزء، ولا تستند إلى شدة الجزء الرئيسي.'
-                : hasLibraryIntensity
-                    ? 'استُخدمت الشدة المسجلة في بطاقة التدريب؛ تسجيلها لا يعني أنها موثقة علميًا، ويلزم مراجعة المدرب ودليل الجرعة وملاءمتها للسياق.'
-                    : libraryRequestsMaximum && !maximumAllowedForThisUnit
+                : libraryRequestsMaximum && !maximumAllowedForThisUnit
                     ? 'لم تُطبق الشدة القصوى المسجلة في المكتبة لأن تخطيط هذه الوحدة لا يسمح بالحمل الأقصى؛ استُخدم هدف شدة الوحدة بدلًا منها.'
-                    : 'لم تُسجل شدة مستقلة لهذا التدريب؛ استُخدم هدف شدة الوحدة كقيمة احتياطية، لذلك لا تُعد هذه الجرعة دليلًا مستقلًا على شدة الوحدة.',
+                    : libraryRequestsMaximum && (isBeginners || trainingLevel != 'متقدم')
+                        ? 'عُدلت الشدة القصوى المسجلة وفق قيد أهلية الفئة أو المستوى؛ لا تُعامل القيمة المعدلة كشدة مستقلة مسجلة.'
+                        : hasLibraryIntensity
+                            ? 'استُخدمت الشدة المسجلة في بطاقة التدريب؛ تسجيلها لا يعني أنها موثقة علميًا، ويلزم مراجعة المدرب ودليل الجرعة وملاءمتها للسياق.'
+                            : 'لم تُسجل شدة مستقلة لهذا التدريب؛ استُخدم هدف شدة الوحدة كقيمة احتياطية، لذلك لا تُعد هذه الجرعة دليلًا مستقلًا على شدة الوحدة.',
             'density': 'عمل $workPerSet ثانية لكل مجموعة مقابل راحة $restBetweenSets ثانية بين المجموعات',
             'total_seconds': total,
             'dose_basis': 'rule_based_generated_proposal',

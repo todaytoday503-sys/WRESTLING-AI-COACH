@@ -56,7 +56,6 @@ void main() {
       expect(week(6, low: 'خفيف')[4], 'خفيف');
       expect(week(6)[5], 'راحة إيجابية');
     });
-  });
 
     test('guided mode offers a separated two-high-session pattern when schedule permits', () {
       expect(
@@ -103,4 +102,5 @@ void main() {
       expect(warnings, isNotEmpty);
       expect(warnings.first, contains('متتاليتان'));
     });
+  });
 }

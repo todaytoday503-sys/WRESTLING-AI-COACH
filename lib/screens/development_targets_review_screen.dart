@@ -55,17 +55,18 @@ class _DevelopmentTargetsReviewScreenState extends State<DevelopmentTargetsRevie
     final known = reviews.map((r) => r['target_name'].toString().toLowerCase()).toSet();
     final result = <String, _Suggestion>{};
     final skills = records.where((r) => _meta(r)['record_type'] == 'skill_assessment').toList();
-    final profile = SkillAssessmentAnalysis.latestCriterionProfile(skills);
-    if (profile.isNotEmpty) {
-      final mean = profile.values.reduce((a, b) => a + b) / profile.length;
-      for (final item in profile.entries) {
+    final skillScores = SkillAssessmentAnalysis.latestSkillScores(skills);
+    if (skillScores.length > 1) {
+      final mean = skillScores.values.reduce((a, b) => a + b) / skillScores.length;
+      for (final item in skillScores.entries) {
         final name = item.key.trim();
         if (item.value < mean && !known.contains(name.toLowerCase())) {
           result[name] = _Suggestion(name,
-            'محك أقل من متوسط محكات المصارع نفسه في أحدث تقييماته. مقارنة وصفية داخلية وليست معياراً خارجياً أو حكماً بوجود ضعف.');
+            'متوسط تقييم هذه المهارة أقل من متوسط المهارات المسجلة للمصارع نفسه في أحدث التقييمات. هذه مقارنة وصفية داخلية وليست معياراً خارجياً أو حكماً بوجود ضعف؛ راجع سياق التقييم قبل اعتماد الهدف.');
         }
       }
     }
+
     final grouped = <String, List<Map<String, Object?>>>{};
     for (final row in records) {
       if (_meta(row)['record_type'] == 'skill_assessment' || row['result_value'] is! num) continue;

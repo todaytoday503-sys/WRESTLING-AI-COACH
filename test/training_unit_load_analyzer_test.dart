@@ -3,9 +3,12 @@ import 'package:wrestling_ai_coach/services/training_unit_load_analyzer.dart';
 
 void main() {
   group('TrainingUnitLoadAnalyzer', () {
-    test('aggregates work, inter-set rest, density and weighted intensity', () {
+    test('aggregates work, inter-set rest, density and categorical intensity distribution', () {
       final result = TrainingUnitLoadAnalyzer.analyze(
-        exercises: const [{'id': 1, 'category': 'قدرات بدنية خاصة'}, {'id': 2, 'category': 'قدرات بدنية عامة'}],
+        exercises: const [
+          {'id': 1, 'category': 'قدرات بدنية خاصة'},
+          {'id': 2, 'category': 'قدرات بدنية عامة'},
+        ],
         doses: const {
           1: {
             'sets': 3,
@@ -27,12 +30,19 @@ void main() {
       expect(result['rest_seconds'], 70);
       expect(result['main_elapsed_seconds'], 250);
       expect((result['density_percent'] as num).toStringAsFixed(1), '72.0');
-      expect((result['weighted_exercise_intensity_percent'] as num).toStringAsFixed(1), '75.8');
       expect(result['analyzed_exercises'], 2);
       expect(result['independent_intensity_exercises'], 2);
       expect(result['inherited_intensity_exercises'], 0);
-      expect(result['intensity_source_status'], 'all_percentage_comparable_exercises_independently_specified');
-      expect(result['non_comparable_intensity_exercises'], 0);
+      expect(result['intensity_source_status'],
+          'all_percentage_comparable_exercises_independently_specified');
+      expect(result['independent_intensity_distribution'], {
+        'أقصى': 0,
+        'أقل من الأقصى': 1,
+        'متوسط': 1,
+        'خفيف': 0,
+        'راحة إيجابية': 0,
+      });
+      expect(result.containsKey('weighted_exercise_intensity_percent'), false);
     });
 
     test('does not count unit-target fallback as independent exercise intensity', () {
@@ -50,7 +60,7 @@ void main() {
       );
       expect(result['independent_intensity_exercises'], 0);
       expect(result['inherited_intensity_exercises'], 1);
-      expect(result['independent_weighted_exercise_intensity_percent'], isNull);
+      expect(result['independent_intensity_distribution']['متوسط'], 0);
       expect(result['intensity_source_status'], 'no_independent_intensity_data');
     });
 
@@ -69,7 +79,6 @@ void main() {
       expect(result['independent_intensity_exercises'], 0);
       expect(result['inherited_intensity_exercises'], 0);
       expect(result['eligibility_adjusted_intensity_exercises'], 1);
-      expect(result['independent_weighted_exercise_intensity_percent'], isNull);
     });
 
     test('does not fabricate a profile when no valid doses exist', () {
@@ -79,7 +88,6 @@ void main() {
       );
       expect(result['active_work_seconds'], 0);
       expect(result['density_percent'], isNull);
-      expect(result['weighted_exercise_intensity_percent'], isNull);
       expect(result['independent_intensity_exercises'], 0);
       expect(result['intensity_source_status'], 'no_independent_intensity_data');
     });

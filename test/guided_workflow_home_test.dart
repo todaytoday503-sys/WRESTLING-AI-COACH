@@ -48,10 +48,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('01'), findsOneWidget);
-    final nextButton = find.text('الخطوة التالية');
-    await tester.ensureVisible(nextButton);
+    final secondStep = find.text('2. التقييم');
+    await tester.ensureVisible(secondStep);
     await tester.pumpAndSettle();
-    await tester.tap(nextButton);
+    await tester.tap(secondStep);
     await tester.pumpAndSettle();
     expect(find.text('02'), findsOneWidget);
 

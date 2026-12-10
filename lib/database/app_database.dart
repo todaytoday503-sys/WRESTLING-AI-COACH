@@ -3078,7 +3078,7 @@ class AppDatabase {
     if (name.isEmpty) throw ArgumentError('اسم عنصر التطوير مطلوب');
     final db = await database;
     final existing = await db.query('athlete_development_target_reviews',
-      columns: ['id'],
+      columns: ['id', 'athlete_id'],
       where: 'id = ?', whereArgs: [id], limit: 1);
     if (existing.isEmpty) throw StateError('عنصر التطوير غير موجود');
     final duplicate = await db.query('athlete_development_target_reviews',

@@ -84,7 +84,7 @@ class TrainingUnitLoadAnalyzer {
       'density_percent': densityPercent,
       'work_rest_ratio': restSeconds == 0
           ? (activeWorkSeconds > 0 ? 'عمل دون راحة بين المجموعات' : 'غير متاح')
-          : '\${(activeWorkSeconds / restSeconds).toStringAsFixed(2)}:1',
+          : '${(activeWorkSeconds / restSeconds).toStringAsFixed(2)}:1',
       'independent_intensity_exercises': independentIntensityExercises,
       'inherited_intensity_exercises': inheritedIntensityExercises,
       'eligibility_adjusted_intensity_exercises':
@@ -130,23 +130,23 @@ class TrainingUnitLoadAnalyzer {
         profile['independent_intensity_distribution'] as Map? ?? const {};
     final distributionText = distribution.entries
         .where((entry) => (entry.value as num?)?.toInt() != 0)
-        .map((entry) => '\${entry.key}: \${entry.value}')
+        .map((entry) => '${entry.key}: ${entry.value}')
         .join('، ');
     final count = (profile['analyzed_exercises'] as num?)?.toInt() ?? 0;
     String minutes(int seconds) => (seconds / 60).toStringAsFixed(1);
     return 'تحليل الجزء الرئيسي من الجرعات المولدة: $count تدريبات؛ '
-        'زمن العمل الفعلي \${minutes(work)} دقيقة؛ '
-        'الراحة بين المجموعات \${minutes(rest)} دقيقة؛ '
-        'الزمن المحسوب للعمل والراحة \${minutes(elapsed)} دقيقة؛ '
-        'كثافة العمل \${density == null ? 'غير متاحة' : '\${density.toStringAsFixed(1)}%'}؛ '
-        'نسبة العمل إلى الراحة \${profile['work_rest_ratio'] ?? 'غير متاحة'}؛ '
+        'زمن العمل الفعلي ${minutes(work)} دقيقة؛ '
+        'الراحة بين المجموعات ${minutes(rest)} دقيقة؛ '
+        'الزمن المحسوب للعمل والراحة ${minutes(elapsed)} دقيقة؛ '
+        'كثافة العمل ${density == null ? 'غير متاحة' : '${density.toStringAsFixed(1)}%'}؛ '
+        'نسبة العمل إلى الراحة ${profile['work_rest_ratio'] ?? 'غير متاحة'}؛ '
         'توزيع تصنيفات الشدة المستقلة المسجلة للمكون البدني: '
-        '\${distributionText.isEmpty ? 'غير متاح' : distributionText}؛ '
+        '${distributionText.isEmpty ? 'غير متاح' : distributionText}؛ '
         'التدريبات البدنية ذات الشدة المسجلة في المكتبة: $independentCount؛ '
         'الموروثة من هدف الوحدة: $inheritedCount؛ '
         'المعدلة وفق أهلية اللاعب: $adjustedCount؛ '
         'التدريبات المهارية/التكتيكية أو غير القابلة للمقارنة بالنسبة المئوية: '
-        '\${profile['non_comparable_intensity_exercises'] ?? 0}؛ '
+        '${profile['non_comparable_intensity_exercises'] ?? 0}؛ '
         'لا يُحسب متوسط نسب افتراضي ولا تُشتق شدة فسيولوجية إجمالية للوحدة من هذه التصنيفات.';
   }
 }

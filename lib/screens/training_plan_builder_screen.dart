@@ -724,7 +724,11 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                             ),
                             items: const [
                               'أقصى', 'أقل من الأقصى', 'متوسط', 'خفيف', 'راحة إيجابية',
-                            ].map((value) => DropdownMenuItem(
+                            ].where((value) => value != 'أقصى' ||
+                                ((['ناشئين', 'المتقدمين'].contains(_ageGroup)) &&
+                                 _athletes.where((a) => a.id != null && _selectedAthleteIds.contains(a.id)).isNotEmpty &&
+                                 _athletes.where((a) => a.id != null && _selectedAthleteIds.contains(a.id)).every((a) => a.trainingLevel == 'متقدم') &&
+                                 week >= (totalWeeks * 2 / 3).ceil()) || pattern[day] == 'أقصى').map((value) => DropdownMenuItem(
                               value: value,
                               child: Text(value, overflow: TextOverflow.ellipsis),
                             )).toList(),
@@ -834,6 +838,19 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       sessionsPerWeek: sessionsPerWeek,
     );
     if (!intensityApproved) return;
+    final manualMaximumRequested = _manualIntensityOverrides.entries.any((entry) {
+      if (entry.value != 'أقصى') return false;
+      final week = int.tryParse(entry.key.split('-').first);
+      return week == null || week < (phaseTotalWeeks * 2 / 3).ceil();
+    });
+    if ((_intensityMode == 'يدوي' && manualMaximumRequested) ||
+        (_intensityMode == 'يدوي' && _manualIntensityOverrides.values.contains('أقصى') &&
+         (!['ناشئين', 'المتقدمين'].contains(_ageGroup) || !allSelectedAreAdvanced))) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('الحمل الأقصى في النمط اليدوي لا يُتاح إلا في الثلث الأخير، لفئة الناشئين أو المتقدمين، وعندما يكون جميع المصارعين المختارين بمستوى متقدم.'),
+      ));
+      return;
+    }
     setState(() { _busy = true; _status = 'جارٍ فحص بيانات المصارعين والعناصر النشطة والتدريبات والقواعد العلمية المعتمدة...'; });
     try {
       final db = AppDatabase.instance;

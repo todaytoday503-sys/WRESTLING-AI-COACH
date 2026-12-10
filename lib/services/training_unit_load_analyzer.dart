@@ -9,6 +9,11 @@ class TrainingUnitLoadAnalyzer {
     var restSeconds = 0;
     var weightedIntensityWork = 0.0;
     var weightedIntensitySeconds = 0;
+    var independentIntensityWork = 0.0;
+    var independentIntensitySeconds = 0;
+    var independentIntensityExercises = 0;
+    var inheritedIntensityExercises = 0;
+    var unclassifiedIntensityExercises = 0;
     var analyzedExercises = 0;
     for (final exercise in exercises) {
       final id = exercise['id'];
@@ -32,6 +37,16 @@ class TrainingUnitLoadAnalyzer {
       if (intensityPercent != null) {
         weightedIntensityWork += intensityPercent * work;
         weightedIntensitySeconds += work;
+        final intensitySource = dose['dose_intensity_source']?.toString();
+        if (intensitySource == 'coach_library_recommendation') {
+          independentIntensityWork += intensityPercent * work;
+          independentIntensitySeconds += work;
+          independentIntensityExercises++;
+        } else if (intensitySource == 'unit_target_fallback') {
+          inheritedIntensityExercises++;
+        } else {
+          unclassifiedIntensityExercises++;
+        }
       }
     }
     final elapsedSeconds = activeWorkSeconds + restSeconds;
@@ -51,6 +66,19 @@ class TrainingUnitLoadAnalyzer {
           ? (activeWorkSeconds > 0 ? 'عمل دون راحة بين المجموعات' : 'غير متاح')
           : '${(activeWorkSeconds / restSeconds).toStringAsFixed(2)}:1',
       'weighted_exercise_intensity_percent': weightedIntensityPercent,
+      'independent_weighted_exercise_intensity_percent':
+          independentIntensitySeconds == 0
+              ? null
+              : independentIntensityWork / independentIntensitySeconds,
+      'independent_intensity_exercises': independentIntensityExercises,
+      'inherited_intensity_exercises': inheritedIntensityExercises,
+      'unclassified_intensity_exercises': unclassifiedIntensityExercises,
+      'intensity_source_status': independentIntensityExercises == analyzedExercises &&
+              analyzedExercises > 0
+          ? 'all_exercises_independently_specified'
+          : independentIntensityExercises > 0
+              ? 'partially_independently_specified'
+              : 'no_independent_intensity_data',
       'basis': 'generated_main_part_doses; descriptive planning estimate only',
     };
   }
@@ -72,6 +100,12 @@ class TrainingUnitLoadAnalyzer {
     final elapsed = (profile['main_elapsed_seconds'] as num?)?.toInt() ?? 0;
     final density = profile['density_percent'] as num?;
     final weighted = profile['weighted_exercise_intensity_percent'] as num?;
+    final independentWeighted =
+        profile['independent_weighted_exercise_intensity_percent'] as num?;
+    final independentCount =
+        (profile['independent_intensity_exercises'] as num?)?.toInt() ?? 0;
+    final inheritedCount =
+        (profile['inherited_intensity_exercises'] as num?)?.toInt() ?? 0;
     final count = (profile['analyzed_exercises'] as num?)?.toInt() ?? 0;
     String minutes(int seconds) => (seconds / 60).toStringAsFixed(1);
     return 'تحليل الجزء الرئيسي من الجرعات المولدة: $count تدريبات؛ '
@@ -80,8 +114,12 @@ class TrainingUnitLoadAnalyzer {
         'الزمن المحسوب للعمل والراحة ${minutes(elapsed)} دقيقة؛ '
         'كثافة العمل ${density == null ? 'غير متاحة' : '${density.toStringAsFixed(1)}%'}؛ '
         'نسبة العمل إلى الراحة ${profile['work_rest_ratio'] ?? 'غير متاحة'}؛ '
-        'متوسط الشدة التقديري للجرعات موزونًا بزمن العمل '
+        'متوسط الشدة التقديري لجميع الجرعات موزونًا بزمن العمل '
         '${weighted == null ? 'غير متاح' : '${weighted.toStringAsFixed(1)}%'}؛ '
-        'هذه مؤشرات وصفية لمحتوى الجرعات وليست قياسًا فسيولوجيًا مباشرًا لشدة الوحدة.';
+        'الجرعات ذات الشدة المستقلة المسجلة من المدرب: $independentCount؛ '
+        'الجرعات الموروثة من هدف الوحدة: $inheritedCount؛ '
+        'متوسط الشدة المستقلة: '
+        '${independentWeighted == null ? 'غير متاح' : '${independentWeighted.toStringAsFixed(1)}%'}؛ '
+        'هذه مؤشرات وصفية وليست قياسًا فسيولوجيًا مباشرًا لشدة الوحدة.';
   }
 }

@@ -45,6 +45,15 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
     final year = TextEditingController();
     final page = TextEditingController();
     final url = TextEditingController();
+    final doseNote = TextEditingController();
+    final doseSource = TextEditingController();
+    final doseAuthor = TextEditingController();
+    final doseYear = TextEditingController();
+    final dosePage = TextEditingController();
+    final doseUrl = TextEditingController();
+    final dosePopulation = TextEditingController();
+    final doseContext = TextEditingController();
+    String doseEvidenceClass = 'not_established';
     String cat = categories.first, ws = 'كلاهما', age = 'براعم وناشئون';
     final ok = await showDialog<bool>(context: context, builder: (ctx) =>
       StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
@@ -81,6 +90,29 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
             onChanged: (v) => setDialog(() => recommendedIntensity = v ?? recommendedIntensity),
           ),
           const Text('اترك حقول الجرعة المقترحة كلها فارغة إذا لم يتوفر بروتوكول موثق؛ لا تدخل قيمًا تقديرية بلا مرجع.', style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
+          const Divider(),
+          const Align(alignment: Alignment.centerRight, child: Text('دليل الجرعة (منفصل عن دليل التدريب)', style: TextStyle(fontWeight: FontWeight.bold))),
+          DropdownButtonFormField<String>(
+            value: doseEvidenceClass,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'تصنيف دليل الجرعة'),
+            items: const [
+              DropdownMenuItem(value: 'not_established', child: Text('لا توجد جرعة مثبتة / غير محددة')),
+              DropdownMenuItem(value: 'direct_protocol', child: Text('موثقة مباشرة ببروتوكول منشور')),
+              DropdownMenuItem(value: 'evidence_inferred', child: Text('مستنبطة علميًا')),
+              DropdownMenuItem(value: 'experimental_proposed', child: Text('تجريبية مقترحة')),
+            ],
+            onChanged: (v) => setDialog(() => doseEvidenceClass = v ?? doseEvidenceClass),
+          ),
+          TextField(controller: doseNote, maxLines: 2, decoration: const InputDecoration(labelText: 'أساس الجرعة وحدود الدليل * عند اختيار مستنبطة/تجريبية')),
+          TextField(controller: doseSource, decoration: const InputDecoration(labelText: 'مرجع الجرعة: عنوان المصدر')),
+          TextField(controller: doseAuthor, decoration: const InputDecoration(labelText: 'مؤلف مرجع الجرعة')),
+          TextField(controller: doseYear, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'سنة مرجع الجرعة')),
+          TextField(controller: dosePage, decoration: const InputDecoration(labelText: 'صفحة / موضع بروتوكول الجرعة')),
+          TextField(controller: doseUrl, decoration: const InputDecoration(labelText: 'رابط مرجع الجرعة')),
+          TextField(controller: dosePopulation, decoration: const InputDecoration(labelText: 'العينة / الفئة في البروتوكول')),
+          TextField(controller: doseContext, maxLines: 2, decoration: const InputDecoration(labelText: 'سياق البروتوكول: التدريب والهدف وطريقة التنفيذ')),
+          const Text('لا يُقبل تصنيف «موثقة مباشرة» دون بيانات البروتوكول والعينة والصفحة. لا تُستنتج الجرعة من مجرد وجود مرجع للتدريب.', style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
           TextField(controller: safety, maxLines: 2, decoration: const InputDecoration(labelText: 'احتياطات السلامة والقيود')),
           const Divider(),
           const Align(alignment: Alignment.centerRight, child: Text('بيانات المصدر العلمي', style: TextStyle(fontWeight: FontWeight.bold))),
@@ -115,12 +147,21 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
           recommendedIntensity: recommendedIntensity == 'اختر الشدة' ? null : recommendedIntensity,
           sourceTitle: source.text, sourceAuthor: author.text,
           sourceYear: int.tryParse(year.text.trim()), sourcePage: page.text, sourceUrl: url.text,
+          doseEvidenceClass: doseEvidenceClass,
+          doseEvidenceNote: doseNote.text.trim().isEmpty ? null : doseNote.text.trim(),
+          doseSourceTitle: doseSource.text.trim().isEmpty ? null : doseSource.text.trim(),
+          doseSourceAuthor: doseAuthor.text.trim().isEmpty ? null : doseAuthor.text.trim(),
+          doseSourceYear: int.tryParse(doseYear.text.trim()),
+          doseSourcePage: dosePage.text.trim().isEmpty ? null : dosePage.text.trim(),
+          doseSourceUrl: doseUrl.text.trim().isEmpty ? null : doseUrl.text.trim(),
+          doseProtocolPopulation: dosePopulation.text.trim().isEmpty ? null : dosePopulation.text.trim(),
+          doseProtocolContext: doseContext.text.trim().isEmpty ? null : doseContext.text.trim(),
         );
         if (mounted) setState(load);
         message('تم الحفظ كمسودة تحتاج إلى مراجعة');
       } catch (e) { message('تعذر الحفظ: ' + e.toString()); }
     }
-    for (final c in [name,desc,steps,targets,equipment,dosage,recommendedSets,recommendedReps,recommendedWork,recommendedRest,safety,situation,focus,errors,progression,regression,contraindications,source,author,year,page,url]) { c.dispose(); }
+    for (final c in [name,desc,steps,targets,equipment,dosage,recommendedSets,recommendedReps,recommendedWork,recommendedRest,safety,situation,focus,errors,progression,regression,contraindications,source,author,year,page,url,doseNote,doseSource,doseAuthor,doseYear,dosePage,doseUrl,dosePopulation,doseContext]) { c.dispose(); }
   }
 
 
@@ -149,11 +190,20 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
       'year': TextEditingController(text: item['source_year']?.toString() ?? ''),
       'page': TextEditingController(text: item['source_page']?.toString() ?? ''),
       'url': TextEditingController(text: item['source_url']?.toString() ?? ''),
+      'doseNote': TextEditingController(text: item['dose_evidence_note']?.toString() ?? ''),
+      'doseSource': TextEditingController(text: item['dose_source_title']?.toString() ?? ''),
+      'doseAuthor': TextEditingController(text: item['dose_source_author']?.toString() ?? ''),
+      'doseYear': TextEditingController(text: item['dose_source_year']?.toString() ?? ''),
+      'dosePage': TextEditingController(text: item['dose_source_page']?.toString() ?? ''),
+      'doseUrl': TextEditingController(text: item['dose_source_url']?.toString() ?? ''),
+      'dosePopulation': TextEditingController(text: item['dose_protocol_population']?.toString() ?? ''),
+      'doseContext': TextEditingController(text: item['dose_protocol_context']?.toString() ?? ''),
     };
     String cat = item['category'] as String;
     String ws = item['wrestling_style'] as String? ?? 'كلاهما';
     String age = item['age_group'] as String? ?? 'براعم وناشئون';
     String recommendedIntensity = item['recommended_intensity']?.toString() ?? 'اختر الشدة';
+    String doseEvidenceClass = item['dose_evidence_class']?.toString() ?? 'not_established';
     final ok = await showDialog<bool>(context: context, builder: (ctx) =>
       StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
         title: const Text('تعديل بيانات التدريب'),
@@ -189,6 +239,29 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
             onChanged:(v)=>setDialog(()=>recommendedIntensity=v ?? recommendedIntensity),
           ),
           const Text('اترك حقول الجرعة المقترحة كلها فارغة إذا لم يتوفر بروتوكول موثق.',style:TextStyle(fontSize:12,color:Colors.blueGrey)),
+          const Divider(),
+          const Align(alignment:Alignment.centerRight, child:Text('دليل الجرعة (منفصل عن دليل التدريب)',style:TextStyle(fontWeight:FontWeight.bold))),
+          DropdownButtonFormField<String>(
+            value: doseEvidenceClass,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText:'تصنيف دليل الجرعة'),
+            items: const [
+              DropdownMenuItem(value:'not_established',child:Text('لا توجد جرعة مثبتة / غير محددة')),
+              DropdownMenuItem(value:'direct_protocol',child:Text('موثقة مباشرة ببروتوكول منشور')),
+              DropdownMenuItem(value:'evidence_inferred',child:Text('مستنبطة علميًا')),
+              DropdownMenuItem(value:'experimental_proposed',child:Text('تجريبية مقترحة')),
+            ],
+            onChanged:(v)=>setDialog(()=>doseEvidenceClass=v ?? doseEvidenceClass),
+          ),
+          TextField(controller:controllers['doseNote'],maxLines:2,decoration:const InputDecoration(labelText:'أساس الجرعة وحدود الدليل')),
+          TextField(controller:controllers['doseSource'],decoration:const InputDecoration(labelText:'مرجع الجرعة: عنوان المصدر')),
+          TextField(controller:controllers['doseAuthor'],decoration:const InputDecoration(labelText:'مؤلف مرجع الجرعة')),
+          TextField(controller:controllers['doseYear'],keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'سنة مرجع الجرعة')),
+          TextField(controller:controllers['dosePage'],decoration:const InputDecoration(labelText:'صفحة / موضع بروتوكول الجرعة')),
+          TextField(controller:controllers['doseUrl'],decoration:const InputDecoration(labelText:'رابط مرجع الجرعة')),
+          TextField(controller:controllers['dosePopulation'],decoration:const InputDecoration(labelText:'العينة / الفئة في البروتوكول')),
+          TextField(controller:controllers['doseContext'],maxLines:2,decoration:const InputDecoration(labelText:'سياق البروتوكول: التدريب والهدف وطريقة التنفيذ')),
+          const Text('لا يُقبل تصنيف «موثقة مباشرة» دون بيانات البروتوكول والعينة والصفحة.',style:TextStyle(fontSize:12,color:Colors.blueGrey)),
           TextField(controller: controllers['safety'], maxLines:2, decoration: const InputDecoration(labelText:'احتياطات السلامة')),
           const Divider(),
           const Align(alignment:Alignment.centerRight, child:Text('بيانات المصدر العلمي', style:TextStyle(fontWeight:FontWeight.bold))),
@@ -223,6 +296,15 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
            recommendedIntensity:recommendedIntensity == 'اختر الشدة' ? null : recommendedIntensity,
           sourceTitle:value('source'), sourceAuthor:value('author'),
           sourceYear:int.tryParse(value('year')), sourcePage:value('page'), sourceUrl:value('url'),
+          doseEvidenceClass:doseEvidenceClass,
+          doseEvidenceNote:value('doseNote').isEmpty ? null : value('doseNote'),
+          doseSourceTitle:value('doseSource').isEmpty ? null : value('doseSource'),
+          doseSourceAuthor:value('doseAuthor').isEmpty ? null : value('doseAuthor'),
+          doseSourceYear:int.tryParse(value('doseYear')),
+          doseSourcePage:value('dosePage').isEmpty ? null : value('dosePage'),
+          doseSourceUrl:value('doseUrl').isEmpty ? null : value('doseUrl'),
+          doseProtocolPopulation:value('dosePopulation').isEmpty ? null : value('dosePopulation'),
+          doseProtocolContext:value('doseContext').isEmpty ? null : value('doseContext'),
         );
         if (mounted) setState(load);
         message('تم تعديل التدريب وإعادته للمراجعة قبل الاعتماد');
@@ -349,6 +431,15 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
     }
   }
 
+  String doseEvidenceText(String? value) {
+    switch (value) {
+      case 'direct_protocol': return 'موثقة مباشرة ببروتوكول منشور';
+      case 'evidence_inferred': return 'مستنبطة علميًا وليست بروتوكولًا مباشرًا';
+      case 'experimental_proposed': return 'تجريبية مقترحة وتحتاج تحققًا';
+      default: return 'غير مثبتة / لا توجد جرعة موثقة';
+    }
+  }
+
   String statusText(String? s) {
     if (s == 'source_verified') return 'تم التحقق من المصدر';
     if (s == 'coach_approved') return 'اعتماد المدرب';
@@ -463,6 +554,13 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
               if ((e['description'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text(e['description'] as String)),
               if ((e['evidence_note'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('حدود الدليل: ' + (e['evidence_note'] as String))),
               if ((e['dosage_notes'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('الجرعة: ' + (e['dosage_notes'] as String))),
+              Align(alignment: Alignment.centerRight, child: Text('دليل الجرعة: ' + doseEvidenceText(e['dose_evidence_class']?.toString()))),
+              if ((e['dose_evidence_note'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('أساس الجرعة وحدودها: ' + e['dose_evidence_note'].toString())),
+              if ((e['recommended_sets'] != null || e['recommended_reps'] != null || e['recommended_work_seconds'] != null || e['recommended_rest_seconds'] != null || e['recommended_intensity'] != null))
+                Align(alignment: Alignment.centerRight, child: Text('جرعة مسجلة: مجموعات ${e['recommended_sets'] ?? '—'} • تكرارات ${e['recommended_reps'] ?? '—'} • عمل ${e['recommended_work_seconds'] ?? '—'} ث • راحة بين المجموعات ${e['recommended_rest_seconds'] ?? '—'} ث • شدة ${e['recommended_intensity'] ?? '—'}')),
+              if ((e['dose_source_title'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('مرجع الجرعة: ${e['dose_source_title']} — ${e['dose_source_author'] ?? ''} (${e['dose_source_year'] ?? 'د.ت'}) • ص/موضع: ${e['dose_source_page'] ?? 'غير محدد'}')),
+              if ((e['dose_protocol_population'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('عينة البروتوكول: ${e['dose_protocol_population']}')),
+              if ((e['dose_protocol_context'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('سياق البروتوكول: ${e['dose_protocol_context']}')),
               if ((e['target_capacities'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('المستهدف: ' + (e['target_capacities'] as String))),
               if ((e['wrestling_situation'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('الموقف المصارعي: ' + (e['wrestling_situation'] as String))),
               if ((e['technical_focus'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('التركيز الفني: ' + (e['technical_focus'] as String))),

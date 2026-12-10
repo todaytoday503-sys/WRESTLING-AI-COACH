@@ -31,10 +31,27 @@ class WrestlingLoadDosageEngine {
     final isAgility = text.contains('رشاقة') || text.contains('توافق') ||
         text.contains('اتزان') || text.contains('مرونة');
 
+    // A coach-entered exercise-library intensity takes precedence over the
+    // weekly unit target. If it is absent, the unit target is only a fallback
+    // proposal and must not be counted as independent evidence of unit load.
+    final libraryIntensity = exercise['recommended_intensity']?.toString().trim();
+    final hasLibraryIntensity = libraryIntensity != null &&
+        libraryIntensity.isNotEmpty &&
+        libraryIntensity != 'اختر الشدة';
+    final effectiveIntensity = hasLibraryIntensity
+        ? switch (libraryIntensity) {
+            'قصوى' => 'أقصى',
+            'مرتفعة' => 'أقل من الأقصى',
+            'متوسطة' => 'متوسط',
+            'منخفضة' => 'خفيف',
+            _ => unitIntensity,
+          }
+        : unitIntensity;
+
     var preferredSets = 3;
     var preferredReps = 6;
     var preferredRest = 60;
-    var intensity = unitIntensity;
+    var intensity = effectiveIntensity;
     if (isSkill || isTactical) {
       preferredSets = 3;
       preferredReps = isTactical ? 4 : 5;
@@ -61,7 +78,7 @@ class WrestlingLoadDosageEngine {
       preferredSets = preferredSets.clamp(1, 2).toInt();
       if (isSpeedPower) preferredRest = preferredRest < 60 ? 60 : preferredRest;
     }
-    if (unitIntensity == 'أقصى' || unitIntensity == 'قصوى') {
+    if (effectiveIntensity == 'أقصى' || effectiveIntensity == 'قصوى') {
       intensity = isBeginners
           ? 'أقصى غير معتمد تلقائيًا للبراعم؛ يلزم تعديل الحمل'
           : trainingLevel == 'متقدم'
@@ -70,12 +87,12 @@ class WrestlingLoadDosageEngine {
     } else if (unitIntensity == 'أقل من الأقصى' ||
         unitIntensity == 'عالي' || unitIntensity == 'مرتفعة') {
       intensity = 'أقل من الأقصى مقترح (75–90%)';
-    } else if (unitIntensity == 'متوسط' || unitIntensity == 'متوسطة') {
+    } else if (effectiveIntensity == 'متوسط' || effectiveIntensity == 'متوسطة') {
       intensity = 'متوسط مقترح (50–أقل من 75%)';
     } else if (unitIntensity == 'خفيف' || unitIntensity == 'منخفض' ||
         unitIntensity == 'منخفضة') {
       intensity = 'خفيف مقترح (35–50%)';
-    } else if (unitIntensity == 'راحة إيجابية') {
+    } else if (effectiveIntensity == 'راحة إيجابية') {
       intensity = 'راحة إيجابية (<30%)';
     } else {
       intensity = 'راحة إيجابية (<30%)';
@@ -246,6 +263,12 @@ class WrestlingLoadDosageEngine {
             'rest_between_sets_seconds': restBetweenSets,
             'rest_between_reps_seconds': 0,
             'intensity': intensity,
+            'dose_intensity_source': hasLibraryIntensity
+                ? 'coach_library_recommendation'
+                : 'unit_target_fallback',
+            'dose_intensity_source_note': hasLibraryIntensity
+                ? 'استُخدمت الشدة التي سجلها المدرب لهذا التدريب في المكتبة؛ تظل بحاجة إلى مراجعة دليل الجرعة وملاءمتها للسياق.'
+                : 'لم تُسجل شدة مستقلة لهذا التدريب؛ استُخدم هدف شدة الوحدة كقيمة احتياطية، لذلك لا تُعد هذه الجرعة دليلًا مستقلًا على شدة الوحدة.',
             'density': 'عمل $workPerSet ثانية لكل مجموعة مقابل راحة $restBetweenSets ثانية بين المجموعات',
             'total_seconds': total,
             'dose_basis': 'rule_based_generated_proposal',

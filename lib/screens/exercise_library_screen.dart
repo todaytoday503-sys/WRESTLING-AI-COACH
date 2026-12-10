@@ -518,6 +518,85 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
     );
   }
 
+  Widget doseEvidenceHistory(int exerciseId) {
+    return FutureBuilder<List<Map<String, Object?>>>(
+      future: AppDatabase.instance.getExerciseDoseEvidence(exerciseId: exerciseId),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Padding(
+            padding: EdgeInsets.all(8),
+            child: LinearProgressIndicator(),
+          );
+        }
+        if (snapshot.hasError) {
+          return Text('تعذر تحميل الأدلة البحثية: ${snapshot.error}');
+        }
+        final rows = snapshot.data ?? [];
+        return ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          title: const Text('سجلات الجرعات البحثية حسب العينة'),
+          subtitle: Text('عدد السجلات: ${rows.length} — لا تعني الجرعة الموثقة أنها مناسبة تلقائيًا لكل لاعب'),
+          children: rows.isEmpty
+              ? [
+                  const ListTile(
+                    dense: true,
+                    title: Text('لا توجد سجلات جرعات بحثية مرتبطة بهذا التدريب حتى الآن.'),
+                  ),
+                ]
+              : rows.map((row) {
+                  final doseClass = row['dose_class']?.toString();
+                  final classLabel = doseClass == 'direct_protocol'
+                      ? 'بروتوكول مباشر — راجع الحقول المعلنة والناقصة'
+                      : doseClass == 'scientifically_inferred'
+                          ? 'استنباط علمي'
+                          : doseClass == 'experimental_proposed'
+                              ? 'مقترح تجريبي'
+                              : 'غير مثبت';
+                  final population = 'الفئة: ${row['age_group']} (${row['age_min'] ?? '؟'}–${row['age_max'] ?? '؟'} سنة) • الجنس: ${row['sex']} • الأسلوب: ${row['wrestling_style']} • المستوى: ${row['training_level']}';
+                  final dose = 'المجموعات: ${row['sets'] ?? row['sets_protocol_text'] ?? 'غير محدد'} • التكرارات: ${row['reps'] ?? 'غير محدد'} • العمل: ${row['work_seconds'] == null ? 'غير محدد' : '${row['work_seconds']} ث'} • الراحة بين المجموعات: ${row['rest_between_sets_seconds'] == null ? (row['rest_protocol_text'] ?? 'غير محددة') : '${row['rest_between_sets_seconds']} ث'}';
+                  final schedule = 'التكرار الأسبوعي: ${row['frequency_per_week'] ?? 'غير محدد'} • مدة التدخل: ${row['intervention_weeks'] == null ? 'غير محددة' : '${row['intervention_weeks']} أسبوع'} • حجم العينة: ${row['sample_size'] ?? 'غير محدد'}';
+                  final source = '${row['source_title'] ?? row['source_id']} — ${row['source_authors'] ?? ''} (${row['source_year'] ?? ''}) • الموضع: ${row['source_page'] ?? 'غير محدد'} • ${row['table_figure'] ?? row['source_section'] ?? ''}';
+                  return Card(
+                    margin: const EdgeInsets.symmetric(vertical: 5),
+                    child: Padding(
+                      padding: const EdgeInsets.all(10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(classLabel, style: const TextStyle(fontWeight: FontWeight.bold)),
+                          const SizedBox(height: 5),
+                          Text(population, textAlign: TextAlign.right),
+                          Text(dose, textAlign: TextAlign.right),
+                          Text(schedule, textAlign: TextAlign.right),
+                          if ((row['execution_protocol'] as String?)?.isNotEmpty == true)
+                            Text('تفاصيل البروتوكول: ${row['execution_protocol']}', textAlign: TextAlign.right),
+                          if ((row['progression_description'] as String?)?.isNotEmpty == true)
+                            Text('التدرج: ${row['progression_description']}', textAlign: TextAlign.right),
+                          Text('المصدر: $source', textAlign: TextAlign.right),
+                          if ((row['unreported_fields_json'] as String?)?.isNotEmpty == true)
+                            Text('حقول لم يذكرها المصدر: ${row['unreported_fields_json']}', textAlign: TextAlign.right),
+                          if ((row['limitations'] as String?)?.isNotEmpty == true)
+                            Text('حدود التطبيق: ${row['limitations']}', textAlign: TextAlign.right),
+                          Text(
+                            'حالة المراجعة: ${row['review_status']} • اعتماد المدرب: ${row['coach_approval_status']}',
+                            textAlign: TextAlign.right,
+                            style: const TextStyle(color: Colors.blueGrey, fontSize: 12),
+                          ),
+                          if ((row['source_url'] as String?)?.isNotEmpty == true)
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: SelectableText(row['source_url'].toString()),
+                            ),
+                        ],
+                      ),
+                    ),
+                  );
+                }).toList(),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('مكتبة التدريبات')),
@@ -586,6 +665,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
               if ((e['equipment'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('الأدوات: ' + (e['equipment'] as String))),
               if ((e['safety_notes'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('السلامة: ' + (e['safety_notes'] as String))),
               if ((e['source_title'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('المصدر: ' + (e['source_title'] as String) + ' ' + (e['source_author'] ?? '').toString() + ' ' + (e['source_year'] ?? '').toString())),
+              doseEvidenceHistory(e['id'] as int),
               reviewHistory(e),
               knowledgeLinks(e),
               Row(children: [

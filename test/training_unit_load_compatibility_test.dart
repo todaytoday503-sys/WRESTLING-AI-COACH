@@ -12,7 +12,7 @@ void main() {
         ],
         doses: const {
           1: {'intensity': 'أقل من الأقصى مقترح (75–90%)', 'dose_intensity_source': 'library_recorded_intensity'},
-          2: {'intensity': 'أقل من الأقصى مقترح (75–90%)'},
+          2: {'intensity': 'أقل من الأقصى مقترح (75–90%)', 'dose_intensity_source': 'library_recorded_intensity'},
         },
       );
       expect(result['matched_exercises'], 2);

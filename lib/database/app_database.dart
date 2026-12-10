@@ -3578,7 +3578,7 @@ class AppDatabase {
           'exercise_id': finalWristRollerRows.single['id'],
           'updated_at': now,
         },
-        where: "evidence_key = ? AND exercise_id IS NULL AND review_status = 'pending_scientific_review' AND coach_approval_status = 'pending_coach_review'",
+        where: 'evidence_key = ? AND exercise_id IS NULL',
         whereArgs: ['aydin_2023:WAC-EX-059'],
       );
     }

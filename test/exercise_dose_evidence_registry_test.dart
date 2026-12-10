@@ -24,12 +24,12 @@ void main() {
     final evidenceCount = sqflite.Sqflite.firstIntValue(
       await db.rawQuery('SELECT COUNT(*) FROM exercise_dose_evidence'),
     );
-    expect(evidenceCount, 28); // Existing 23 records + five exercise rows from Aydin & Baş (2023).
+    expect(evidenceCount, 37); // Prior 28 records + eight exact Sadullaevich catalog matches + one unlinked depth-jump candidate.
 
     final sourceCount = sqflite.Sqflite.firstIntValue(
       await db.rawQuery('SELECT COUNT(*) FROM exercise_evidence_sources'),
     );
-    expect(sourceCount, 13); // Original five + seven population/assessment studies + Aydin grip study.
+    expect(sourceCount, 16); // Prior 13 sources + Tural, Machaidze full-text review, and Sadullaevich.
 
     final cadetFreestyle = await db.query(
       'exercise_dose_evidence',
@@ -192,6 +192,61 @@ void main() {
     );
     expect(femaleYouthAssessment, hasLength(1));
     expect(femaleYouthAssessment.single['source_type'], 'female_youth_assessment_selection');
+
+
+    final sadullaevichRows = await db.query(
+      'exercise_dose_evidence',
+      where: 'source_id = ?',
+      whereArgs: ['doi:10.37547/ijp/volume06issue04-98'],
+    );
+    expect(sadullaevichRows, hasLength(9));
+    expect(sadullaevichRows.every((row) =>
+      row['age_group'] == 'ناشئين' &&
+      row['age_min'] == 14 &&
+      row['age_max'] == 16 &&
+      row['sex'] == 'ذكور' &&
+      row['wrestling_style'] == 'حرة' &&
+      row['training_age_years_min'] == 3 &&
+      row['training_age_years_max'] == 4 &&
+      row['frequency_per_week'] == 3 &&
+      row['intervention_weeks'] == 8 &&
+      row['review_status'] == 'pending_scientific_review' &&
+      row['coach_approval_status'] == 'pending_coach_review'), isTrue);
+
+    final depthJumpCandidate = sadullaevichRows.singleWhere(
+      (row) => row['evidence_key'] == 'sadullaevich_2026:candidate-depth-jumps',
+    );
+    expect(depthJumpCandidate['exercise_id'], isNull);
+    expect(depthJumpCandidate['sets_protocol_text'], contains('40 cm'));
+    expect(depthJumpCandidate['limitations'], contains('male freestyle'));
+
+    final squatJump = sadullaevichRows.singleWhere(
+      (row) => row['evidence_key'] == 'sadullaevich_2026:WAC-EX-027:squat-jumps',
+    );
+    final squatCatalog = await db.query(
+      'exercise_library', columns: ['id'],
+      where: 'catalog_key = ?', whereArgs: ['WAC-EX-027'], limit: 1,
+    );
+    expect(squatJump['exercise_id'], squatCatalog.single['id']);
+    expect(squatJump['sets'], 3);
+    expect(squatJump['reps'], '8');
+    expect(squatJump['rest_between_sets_seconds'], isNull);
+    expect(squatJump['intensity_value'], isNull);
+
+    final turalCoreSource = await db.query(
+      'exercise_evidence_sources',
+      where: 'source_id = ?', whereArgs: ['doi:10.26466/OPUS.856167'], limit: 1,
+    );
+    expect(turalCoreSource, hasLength(1));
+    expect(turalCoreSource.single['metadata_json'], contains('12 core exercises'));
+    expect(turalCoreSource.single['metadata_json'], contains('2 × 45 s'));
+    final machaidzeFullTextSource = await db.query(
+      'exercise_evidence_sources',
+      where: 'source_id = ?', whereArgs: ['doi:10.56580/geomedi65'], limit: 1,
+    );
+    expect(machaidzeFullTextSource, hasLength(1));
+    expect(machaidzeFullTextSource.single['metadata_json'], contains('3–5 min rest'));
+    expect(machaidzeFullTextSource.single['metadata_json'], contains('assessment tests'));
 
     final linkedExercises = await db.query(
       'exercise_library',

@@ -3844,6 +3844,31 @@ class AppDatabase {
         inserted++;
       }
     });
+
+    // Idempotent second-pass linking: if a catalog row becomes available only
+    // after the evidence insert, connect it now. Existing non-null links are
+    // never changed, and candidate-only records remain unlinked.
+    for (final record in records) {
+      final catalogKey = record['catalog_key']?.toString();
+      if (catalogKey == null || catalogKey.isEmpty) continue;
+      final matches = await db.query(
+        'exercise_library',
+        columns: ['id'],
+        where: 'catalog_key = ?',
+        whereArgs: [catalogKey],
+        limit: 1,
+      );
+      if (matches.isEmpty) continue;
+      await db.update(
+        'exercise_dose_evidence',
+        {
+          'exercise_id': matches.single['id'],
+          'updated_at': now,
+        },
+        where: 'evidence_key = ? AND exercise_id IS NULL',
+        whereArgs: [record['evidence_key']],
+      );
+    }
     return inserted;
   }
 

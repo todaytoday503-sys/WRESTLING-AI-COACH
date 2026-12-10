@@ -4176,7 +4176,8 @@ class AppDatabase {
             'external_load','progression_description','exercise_allocation_by_session',
             if (record['sets'] == null) 'sets',
             if (record['reps'] == null) 'reps',
-            if (record['rest_between_sets_seconds'] == null) 'rest_between_sets_seconds'
+            if (record['rest_between_sets_seconds'] == null) 'rest_between_sets_seconds',
+            if (record['work_seconds'] == null) 'work_seconds'
           ]),
           'applicability_json': jsonEncode({
             'wac_age_group_mapping': 'غير محدد; source interval 16–18 and app age-boundary fit not confirmed',

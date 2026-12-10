@@ -264,10 +264,10 @@ class WrestlingLoadDosageEngine {
             'rest_between_reps_seconds': 0,
             'intensity': intensity,
             'dose_intensity_source': hasLibraryIntensity
-                ? 'coach_library_recommendation'
+                ? 'library_recorded_intensity'
                 : 'unit_target_fallback',
             'dose_intensity_source_note': hasLibraryIntensity
-                ? 'استُخدمت الشدة التي سجلها المدرب لهذا التدريب في المكتبة؛ تظل بحاجة إلى مراجعة دليل الجرعة وملاءمتها للسياق.'
+                ? 'استُخدمت الشدة المسجلة في بطاقة التدريب؛ تسجيلها لا يعني أنها موثقة علميًا، ويلزم مراجعة المدرب ودليل الجرعة وملاءمتها للسياق.'
                 : 'لم تُسجل شدة مستقلة لهذا التدريب؛ استُخدم هدف شدة الوحدة كقيمة احتياطية، لذلك لا تُعد هذه الجرعة دليلًا مستقلًا على شدة الوحدة.',
             'density': 'عمل $workPerSet ثانية لكل مجموعة مقابل راحة $restBetweenSets ثانية بين المجموعات',
             'total_seconds': total,

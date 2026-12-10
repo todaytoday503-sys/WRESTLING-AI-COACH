@@ -11,8 +11,8 @@ void main() {
           {'id': 2, 'exercise_name': 'الدفاع من المسك', 'category': 'قدرات بدنية عامة'},
         ],
         doses: const {
-          1: {'intensity': 'أقل من الأقصى مقترح (75–90%)', 'dose_intensity_source': 'library_recorded_intensity'},
-          2: {'intensity': 'أقل من الأقصى مقترح (75–90%)', 'dose_intensity_source': 'library_recorded_intensity'},
+          1: {'sets': 2, 'work_seconds': 30, 'intensity': 'أقل من الأقصى مقترح (75–90%)', 'dose_intensity_source': 'library_recorded_intensity'},
+          2: {'sets': 2, 'work_seconds': 30, 'intensity': 'أقل من الأقصى مقترح (75–90%)', 'dose_intensity_source': 'library_recorded_intensity'},
         },
       );
       expect(result['matched_exercises'], 2);

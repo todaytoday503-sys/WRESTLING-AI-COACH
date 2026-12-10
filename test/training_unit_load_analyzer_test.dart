@@ -5,21 +5,21 @@ void main() {
   group('TrainingUnitLoadAnalyzer', () {
     test('aggregates work, inter-set rest, density and weighted intensity', () {
       final result = TrainingUnitLoadAnalyzer.analyze(
-        exercises: const [{'id': 1}, {'id': 2}],
+        exercises: const [{'id': 1, 'category': 'قدرات بدنية خاصة'}, {'id': 2, 'category': 'قدرات بدنية عامة'}],
         doses: const {
           1: {
             'sets': 3,
             'work_seconds': 40,
             'rest_between_sets_seconds': 20,
             'intensity': 'أقل من الأقصى مقترح (75–90%)',
-            'dose_intensity_source': 'coach_library_recommendation',
+            'dose_intensity_source': 'library_recorded_intensity',
           },
           2: {
             'sets': 2,
             'work_seconds': 30,
             'rest_between_sets_seconds': 30,
             'intensity': 'متوسط مقترح (50–أقل من 75%)',
-            'dose_intensity_source': 'coach_library_recommendation',
+            'dose_intensity_source': 'library_recorded_intensity',
           },
         },
       );
@@ -32,11 +32,12 @@ void main() {
       expect(result['independent_intensity_exercises'], 2);
       expect(result['inherited_intensity_exercises'], 0);
       expect(result['intensity_source_status'], 'all_exercises_independently_specified');
+      expect(result['non_comparable_intensity_exercises'], 0);
     });
 
     test('does not count unit-target fallback as independent exercise intensity', () {
       final result = TrainingUnitLoadAnalyzer.analyze(
-        exercises: const [{'id': 1}],
+        exercises: const [{'id': 1, 'category': 'قدرات بدنية خاصة'}],
         doses: const {
           1: {
             'sets': 2,
@@ -55,7 +56,7 @@ void main() {
 
     test('does not fabricate a profile when no valid doses exist', () {
       final result = TrainingUnitLoadAnalyzer.analyze(
-        exercises: const [{'id': 9}],
+        exercises: const [{'id': 9, 'category': 'قدرات بدنية خاصة'}],
         doses: const {},
       );
       expect(result['active_work_seconds'], 0);

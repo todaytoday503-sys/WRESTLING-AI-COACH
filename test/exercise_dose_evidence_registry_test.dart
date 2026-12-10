@@ -273,6 +273,11 @@ void main() {
     expect(plankCandidate['work_seconds'], 60);
     expect(plankCandidate['sets'], isNull);
     expect(plankCandidate['rest_between_sets_seconds'], isNull);
+    expect(plankCandidate['reported_fields_json'], contains('work_seconds'));
+    expect(plankCandidate['reported_fields_json'], isNot(contains('"sets"')));
+    expect(plankCandidate['unreported_fields_json'], contains('sets'));
+    expect(plankCandidate['unreported_fields_json'], contains('reps'));
+    expect(plankCandidate['unreported_fields_json'], contains('rest_between_sets_seconds'));
     final deadliftCandidate = vasilescuStrengthRows.singleWhere(
       (row) => row['evidence_key'] == 'vasilescu_2023_strength_candidate:barbell-deadlift',
     );

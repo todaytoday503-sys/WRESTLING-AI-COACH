@@ -65,6 +65,9 @@ void main() {
       expect(dose['total_seconds'], budget);
       expect(WrestlingLoadDosageEngine.totalSeconds(dose), budget);
       expect(dose['remaining_schedule_seconds'], 0);
+      expect(dose['dose_evidence_class'], 'experimental_proposed');
+      expect(dose['dose_has_direct_source_protocol'], isFalse);
+      expect(dose['dose_label'].toString(), contains('تجريبية'));
     });
 
     test('coach-selected methods change the main-section structure and preserve exact time', () {

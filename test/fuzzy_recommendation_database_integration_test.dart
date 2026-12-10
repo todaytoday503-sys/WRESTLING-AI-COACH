@@ -118,6 +118,57 @@ void main() {
     expect(historyAfter.single['coach_note'], contains('مراجعة المدرب'));
     expect(historyAfter.single['rule_trace_json'], traceJson);
 
+    await appDatabase.saveDevelopmentTargetReview(
+      athleteId: athleteId,
+      targetName: 'تطوير مهارة الهجوم',
+      source: 'تحليل وصفي',
+      rationale: 'مؤشر للمراجعة فقط',
+      status: 'approved',
+      coachNote: 'اعتماد المدرب',
+    );
+    await appDatabase.saveDevelopmentTargetReview(
+      athleteId: athleteId,
+      targetName: 'تطوير تحمل القوة',
+      source: 'المدرب',
+      rationale: 'ما زال قيد المراجعة',
+      status: 'pending',
+    );
+    await appDatabase.saveDevelopmentTargetReview(
+      athleteId: athleteId,
+      targetName: 'تطوير المرونة',
+      source: 'المدرب',
+      rationale: 'قرر المدرب عدم استهدافه حالياً',
+      status: 'rejected',
+    );
+    final targetBackup = jsonDecode(await appDatabase.exportBackupJson())
+        as Map<String, dynamic>;
+    final exportedTargets =
+        targetBackup['athlete_development_target_reviews'] as List<dynamic>;
+    expect(exportedTargets, hasLength(3));
+    await appDatabase.importBackupJson(jsonEncode(targetBackup));
+    final restoredTargets =
+        await appDatabase.getDevelopmentTargetReviews(athleteId);
+    expect(restoredTargets, hasLength(3));
+    expect(restoredTargets.map((r) => r['status']).toSet(),
+        {'approved', 'pending', 'rejected'});
+    final approvedTarget = restoredTargets.singleWhere(
+      (r) => r['target_name'] == 'تطوير مهارة الهجوم');
+    await appDatabase.updateDevelopmentTargetReview(
+      id: approvedTarget['id'] as int,
+      targetName: 'تطوير مهارة الهجوم الأرضي',
+      rationale: 'تم تحرير الهدف بعد المراجعة',
+      coachNote: 'اعتماد المدرب بعد التعديل',
+    );
+    final importedObjectives =
+        await appDatabase.importApprovedDevelopmentTargetsToProgram(programId);
+    expect(importedObjectives, 1);
+    expect(await appDatabase.importApprovedDevelopmentTargetsToProgram(programId), 0);
+    final programObjectives =
+        await appDatabase.getProgramAthleteObjectives(programId);
+    expect(programObjectives, hasLength(1));
+    expect(programObjectives.single['capacity_name'], 'تطوير مهارة الهجوم الأرضي');
+    expect(programObjectives.single['selection_source'], 'coach_review');
+
     final stored = await db.query(
       'fuzzy_recommendation_decisions',
       where: 'id = ?',

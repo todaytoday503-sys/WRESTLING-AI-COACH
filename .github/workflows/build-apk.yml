@@ -14,6 +14,7 @@ on:
       - fix/program-tables-rendering-454
       - feature/wac-hybrid-independent-app
       - feature/wac-hybrid-phase2-identity
+      - feature/wac-hybrid-guided-advanced-modes
   pull_request:
     branches:
       - main

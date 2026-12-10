@@ -93,7 +93,7 @@ class TrainingUnitLoadAnalyzer {
       'percentage_comparable_exercises': percentageComparableExercises,
       'intensity_source_status': independentIntensityExercises == percentageComparableExercises &&
               percentageComparableExercises > 0
-          ? 'all_exercises_independently_specified'
+          ? 'all_percentage_comparable_exercises_independently_specified'
           : independentIntensityExercises > 0
               ? 'partially_independently_specified'
               : 'no_independent_intensity_data',
@@ -138,7 +138,8 @@ class TrainingUnitLoadAnalyzer {
         '${weighted == null ? 'غير متاح' : '${weighted.toStringAsFixed(1)}%'}؛ '
         'التدريبات البدنية ذات الشدة المستقلة المسجلة في المكتبة: $independentCount؛ '
         'التدريبات البدنية الموروثة من هدف الوحدة: $inheritedCount؛ ' 
-        'والتي عُدلت بسبب أهلية اللاعب: $adjustedCount؛ '
+        'والتي عُدلت بسبب أهلية اللاعب: $adjustedCount؛ ' 
+        'والتدريبات غير القابلة للمقارنة بالنسبة المئوية: ${profile['non_comparable_intensity_exercises'] ?? 0}؛ '
         'متوسط الشدة المستقلة: '
         '${independentWeighted == null ? 'غير متاح' : '${independentWeighted.toStringAsFixed(1)}%'}؛ '
         'هذه مؤشرات وصفية وليست قياسًا فسيولوجيًا مباشرًا لشدة الوحدة.';

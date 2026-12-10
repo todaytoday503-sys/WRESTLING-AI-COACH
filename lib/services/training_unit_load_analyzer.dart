@@ -13,6 +13,7 @@ class TrainingUnitLoadAnalyzer {
     var independentIntensitySeconds = 0;
     var independentIntensityExercises = 0;
     var inheritedIntensityExercises = 0;
+    var eligibilityAdjustedIntensityExercises = 0;
     var unclassifiedIntensityExercises = 0;
     var nonComparableIntensityExercises = 0;
     var percentageComparableExercises = 0;
@@ -56,6 +57,8 @@ class TrainingUnitLoadAnalyzer {
           independentIntensityExercises++;
         } else if (intensitySource == 'unit_target_fallback') {
           inheritedIntensityExercises++;
+        } else if (intensitySource == 'eligibility_adjusted_library_intensity') {
+          eligibilityAdjustedIntensityExercises++;
         } else {
           unclassifiedIntensityExercises++;
         }
@@ -84,6 +87,7 @@ class TrainingUnitLoadAnalyzer {
               : independentIntensityWork / independentIntensitySeconds,
       'independent_intensity_exercises': independentIntensityExercises,
       'inherited_intensity_exercises': inheritedIntensityExercises,
+      'eligibility_adjusted_intensity_exercises': eligibilityAdjustedIntensityExercises,
       'unclassified_intensity_exercises': unclassifiedIntensityExercises,
       'non_comparable_intensity_exercises': nonComparableIntensityExercises,
       'percentage_comparable_exercises': percentageComparableExercises,
@@ -120,6 +124,8 @@ class TrainingUnitLoadAnalyzer {
         (profile['independent_intensity_exercises'] as num?)?.toInt() ?? 0;
     final inheritedCount =
         (profile['inherited_intensity_exercises'] as num?)?.toInt() ?? 0;
+    final adjustedCount =
+        (profile['eligibility_adjusted_intensity_exercises'] as num?)?.toInt() ?? 0;
     final count = (profile['analyzed_exercises'] as num?)?.toInt() ?? 0;
     String minutes(int seconds) => (seconds / 60).toStringAsFixed(1);
     return 'تحليل الجزء الرئيسي من الجرعات المولدة: $count تدريبات؛ '
@@ -128,10 +134,11 @@ class TrainingUnitLoadAnalyzer {
         'الزمن المحسوب للعمل والراحة ${minutes(elapsed)} دقيقة؛ '
         'كثافة العمل ${density == null ? 'غير متاحة' : '${density.toStringAsFixed(1)}%'}؛ '
         'نسبة العمل إلى الراحة ${profile['work_rest_ratio'] ?? 'غير متاحة'}؛ '
-        'متوسط الشدة التقديري للمكون البدني فقط (بما فيه ما ورث هدف الوحدة)، موزونًا بزمن العمل '
+        'متوسط الشدة التقديري للمكون البدني فقط (بما فيه الشدات المسجلة والموروثة)، موزونًا بزمن العمل '
         '${weighted == null ? 'غير متاح' : '${weighted.toStringAsFixed(1)}%'}؛ '
         'التدريبات البدنية ذات الشدة المستقلة المسجلة في المكتبة: $independentCount؛ '
-        'التدريبات البدنية الموروثة من هدف الوحدة: $inheritedCount؛ '
+        'التدريبات البدنية الموروثة من هدف الوحدة: $inheritedCount؛ ' 
+        'والتي عُدلت بسبب أهلية اللاعب: $adjustedCount؛ '
         'متوسط الشدة المستقلة: '
         '${independentWeighted == null ? 'غير متاح' : '${independentWeighted.toStringAsFixed(1)}%'}؛ '
         'هذه مؤشرات وصفية وليست قياسًا فسيولوجيًا مباشرًا لشدة الوحدة.';

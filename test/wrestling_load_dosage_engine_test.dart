@@ -127,6 +127,63 @@ void main() {
       expect(cooldown['intensity'].toString(), contains('منخفضة جدًا'));
     });
 
+    test('maximum load is labelled for an advanced junior only', () {
+      final advanced = WrestlingLoadDosageEngine.generate(
+        exercise: exercise('مهارات فنية', 'تنفيذ مهارة'),
+        ageGroup: ageGroup,
+        unitIntensity: 'أقصى',
+        section: 'الجزء الرئيسي',
+        trainingMethod: 'مستمر',
+        trainingLevel: 'متقدم',
+        timeBudgetSeconds: 120,
+      );
+      final intermediate = WrestlingLoadDosageEngine.generate(
+        exercise: exercise('مهارات فنية', 'تنفيذ مهارة'),
+        ageGroup: ageGroup,
+        unitIntensity: 'أقصى',
+        section: 'الجزء الرئيسي',
+        trainingMethod: 'مستمر',
+        trainingLevel: 'متوسط',
+        timeBudgetSeconds: 120,
+      );
+      expect(advanced, isNotNull);
+      expect(intermediate, isNotNull);
+      expect(advanced!['intensity'].toString(), contains('90–100%'));
+      expect(intermediate!['intensity'].toString(), contains('بدلًا من الأقصى'));
+    });
+
+    test('active recovery uses a single set and exact time allocation', () {
+      const budget = 120;
+      final dose = WrestlingLoadDosageEngine.generate(
+        exercise: exercise('مهارات فنية', 'مراجعة فنية'),
+        ageGroup: ageGroup,
+        unitIntensity: 'راحة إيجابية',
+        section: 'الجزء الرئيسي',
+        trainingMethod: 'فتري مرتفع الشدة',
+        timeBudgetSeconds: budget,
+      );
+      expect(dose, isNotNull);
+      expect(dose!['sets'], 1);
+      expect(dose['intensity'].toString(), contains('راحة إيجابية'));
+      expect(WrestlingLoadDosageEngine.totalSeconds(dose), budget);
+    });
+
+    test('light grade uses reduced sets and preserves exact time allocation', () {
+      const budget = 120;
+      final dose = WrestlingLoadDosageEngine.generate(
+        exercise: exercise('مهارات فنية', 'مراجعة فنية'),
+        ageGroup: ageGroup,
+        unitIntensity: 'خفيف',
+        section: 'الجزء الرئيسي',
+        trainingMethod: 'فتري مرتفع الشدة',
+        timeBudgetSeconds: budget,
+      );
+      expect(dose, isNotNull);
+      expect(dose!['sets'], 2);
+      expect(dose['intensity'].toString(), contains('35–50%'));
+      expect(WrestlingLoadDosageEngine.totalSeconds(dose), budget);
+    });
+
     test('inter-set rest is counted as sets minus one', () {
       final dose = <String, Object?>{
         'sets': 3,

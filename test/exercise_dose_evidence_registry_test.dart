@@ -24,12 +24,12 @@ void main() {
     final evidenceCount = sqflite.Sqflite.firstIntValue(
       await db.rawQuery('SELECT COUNT(*) FROM exercise_dose_evidence'),
     );
-    expect(evidenceCount, 23); // 13 Wrestling+ + 9 youth-study + 1 adult elite female record.
+    expect(evidenceCount, 28); // Existing 23 records + five exercise rows from Aydin & Baş (2023).
 
     final sourceCount = sqflite.Sqflite.firstIntValue(
       await db.rawQuery('SELECT COUNT(*) FROM exercise_evidence_sources'),
     );
-    expect(sourceCount, 5); // Wrestling+ + Machaidze + Vasilescu + Yavuz + Bai.
+    expect(sourceCount, 12); // Original five sources + six population studies + Aydin grip study.
 
     final cadetFreestyle = await db.query(
       'exercise_dose_evidence',
@@ -94,6 +94,63 @@ void main() {
     expect(adultFemale.single['training_level'], 'متقدم');
     expect(adultFemale.single['rest_between_sets_seconds'], 120);
     expect(adultFemale.single['review_status'], 'pending_scientific_review');
+
+    final aydinRows = await db.query(
+      'exercise_dose_evidence',
+      where: 'source_id = ?',
+      whereArgs: ['doi:10.32706/tusbid.1301113'],
+    );
+    expect(aydinRows, hasLength(5));
+    expect(aydinRows.every((row) =>
+      row['age_group'] == 'ناشئين' &&
+      row['age_min'] == 13 &&
+      row['age_max'] == 17 &&
+      row['sex'] == 'ذكور' &&
+      row['wrestling_style'] == 'غير محدد' &&
+      row['training_age_years_min'] == 4 &&
+      row['training_age_years_max'] == 8 &&
+      row['review_status'] == 'pending_scientific_review' &&
+      row['coach_approval_status'] == 'pending_coach_review'), isTrue);
+
+    final wristRoller = aydinRows.singleWhere(
+      (row) => row['evidence_key'] == 'aydin_2023:WAC-EX-059',
+    );
+    final wristRollerCatalog = await db.query(
+      'exercise_library',
+      columns: ['id'],
+      where: 'catalog_key = ?',
+      whereArgs: ['WAC-EX-059'],
+      limit: 1,
+    );
+    expect(wristRoller['exercise_id'], wristRollerCatalog.single['id']);
+    expect(wristRoller['sets'], 4);
+    expect(wristRoller['reps'], '15');
+    expect(wristRoller['frequency_per_week'], 3);
+    expect(wristRoller['intervention_weeks'], 8);
+    expect(wristRoller['rest_between_sets_seconds'], isNull);
+    expect(wristRoller['limitations'], contains('conflicts with Methods text'));
+
+    final aydinCandidates = aydinRows.where((row) => row['exercise_id'] == null);
+    expect(aydinCandidates, hasLength(4));
+
+    final femaleProfile = await db.query(
+      'exercise_evidence_sources',
+      where: 'source_id = ?',
+      whereArgs: ['doi:10.3390/sports8060081'],
+      limit: 1,
+    );
+    expect(femaleProfile, hasLength(1));
+    expect(femaleProfile.single['source_type'], 'cross_sectional_population_profile');
+    expect(femaleProfile.single['metadata_json'], contains('U-12'));
+
+    final femaleYouthAssessment = await db.query(
+      'exercise_evidence_sources',
+      where: 'source_id = ?',
+      whereArgs: ['doi:10.22161/jhed.7.4.7'],
+      limit: 1,
+    );
+    expect(femaleYouthAssessment, hasLength(1));
+    expect(femaleYouthAssessment.single['source_type'], 'female_youth_assessment_selection');
 
     final linkedExercises = await db.query(
       'exercise_library',

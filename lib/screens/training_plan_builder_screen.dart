@@ -10,6 +10,7 @@ import '../services/wrestling_load_dosage_engine.dart';
 import '../services/training_section_time_allocator.dart';
 import '../services/training_intensity_pattern.dart';
 import '../services/training_unit_load_analyzer.dart';
+import '../services/training_unit_load_compatibility.dart';
 
 /// Creates an editable draft schedule from coach-selected constraints.
 /// The full age/style-matched library is searched; evidence and unknown dose fields are preserved.
@@ -1349,6 +1350,12 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             doses: generatedDoses,
           );
           final unitLoadProfileText = TrainingUnitLoadAnalyzer.format(unitLoadProfile);
+          final unitCompatibility = TrainingUnitLoadCompatibility.assess(
+            targetIntensity: unitIntensity,
+            exercises: chosen,
+            doses: generatedDoses,
+          );
+          final unitCompatibilityText = TrainingUnitLoadCompatibility.format(unitCompatibility);
           String phaseDoseSummary(List<Map<String, Object?>> exercises, String section) {
             return exercises.map((exercise) {
               final dose = generatedDoses[exercise['id']];
@@ -1395,6 +1402,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             'مقترحات جرعات الإحماء:\n${phaseDoseSummary(warmupChosen, 'الإحماء')}',
             if (chosen.isNotEmpty) 'التدريبات المختارة من مكتبة المصارعة لهذه المسودة:\n$chosenSummary',
             unitLoadProfileText,
+            unitCompatibilityText,
             'مقترحات جرعات التهدئة:\n${phaseDoseSummary(cooldownChosen, 'التهدئة')}',
             if (chosen.isEmpty) 'لم يتوفر تدريب مناسب في المكتبة لهذه الوحدة؛ راجع الأهداف أو أضف تدريبات مناسبة.',
             if (missingBlocks.isNotEmpty) 'أجزاء لم تجد تدريبًا مطابقًا في المكتبة: ${missingBlocks.map((block) => '${block['category']}${(block['purpose'] ?? '').isNotEmpty ? ' — ${block['purpose']}' : ''}').join('، ')}. يلزم استكمال المكتبة أو اختيار التدريب يدويًا.',
@@ -1421,7 +1429,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             warmupMinutes: timeDistribution?['warmup'],
             mainMinutes: timeDistribution?['main'],
             cooldownMinutes: timeDistribution?['cooldown'],
-            notes: 'مسودة مولدة تنظيميًا. طريقة التدريب التي اختارها المدرب للجزء الرئيسي: $_trainingMethod. تطبق على تدريبات الجزء الرئيسي في جميع الوحدات. $methodologyNote $weeklyMethodologyNote $timingNote $unitMethodologyNote ${weekFocus.isNotEmpty ? 'تركيز الأسبوع ${week + 1}: $weekFocus. ' : ''}تشكيل الحمل الأسبوعي المتموج وفق الفترة التدريبية وعدد الوحدات؛ الشدة المطبقة على هذه الوحدة: $unitIntensity. $unitLoadProfileText الجرعات المعروضة مقترحات آلية أولية قائمة على قواعد تصنيفية وليست جرعات منشورة أو ناتجة عن نموذج تعلم آلي/لغوي؛ يراجع المدرب ملاءمتها للمصارعين ومحتوى الوحدة. راجع نتائج المصارعين المختارين في وصف البرنامج قبل الاعتماد.\n$ruleNotes',
+            notes: 'مسودة مولدة تنظيميًا. طريقة التدريب التي اختارها المدرب للجزء الرئيسي: $_trainingMethod. تطبق على تدريبات الجزء الرئيسي في جميع الوحدات. $methodologyNote $weeklyMethodologyNote $timingNote $unitMethodologyNote ${weekFocus.isNotEmpty ? 'تركيز الأسبوع ${week + 1}: $weekFocus. ' : ''}تشكيل الحمل الأسبوعي المتموج وفق الفترة التدريبية وعدد الوحدات؛ الشدة المطبقة على هذه الوحدة: $unitIntensity. $unitLoadProfileText $unitCompatibilityText الجرعات المعروضة مقترحات آلية أولية قائمة على قواعد تصنيفية وليست جرعات منشورة أو ناتجة عن نموذج تعلم آلي/لغوي؛ يراجع المدرب ملاءمتها للمصارعين ومحتوى الوحدة. راجع نتائج المصارعين المختارين في وصف البرنامج قبل الاعتماد.\n$ruleNotes',
           );
           createdUnits++;
           for (var i = 0; i < warmupChosen.length; i++) {

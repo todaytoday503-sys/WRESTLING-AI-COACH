@@ -1096,11 +1096,16 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       final unitMethodologyNote = unitTemplateRecord.isEmpty
           ? 'لا يوجد نموذج وحدة معتمد صالح؛ تُستخدم بنية مسودة تحتاج مراجعة المدرب.'
           : 'تم استخدام نموذج الوحدة المعتمد: ${unitTemplateRecord['title']}.';
+      final intensityModeNote = _intensityMode == 'تلقائي ذكي'
+          ? 'نمط تشكيل الحمل: تلقائي ذكي.'
+          : _intensityMode == 'موجّه'
+              ? 'نمط تشكيل الحمل: موجّه — $_guidedPattern.'
+              : 'نمط تشكيل الحمل: يدوي؛ اعتمد المدرب شدة كل وحدة من المعاينة الأسبوعية.';
       final individualObjectiveSummary = individualDevelopmentTargets.entries.map((entry) {
         final athlete = selectedAthletes.firstWhere((item) => item.id == entry.key);
         return '${athlete.name}: ${entry.value.join('، ')}';
       }).join('\n');
-      final programObjective = '${_objective.text.trim()}\nزمن الوحدة الموحد لكل الوحدات: $minutes دقيقة (إحماء $warmupMinutes، رئيسي $mainMinutes، تهدئة وختام $cooldownMinutes).\nالفئة: $_ageGroup • الأسلوب: $_style\n$methodologyNote\n$timingNote\n$unitMethodologyNote\n\nعناصر التطوير التي اختارها المدرب للبرنامج المشترك:\n${selectedDevelopmentTargets.join('، ')}\n\nالأهداف الفردية التي اختارها المدرب:\n${individualObjectiveSummary.isEmpty ? 'لم تُحدد أهداف فردية إضافية.' : individualObjectiveSummary}\n\nتحليل بيانات المصارعين المختارين (عدد السجلات وأحدث نتائج الاختبارات والتقييمات المهارية؛ للاطلاع والمراجعة دون تصنيف معياري):\n$assessmentContext\n\nملاحظة تحليلية: هذه البيانات تصف القياسات المسجلة فقط؛ لا تستنتج مستوى معياريًا أو نضجًا بيولوجيًا، ولا تُستخدم وحدها لتحديد الشدة أو الجرعات. يُستخدم ربط الاختبار بعنصر التطوير فقط عند وجود ربط علمي معتمد واحد متوافق مع الوحدة والفئة والأسلوب؛ ولا ينتج ذلك ترشيحًا آليًا للضعف أو جرعات تدريبية. مسودة تخطيط أولية قابلة للتعديل وليست وصفة تدريبية معتمدة.';
+      final programObjective = '${_objective.text.trim()}\nزمن الوحدة الموحد لكل الوحدات: $minutes دقيقة (إحماء $warmupMinutes، رئيسي $mainMinutes، تهدئة وختام $cooldownMinutes).\nالفئة: $_ageGroup • الأسلوب: $_style\n$methodologyNote\n$timingNote\n$unitMethodologyNote\n$intensityModeNote\n\nعناصر التطوير التي اختارها المدرب للبرنامج المشترك:\n${selectedDevelopmentTargets.join('، ')}\n\nالأهداف الفردية التي اختارها المدرب:\n${individualObjectiveSummary.isEmpty ? 'لم تُحدد أهداف فردية إضافية.' : individualObjectiveSummary}\n\nتحليل بيانات المصارعين المختارين (عدد السجلات وأحدث نتائج الاختبارات والتقييمات المهارية؛ للاطلاع والمراجعة دون تصنيف معياري):\n$assessmentContext\n\nملاحظة تحليلية: هذه البيانات تصف القياسات المسجلة فقط؛ لا تستنتج مستوى معياريًا أو نضجًا بيولوجيًا، ولا تُستخدم وحدها لتحديد الشدة أو الجرعات. يُستخدم ربط الاختبار بعنصر التطوير فقط عند وجود ربط علمي معتمد واحد متوافق مع الوحدة والفئة والأسلوب؛ ولا ينتج ذلك ترشيحًا آليًا للضعف أو جرعات تدريبية. مسودة تخطيط أولية قابلة للتعديل وليست وصفة تدريبية معتمدة.';
       final programId = await db.addTrainingProgram(
         name: _name.text.trim(),
         startDate: _start.toIso8601String(),

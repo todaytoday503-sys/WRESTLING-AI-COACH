@@ -61,17 +61,24 @@ class WrestlingLoadDosageEngine {
       preferredSets = preferredSets.clamp(1, 2).toInt();
       if (isSpeedPower) preferredRest = preferredRest < 60 ? 60 : preferredRest;
     }
-    if ((unitIntensity == 'أقصى' || unitIntensity == 'قصوى') && isYouth &&
-        (averageExperienceYears == null || averageExperienceYears < 3)) {
-      intensity = 'مرتفعة (خفض تلقائي لعدم كفاية بيانات الخبرة/الجاهزية)';
-    } else if (unitIntensity == 'أقصى' || unitIntensity == 'قصوى') {
-      intensity = isYouth ? 'مرتفعة (مقيدة للفئة السنية)' : 'قصوى مقترحة';
-    } else if (unitIntensity == 'عالي' || unitIntensity == 'مرتفعة') {
-      intensity = isYouth ? 'متوسطة إلى مرتفعة' : 'مرتفعة مقترحة';
+    if (unitIntensity == 'أقصى' || unitIntensity == 'قصوى') {
+      intensity = isBeginners
+          ? 'أقصى غير معتمد تلقائيًا للبراعم؛ يلزم تعديل الحمل'
+          : trainingLevel == 'متقدم'
+              ? 'أقصى مقترح (90–100%)؛ اعتماد المدرب ومراجعة الجاهزية مطلوبان'
+              : 'أقل من الأقصى مقترح بدلًا من الأقصى لعدم اختيار مستوى متقدم';
+    } else if (unitIntensity == 'أقل من الأقصى' ||
+        unitIntensity == 'عالي' || unitIntensity == 'مرتفعة') {
+      intensity = 'أقل من الأقصى مقترح (75–90%)';
     } else if (unitIntensity == 'متوسط' || unitIntensity == 'متوسطة') {
-      intensity = 'متوسطة مقترحة';
+      intensity = 'متوسط مقترح (50–أقل من 75%)';
+    } else if (unitIntensity == 'خفيف' || unitIntensity == 'منخفض' ||
+        unitIntensity == 'منخفضة') {
+      intensity = 'خفيف مقترح (35–50%)';
+    } else if (unitIntensity == 'راحة إيجابية') {
+      intensity = 'راحة إيجابية (<30%)';
     } else {
-      intensity = 'منخفضة مقترحة';
+      intensity = 'راحة إيجابية (<30%)';
     }
 
     final isWarmup = section == 'الإحماء';

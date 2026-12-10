@@ -151,7 +151,7 @@ void main() {
     );
     expect(femaleAssessmentSource, hasLength(1));
     expect(femaleAssessmentSource.single['metadata_json'], contains('30 m high-start run'));
-    expect(femaleAssessmentSource.single['metadata_json'], contains('Age 15 n=22'));
+    expect(femaleAssessmentSource.single['metadata_json'], contains('age 15 n=22'));
 
     final femaleKurashSource = await db.query(
       'exercise_evidence_sources',

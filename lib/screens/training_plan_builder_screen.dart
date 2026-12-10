@@ -975,11 +975,20 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           // in its exact timing; this implementation uses a transparent
           // four-week default cycle for coach review.
           final isRecoveryWeek = (week + 1) % 4 == 0;
+          // If the coach selects maximum as the upper band, progress to it
+          // only in the final third of the plan; earlier blocks remain below
+          // maximum. The selected athletes must all be advanced juniors.
+          final higherBandForWeek = _higherIntensity == 'أقصى' &&
+                  week >= (totalWeeks * 2 / 3).ceil()
+              ? 'أقصى'
+              : _higherIntensity == 'أقصى'
+                  ? 'أقل من الأقصى'
+                  : _higherIntensity;
           final unitIntensity = isRecoveryWeek
               ? (day == 0 ? 'خفيف' : 'راحة إيجابية')
               : TrainingIntensityPattern.intensityFor(
                   pattern: _intensityPattern,
-                  higherIntensity: _higherIntensity,
+                  higherIntensity: higherBandForWeek,
                   lowerIntensity: _lowerIntensity,
                   unitIndex: sessionNumber,
                   phase: phase,
@@ -1500,7 +1509,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           const Padding(
             padding: EdgeInsets.only(top: 6),
             child: Text(
-              'يبدأ نمط التموج بالوحدات الأقل ثم الأعلى وفق النسبة المختارة. بعد كل 3 أسابيع تحميل، يخصص الأسبوع الرابع للاستشفاء (خفيف ثم راحة إيجابية) كإعداد افتراضي قابل لمراجعة المدرب. درجات الكتاب: أقصى 90–100%، أقل من الأقصى 75–90%، متوسط 50–أقل من 75%، خفيف 35–50%، راحة إيجابية أقل من 30%. النسب تصنيف عام وليست وصفة موحدة لكل تدريبات المصارعة.',
+              'يبدأ نمط التموج بالوحدات الأقل ثم الأعلى وفق النسبة المختارة. بعد كل 3 أسابيع تحميل، يخصص الأسبوع الرابع للاستشفاء (خفيف ثم راحة إيجابية). وعند اختيار الأقصى للاعبين المتقدمين، يبدأ إدخاله في الثلث الأخير من البرنامج بعد التدرج بالحمل الأقل من الأقصى. درجات الكتاب: أقصى 90–100%، أقل من الأقصى 75–90%، متوسط 50–أقل من 75%، خفيف 35–50%، راحة إيجابية أقل من 30%. النسب تصنيف عام وليست وصفة موحدة لكل تدريبات المصارعة.',
               style: TextStyle(fontSize: 12, color: Colors.blueGrey),
             ),
           ),

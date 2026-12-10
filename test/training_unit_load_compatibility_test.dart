@@ -3,7 +3,7 @@ import 'package:wrestling_ai_coach/services/training_unit_load_compatibility.dar
 
 void main() {
   group('TrainingUnitLoadCompatibility', () {
-    test('recognizes matching generated dose bands', () {
+    test('recognizes matching recorded physical-exercise intensity bands', () {
       final result = TrainingUnitLoadCompatibility.assess(
         targetIntensity: 'أقل من الأقصى',
         exercises: const [
@@ -17,30 +17,39 @@ void main() {
       );
       expect(result['matched_exercises'], 2);
       expect(result['mismatched_exercises'], 0);
-      expect(result['status'], 'متوافق تصنيفيًا وفق متوسط شدات التدريبات البدنية المستقلة');
+      expect(result['status'],
+          'تطابق تصنيفي في شدات تدريبات المكون البدني مع المستهدف؛ لا يمثل قياسًا لشدة الوحدة');
+      expect(result['derived_unit_intensity'], isNull);
       expect(result['requires_coach_review'], false);
     });
 
     test('flags a dose downgraded by eligibility rules', () {
       final result = TrainingUnitLoadCompatibility.assess(
         targetIntensity: 'أقصى',
-        exercises: const [{'id': 1, 'exercise_name': 'تدريب قوة مصارعة', 'category': 'قدرات بدنية خاصة'}],
+        exercises: const [
+          {'id': 1, 'exercise_name': 'تدريب قوة مصارعة', 'category': 'قدرات بدنية خاصة'},
+        ],
         doses: const {
-          1: {'intensity': 'أقل من الأقصى مقترح (75–90%)',
+          1: {
+            'intensity': 'أقل من الأقصى مقترح (75–90%)',
             'sets': 2,
             'work_seconds': 30,
-            'dose_intensity_source': 'library_recorded_intensity'},
+            'dose_intensity_source': 'library_recorded_intensity',
+          },
         },
       );
       expect(result['mismatched_exercises'], 1);
       expect(result['requires_coach_review'], true);
-      expect(result['status'], 'يحتاج مراجعة — الشدة البدنية المستنتجة تختلف عن المستهدف');
+      expect(result['status'],
+          'تحتاج مراجعة — توجد تدريبات بدنية لا تطابق تصنيف الشدة المستهدف');
     });
 
     test('does not report compatibility when all doses inherit the unit target', () {
       final result = TrainingUnitLoadCompatibility.assess(
         targetIntensity: 'متوسط',
-        exercises: const [{'id': 3, 'exercise_name': 'تدريب مهاري', 'category': 'قدرات بدنية خاصة'}],
+        exercises: const [
+          {'id': 3, 'exercise_name': 'تدريب بدني', 'category': 'قدرات بدنية خاصة'},
+        ],
         doses: const {
           3: {
             'intensity': 'متوسط مقترح (50–أقل من 75%)',
@@ -77,7 +86,7 @@ void main() {
       expect(result['requires_coach_review'], true);
     });
 
-    test('does not derive a single unit percentage for mixed physical and skill content', () {
+    test('does not compare mixed physical and skill content as one percentage scale', () {
       final result = TrainingUnitLoadCompatibility.assess(
         targetIntensity: 'متوسط',
         exercises: const [
@@ -99,22 +108,44 @@ void main() {
           },
         },
       );
-      expect(result['derived_physical_component_intensity'], 'متوسط');
+      expect(result['derived_physical_component_intensity'], isNull);
       expect(result['derived_unit_intensity'], isNull);
       expect(result['non_comparable_intensity_exercises'], 1);
-      expect(result['status'], contains('مقاييس شدة مختلفة'));
+      expect(result['status'], contains('لا يمكن اختزالها'));
       expect(result['requires_coach_review'], true);
     });
 
     test('flags missing doses instead of assuming compatibility', () {
       final result = TrainingUnitLoadCompatibility.assess(
         targetIntensity: 'متوسط',
-        exercises: const [{'id': 4, 'exercise_name': 'تدريب مهاري', 'category': 'قدرات بدنية خاصة'}],
+        exercises: const [
+          {'id': 4, 'exercise_name': 'تدريب بدني', 'category': 'قدرات بدنية خاصة'},
+        ],
         doses: const {},
       );
       expect(result['missing_doses'], 1);
       expect(result['requires_coach_review'], true);
-      expect(result['status'], 'غير مكتمل — توجد جرعات غير متاحة');
+      expect(result['status'], 'غير مكتمل — توجد جرعات بدنية غير متاحة');
+    });
+
+    test('requires an explicit unit target before comparing exercise bands', () {
+      final result = TrainingUnitLoadCompatibility.assess(
+        targetIntensity: 'غير محدد',
+        exercises: const [
+          {'id': 7, 'exercise_name': 'قوة خاصة', 'category': 'قدرات بدنية خاصة'},
+        ],
+        doses: const {
+          7: {
+            'sets': 2,
+            'work_seconds': 30,
+            'intensity': 'متوسط مقترح (50–أقل من 75%)',
+            'dose_intensity_source': 'library_recorded_intensity',
+          },
+        },
+      );
+      expect(result['matched_exercises'], 0);
+      expect(result['status'], contains('شدة الوحدة المستهدفة غير محددة'));
+      expect(result['requires_coach_review'], true);
     });
   });
 }

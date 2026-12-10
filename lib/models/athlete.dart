@@ -9,6 +9,7 @@ class Athlete {
   final String createdAt;
   final int? teamId;
   final String wrestlingStyle;
+  final String trainingLevel;
   final String? teamName;
 
   const Athlete({
@@ -22,6 +23,7 @@ class Athlete {
     required this.createdAt,
     this.teamId,
     this.wrestlingStyle = 'حرة',
+    this.trainingLevel = 'متوسط',
     this.teamName,
   });
 
@@ -36,6 +38,7 @@ class Athlete {
     'created_at': createdAt,
     'team_id': teamId,
     'wrestling_style': wrestlingStyle,
+    'training_level': trainingLevel,
   };
 
   factory Athlete.fromMap(Map<String, Object?> map) => Athlete(
@@ -49,6 +52,7 @@ class Athlete {
     createdAt: map['created_at'] as String,
     teamId: map['team_id'] as int?,
     wrestlingStyle: (map['wrestling_style'] as String?) ?? 'حرة',
+    trainingLevel: (map['training_level'] as String?) ?? 'متوسط',
     teamName: map['team_name'] as String?,
   );
 }

@@ -1307,6 +1307,31 @@ class _TrainingScreenState extends State<TrainingScreen> {
             SizedBox(
               width: double.infinity,
               child: OutlinedButton.icon(
+                onPressed: () async {
+                  try {
+                    final inserted = await AppDatabase.instance
+                        .importApprovedDevelopmentTargetsToProgram(p['id'] as int);
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                      content: Text(inserted == 0
+                          ? 'لا توجد عناصر تطوير معتمدة لهذا البرنامج حتى الآن'
+                          : 'تم ربط $inserted عنصر تطوير اعتمده المدرب بأهداف البرنامج. راجع تغطية الأهداف قبل اعتماد البرنامج.'),
+                    ));
+                    await _load();
+                  } catch (error) {
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                      content: Text('تعذر ربط عناصر التطوير: $error'),
+                    ));
+                  }
+                },
+                icon: const Icon(Icons.track_changes),
+                label: const Text('إضافة عناصر التطوير المعتمدة من المدرب'),
+              ),
+            ),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
                 onPressed: () => Navigator.push(context, MaterialPageRoute(
                   builder: (_) => ProgramObjectiveCoverageScreen(program: p),
                 )),

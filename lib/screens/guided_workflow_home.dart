@@ -8,6 +8,7 @@ import 'tests_screen.dart';
 import 'skills_screen.dart';
 import 'development_targets_review_screen.dart';
 import 'training_screen.dart';
+import 'training_plan_builder_screen.dart';
 import 'athlete_response_screen.dart';
 import 'training_monitoring_screen.dart';
 import 'training_load_screen.dart';
@@ -287,9 +288,11 @@ class _GuidedWorkflowHomeState extends State<GuidedWorkflowHome> {
               'حدد فترة البرنامج وعدد الوحدات أسبوعياً وزمن الوحدة، ثم راجع التدريبات والجرعات والأحمال المقترحة قبل اعتماد البرنامج.',
           icon: Icons.calendar_month_rounded,
           color: _teal,
-          primaryLabel: 'فتح التخطيط والتدريب',
-          onPrimary: () => _open(const TrainingScreen()),
-          tip: 'لا يصبح البرنامج معتمداً للتنفيذ إلا بعد مراجعته وموافقة المدرب.',
+          primaryLabel: 'بدء تخطيط برنامج تدريبي',
+          onPrimary: () => _open(const TrainingPlanBuilderScreen()),
+          secondaryLabel: 'إدارة البرامج والوحدات الحالية',
+          onSecondary: () => _open(const TrainingScreen()),
+          tip: 'ابدأ بإعداد البرنامج من المسار المباشر، أو افتح برامجك الحالية. لا يصبح أي برنامج معتمداً للتنفيذ إلا بعد مراجعته وموافقة المدرب.',
         );
       case 3:
         return _StepPanel(

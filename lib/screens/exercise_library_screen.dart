@@ -14,6 +14,10 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
   String ageGroup = 'كل الفئات';
   String reviewStatus = 'الكل';
   String doseEvidenceFilter = 'الكل';
+  String evidenceAgeFilter = 'الكل';
+  String evidenceSexFilter = 'الكل';
+  String evidenceStyleFilter = 'الكل';
+  String evidenceLevelFilter = 'الكل';
   String search = '';
   late Future<List<Map<String, Object?>>> entries;
 
@@ -63,7 +67,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
           TextField(controller: name, decoration: const InputDecoration(labelText: 'اسم التدريب *')),
           DropdownButtonFormField<String>(value: cat, isExpanded: true, decoration: const InputDecoration(labelText: 'التصنيف'), items: categories.map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(), onChanged: (v) => setDialog(() => cat = v ?? cat)),
           DropdownButtonFormField<String>(value: ws, decoration: const InputDecoration(labelText: 'أسلوب المصارعة'), items: const ['كلاهما','حرة','رومانية'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(), onChanged: (v) => setDialog(() => ws = v ?? ws)),
-          DropdownButtonFormField<String>(value: age, decoration: const InputDecoration(labelText: 'الفئة المستهدفة'), items: const ['براعم وناشئون','براعم','ناشئون'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(), onChanged: (v) => setDialog(() => age = v ?? age)),
+          DropdownButtonFormField<String>(value: age, decoration: const InputDecoration(labelText: 'الفئة المستهدفة'), items: const ['براعم وناشئون','براعم','ناشئون','المتقدمين'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(), onChanged: (v) => setDialog(() => age = v ?? age)),
           TextField(controller: desc, maxLines: 2, decoration: const InputDecoration(labelText: 'وصف التدريب والغرض منه')),
           TextField(controller: steps, maxLines: 3, decoration: const InputDecoration(labelText: 'خطوات الأداء')),
           TextField(controller: targets, maxLines: 2, decoration: const InputDecoration(labelText: 'القدرات أو المهارات المستهدفة (اكتب اسم المهارة كما يظهر في بطاقة التقييم لربط صريح)')),
@@ -212,7 +216,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
           TextField(controller: controllers['name'], decoration: const InputDecoration(labelText: 'اسم التدريب *')),
           DropdownButtonFormField<String>(value: cat, isExpanded: true, decoration: const InputDecoration(labelText: 'التصنيف'), items: categories.map((v) => DropdownMenuItem(value:v, child:Text(v))).toList(), onChanged: (v) => setDialog(() => cat = v ?? cat)),
           DropdownButtonFormField<String>(value: ws, decoration: const InputDecoration(labelText: 'أسلوب المصارعة'), items: const ['كلاهما','حرة','رومانية'].map((v) => DropdownMenuItem(value:v, child:Text(v))).toList(), onChanged: (v) => setDialog(() => ws = v ?? ws)),
-          DropdownButtonFormField<String>(value: age, decoration: const InputDecoration(labelText: 'الفئة المستهدفة'), items: const ['براعم وناشئون','براعم','ناشئون'].map((v) => DropdownMenuItem(value:v, child:Text(v))).toList(), onChanged: (v) => setDialog(() => age = v ?? age)),
+          DropdownButtonFormField<String>(value: age, decoration: const InputDecoration(labelText: 'الفئة المستهدفة'), items: const ['براعم وناشئون','براعم','ناشئون','المتقدمين'].map((v) => DropdownMenuItem(value:v, child:Text(v))).toList(), onChanged: (v) => setDialog(() => age = v ?? age)),
           TextField(controller: controllers['description'], maxLines:2, decoration: const InputDecoration(labelText:'وصف التدريب')),
           TextField(controller: controllers['steps'], maxLines:3, decoration: const InputDecoration(labelText:'خطوات الأداء')),
           TextField(controller: controllers['targets'], maxLines:2, decoration: const InputDecoration(labelText:'القدرات / المهارات المستهدفة (اكتب اسم المهارة كما يظهر في بطاقة التقييم لربط صريح)')),
@@ -520,7 +524,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
 
   Widget doseEvidenceHistory(int exerciseId) {
     return FutureBuilder<List<Map<String, Object?>>>(
-      future: AppDatabase.instance.getExerciseDoseEvidence(exerciseId: exerciseId),
+      future: AppDatabase.instance.getExerciseDoseEvidence(\n        exerciseId: exerciseId,\n        ageGroup: evidenceAgeFilter == 'الكل' ? null : evidenceAgeFilter,\n        sex: evidenceSexFilter == 'الكل' ? null : evidenceSexFilter,\n        wrestlingStyle: evidenceStyleFilter == 'الكل' ? null : evidenceStyleFilter,\n        trainingLevel: evidenceLevelFilter == 'الكل' ? null : evidenceLevelFilter,\n      ),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Padding(
@@ -597,6 +601,32 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
     );
   }
 
+  Widget unlinkedDoseCandidates() {
+    return FutureBuilder<List<Map<String, Object?>>>(
+      future: AppDatabase.instance.getExerciseDoseEvidence(unlinkedOnly: true),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done || snapshot.hasError) {
+          return const SizedBox.shrink();
+        }
+        final rows = snapshot.data ?? [];
+        return ExpansionTile(
+          title: const Text('مرشحات تدريبات مستخرجة من الدراسات'),
+          subtitle: Text('مرشحات غير مرتبطة بتدريب موجود: ${rows.length} — تحتاج مطابقة ومراجعة قبل إضافتها'),
+          children: rows.map((row) => ListTile(
+            dense: true,
+            title: Text(row['candidate_exercise_name']?.toString() ?? 'مرشح غير مسمى'),
+            subtitle: Text(
+              '${row['age_group']} • ${row['sex']} • ${row['wrestling_style']} • ${row['source_title'] ?? row['source_id']}\n'
+              'التصنيف: ${row['dose_class']} • الحالة: ${row['review_status']}\n'
+              'التفاصيل: ${row['execution_protocol'] ?? 'غير متاحة'}',
+            ),
+            isThreeLine: true,
+          )).toList(),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('مكتبة التدريبات')),
@@ -612,7 +642,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
         ]),
         const SizedBox(height: 8),
         Row(children: [
-          Expanded(child: DropdownButtonFormField<String>(value: ageGroup, isExpanded: true, decoration: const InputDecoration(labelText: 'الفئة العمرية'), items: const ['كل الفئات','براعم وناشئون','براعم','ناشئون'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(), onChanged: (v) => setState(() { ageGroup = v ?? 'كل الفئات'; load(); }))),
+          Expanded(child: DropdownButtonFormField<String>(value: ageGroup, isExpanded: true, decoration: const InputDecoration(labelText: 'الفئة العمرية'), items: const ['كل الفئات','براعم وناشئون','براعم','ناشئون','المتقدمين'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(), onChanged: (v) => setState(() { ageGroup = v ?? 'كل الفئات'; load(); }))),
           const SizedBox(width: 8),
           Expanded(child: DropdownButtonFormField<String>(value: reviewStatus, isExpanded: true, decoration: const InputDecoration(labelText: 'حالة الاعتماد'), items: const ['الكل','يحتاج إلى مراجعة','تم التحقق من المصدر','اعتماد المدرب'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(), onChanged: (v) => setState(() { reviewStatus = v ?? 'الكل'; load(); }))),
         ]),
@@ -628,10 +658,49 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
             DropdownMenuItem(value: 'experimental_proposed', child: Text('تجريبي مقترح')),
             DropdownMenuItem(value: 'not_established', child: Text('غير مثبت')),
           ],
-          onChanged: (v) => setState(() { doseEvidenceFilter = v ?? 'الكل'; load(); }),
+        ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          title: const Text('تصفية الأدلة حسب العينة البحثية'),
+          children: [
+            Row(children: [
+              Expanded(child: DropdownButtonFormField<String>(
+                value: evidenceAgeFilter,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'فئة العينة'),
+                items: const ['الكل','براعم','ناشئين','المتقدمين','غير محدد'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+                onChanged: (v) => setState(() => evidenceAgeFilter = v ?? 'الكل'),
+              )),
+              const SizedBox(width: 8),
+              Expanded(child: DropdownButtonFormField<String>(
+                value: evidenceSexFilter,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'الجنس'),
+                items: const ['الكل','ذكور','إناث','مختلط','غير محدد'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+                onChanged: (v) => setState(() => evidenceSexFilter = v ?? 'الكل'),
+              )),
+            ]),
+            Row(children: [
+              Expanded(child: DropdownButtonFormField<String>(
+                value: evidenceStyleFilter,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'أسلوب العينة'),
+                items: const ['الكل','حرة','رومانية','كلاهما','غير محدد'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+                onChanged: (v) => setState(() => evidenceStyleFilter = v ?? 'الكل'),
+              )),
+              const SizedBox(width: 8),
+              Expanded(child: DropdownButtonFormField<String>(
+                value: evidenceLevelFilter,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'مستوى العينة'),
+                items: const ['الكل','مبتدئ','متوسط','متقدم','غير محدد'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+                onChanged: (v) => setState(() => evidenceLevelFilter = v ?? 'الكل'),
+              )),
+            ]),
+          ],
         ),
       ])),
       const Padding(padding: EdgeInsets.symmetric(horizontal: 14, vertical: 4), child: Text('تضم المكتبة بروتوكولات مستخرجة من دراسات وتكييفات تدريبية موضحة بمستوى دليلها. الجرعة غير المنشورة لا تُنسب إلى المرجع، ويحدد المدرب ملاءمتها.', style: TextStyle(color: Colors.blueGrey))),
+      unlinkedDoseCandidates(),
       Expanded(child: FutureBuilder<List<Map<String, Object?>>>(future: entries, builder: (context, snap) {
         if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
         if (snap.hasError) return Center(child: Text('تعذر تحميل المكتبة: ' + snap.error.toString()));

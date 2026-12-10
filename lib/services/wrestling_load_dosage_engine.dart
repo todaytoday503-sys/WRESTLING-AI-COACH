@@ -89,8 +89,8 @@ class WrestlingLoadDosageEngine {
       intensity = 'أقل من الأقصى مقترح (75–90%)';
     } else if (effectiveIntensity == 'متوسط' || effectiveIntensity == 'متوسطة') {
       intensity = 'متوسط مقترح (50–أقل من 75%)';
-    } else if (unitIntensity == 'خفيف' || unitIntensity == 'منخفض' ||
-        unitIntensity == 'منخفضة') {
+    } else if (effectiveIntensity == 'خفيف' || effectiveIntensity == 'منخفض' ||
+        effectiveIntensity == 'منخفضة') {
       intensity = 'خفيف مقترح (35–50%)';
     } else if (effectiveIntensity == 'راحة إيجابية') {
       intensity = 'راحة إيجابية (<30%)';
@@ -263,12 +263,16 @@ class WrestlingLoadDosageEngine {
             'rest_between_sets_seconds': restBetweenSets,
             'rest_between_reps_seconds': 0,
             'intensity': intensity,
-            'dose_intensity_source': hasLibraryIntensity
-                ? 'library_recorded_intensity'
-                : 'unit_target_fallback',
-            'dose_intensity_source_note': hasLibraryIntensity
-                ? 'استُخدمت الشدة المسجلة في بطاقة التدريب؛ تسجيلها لا يعني أنها موثقة علميًا، ويلزم مراجعة المدرب ودليل الجرعة وملاءمتها للسياق.'
-                : 'لم تُسجل شدة مستقلة لهذا التدريب؛ استُخدم هدف شدة الوحدة كقيمة احتياطية، لذلك لا تُعد هذه الجرعة دليلًا مستقلًا على شدة الوحدة.',
+            'dose_intensity_source': isWarmup || isCooldown
+                ? 'section_default'
+                : hasLibraryIntensity
+                    ? 'library_recorded_intensity'
+                    : 'unit_target_fallback',
+            'dose_intensity_source_note': isWarmup || isCooldown
+                ? 'شدة الإحماء أو التهدئة محددة بطبيعة الجزء، ولا تستند إلى شدة الجزء الرئيسي.'
+                : hasLibraryIntensity
+                    ? 'استُخدمت الشدة المسجلة في بطاقة التدريب؛ تسجيلها لا يعني أنها موثقة علميًا، ويلزم مراجعة المدرب ودليل الجرعة وملاءمتها للسياق.'
+                    : 'لم تُسجل شدة مستقلة لهذا التدريب؛ استُخدم هدف شدة الوحدة كقيمة احتياطية، لذلك لا تُعد هذه الجرعة دليلًا مستقلًا على شدة الوحدة.',
             'density': 'عمل $workPerSet ثانية لكل مجموعة مقابل راحة $restBetweenSets ثانية بين المجموعات',
             'total_seconds': total,
             'dose_basis': 'rule_based_generated_proposal',

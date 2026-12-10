@@ -3,44 +3,45 @@ import 'package:wrestling_ai_coach/services/training_intensity_pattern.dart';
 
 void main() {
   group('TrainingIntensityPattern', () {
-    String at(String pattern, int index, {String phase = 'الإعداد العام', String low = 'متوسط'}) =>
-        TrainingIntensityPattern.intensityFor(
-          pattern: pattern,
-          higherIntensity: 'أقصى',
-          lowerIntensity: low,
-          unitIndex: index,
-          phase: phase,
-        );
+    String at(String pattern, int index, {
+      String phase = 'الإعداد العام',
+      String low = 'متوسط',
+      String high = 'أقصى',
+    }) => TrainingIntensityPattern.intensityFor(
+      pattern: pattern,
+      higherIntensity: high,
+      lowerIntensity: low,
+      unitIndex: index,
+      phase: phase,
+    );
 
-    test('1:1 alternates one higher and one lower unit', () {
-      expect(List.generate(4, (i) => at('1:1', i)), ['أقصى', 'متوسط', 'أقصى', 'متوسط']);
+    test('1:1 starts with one lower then one higher unit', () {
+      expect(List.generate(4, (i) => at('1:1', i)),
+          ['متوسط', 'أقصى', 'متوسط', 'أقصى']);
     });
 
-    test('1:2 places two higher units before one lower unit', () {
-      expect(List.generate(6, (i) => at('1:2', i)), ['أقصى', 'أقصى', 'متوسط', 'أقصى', 'أقصى', 'متوسط']);
+    test('1:2 starts with one lower then two higher units', () {
+      expect(List.generate(6, (i) => at('1:2', i)),
+          ['متوسط', 'أقصى', 'أقصى', 'متوسط', 'أقصى', 'أقصى']);
     });
 
-    test('1:3 places three higher units before one lower unit', () {
-      expect(List.generate(8, (i) => at('1:3', i)), ['أقصى', 'أقصى', 'أقصى', 'متوسط', 'أقصى', 'أقصى', 'أقصى', 'متوسط']);
+    test('1:3 starts with one lower then three higher units', () {
+      expect(List.generate(8, (i) => at('1:3', i)),
+          ['متوسط', 'أقصى', 'أقصى', 'أقصى', 'متوسط', 'أقصى', 'أقصى', 'أقصى']);
     });
 
-    test('2:1 places one higher unit before two lower units', () {
-      expect(List.generate(6, (i) => at('2:1', i)), ['أقصى', 'متوسط', 'متوسط', 'أقصى', 'متوسط', 'متوسط']);
+    test('2:1 starts with two lower then one higher unit', () {
+      expect(List.generate(6, (i) => at('2:1', i)),
+          ['متوسط', 'متوسط', 'أقصى', 'متوسط', 'متوسط', 'أقصى']);
     });
 
-    test('low intensity is converted to moderate outside transition phase', () {
-      expect(at('1:1', 1, low: 'منخفض'), 'متوسط');
+    test('book terminology for below-maximum load is retained', () {
+      expect(at('2:1', 2, high: 'أقل من الأقصى'), 'أقل من الأقصى');
     });
 
-    test('low intensity is allowed during transition phase', () {
-      expect(at('1:1', 1, phase: 'المرحلة الانتقالية', low: 'منخفض'), 'منخفض');
-    });
-
-    test('coach may select high rather than maximum', () {
-      final value = TrainingIntensityPattern.intensityFor(
-        pattern: '1:1', higherIntensity: 'عالي', lowerIntensity: 'متوسط',
-        unitIndex: 0, phase: 'الإعداد الخاص');
-      expect(value, 'عالي');
+    test('light and active recovery remain distinct lower-load grades', () {
+      expect(at('2:1', 0, low: 'خفيف'), 'خفيف');
+      expect(at('2:1', 1, low: 'راحة إيجابية'), 'راحة إيجابية');
     });
   });
 }

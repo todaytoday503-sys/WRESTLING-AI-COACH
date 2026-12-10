@@ -1,38 +1,56 @@
-/// Repeating coach-selected distribution of lower- then higher-load units.
-/// The ratio is written lower:higher: left = lower units, right = higher units.
-/// The cycle starts with the lower-load units, then moves to the higher band.
-/// This is an organizational pattern, not a stand-alone training prescription.
+/// Weekly undulating-load organizer informed by the uploaded training textbook.
+/// The wave is a planning scaffold, not an automatic prescription of wrestling dose.
+/// It avoids placing two high-load sessions consecutively and reserves the final
+/// weekly session for active recovery when the weekly schedule allows it.
 class TrainingIntensityPattern {
-  static const Map<String, Map<String, int>> patterns = {
-    '1:1': {'lower': 1, 'higher': 1},
-    '1:2': {'lower': 1, 'higher': 2},
-    '1:3': {'lower': 1, 'higher': 3},
-    '2:1': {'lower': 2, 'higher': 1},
-  };
-
   static String intensityFor({
-    required String pattern,
     required String higherIntensity,
     required String lowerIntensity,
     required int unitIndex,
+    required int sessionsPerWeek,
     required String phase,
   }) {
-    final counts = patterns[pattern];
-    if (counts == null) throw ArgumentError.value(pattern, 'pattern');
     if (!const ['عالي', 'أقل من الأقصى', 'أقصى'].contains(higherIntensity)) {
       throw ArgumentError.value(higherIntensity, 'higherIntensity');
     }
     if (!const ['متوسط', 'منخفض', 'خفيف', 'راحة إيجابية'].contains(lowerIntensity)) {
       throw ArgumentError.value(lowerIntensity, 'lowerIntensity');
     }
-    if (unitIndex < 0) throw ArgumentError.value(unitIndex, 'unitIndex');
-
-    final higherCount = counts['higher']!;
-    final lowerCount = counts['lower']!;
-    final position = unitIndex % (higherCount + lowerCount);
-    if (position < lowerCount) {
-      return lowerIntensity == 'منخفض' ? 'خفيف' : lowerIntensity;
+    if (unitIndex < 0 || sessionsPerWeek < 1 || sessionsPerWeek > 7 ||
+        unitIndex >= sessionsPerWeek) {
+      throw ArgumentError('unitIndex must identify a session in a 1–7 session week.');
     }
-    return higherIntensity == 'عالي' ? 'أقل من الأقصى' : higherIntensity;
+
+    final low = lowerIntensity == 'منخفض' ? 'خفيف' : lowerIntensity;
+    final high = higherIntensity == 'عالي' ? 'أقل من الأقصى' : higherIntensity;
+
+    // A short week cannot safely be forced to contain every load grade.
+    // With 1–2 sessions, use conservative loading rather than force a high dose.
+    if (sessionsPerWeek == 1) return low;
+    if (sessionsPerWeek == 2) {
+      return unitIndex == 0 ? low : 'راحة إيجابية';
+    }
+
+    // Weekly wave: medium/lower -> high -> lower -> (optional high) ->
+    // light -> (optional lower) -> active recovery. No adjacent high sessions.
+    final recoveryIndex = sessionsPerWeek - 1;
+    if (unitIndex == recoveryIndex) return 'راحة إيجابية';
+
+    switch (unitIndex) {
+      case 0:
+        return low;
+      case 1:
+        return high;
+      case 2:
+        return low;
+      case 3:
+        return sessionsPerWeek >= 5 ? high : low;
+      case 4:
+        return 'خفيف';
+      case 5:
+        return low;
+      default:
+        return low;
+    }
   }
 }

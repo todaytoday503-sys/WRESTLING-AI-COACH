@@ -60,7 +60,8 @@ void main() {
       );
       expect(result['independent_intensity_exercises'], 0);
       expect(result['inherited_intensity_exercises'], 1);
-      expect(result['independent_intensity_distribution']['متوسط'], 0);
+      final distribution = result['independent_intensity_distribution'] as Map<String, int>;
+      expect(distribution['متوسط'], 0);
       expect(result['intensity_source_status'], 'no_independent_intensity_data');
     });
 

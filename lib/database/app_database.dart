@@ -3561,6 +3561,27 @@ class AppDatabase {
         inserted++;
       }
     });
+
+    // Resolve the exact catalog link after all idempotent inserts as well.
+    // This covers databases where the dose row existed before the catalog row.
+    final finalWristRollerRows = await db.query(
+      'exercise_library',
+      columns: ['id'],
+      where: 'catalog_key = ?',
+      whereArgs: ['WAC-EX-059'],
+      limit: 1,
+    );
+    if (finalWristRollerRows.isNotEmpty) {
+      await db.update(
+        'exercise_dose_evidence',
+        {
+          'exercise_id': finalWristRollerRows.single['id'],
+          'updated_at': now,
+        },
+        where: "evidence_key = ? AND exercise_id IS NULL AND review_status = 'pending_scientific_review' AND coach_approval_status = 'pending_coach_review'",
+        whereArgs: ['aydin_2023:WAC-EX-059'],
+      );
+    }
     return inserted;
   }
 

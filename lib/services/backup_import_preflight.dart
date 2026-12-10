@@ -41,6 +41,7 @@ class BackupImportPreflight {
     _ForeignKey('training_program_athletes', 'athlete_id', 'athletes'),
     _ForeignKey('program_athlete_objectives', 'program_id', 'training_programs'),
     _ForeignKey('program_athlete_objectives', 'athlete_id', 'athletes'),
+    _ForeignKey('athlete_development_target_reviews', 'athlete_id', 'athletes'),
     _ForeignKey('program_test_records', 'program_id', 'training_programs'),
     _ForeignKey('program_test_records', 'athlete_id', 'athletes'),
     _ForeignKey('training_sessions', 'program_id', 'training_programs'),

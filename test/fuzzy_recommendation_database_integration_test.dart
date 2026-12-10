@@ -118,6 +118,33 @@ void main() {
     expect(historyAfter.single['coach_note'], contains('مراجعة المدرب'));
     expect(historyAfter.single['rule_trace_json'], traceJson);
 
+    await appDatabase.saveDevelopmentTargetReview(
+      athleteId: athleteId,
+      targetName: 'تطوير مهارة الهجوم',
+      source: 'تحليل وصفي',
+      rationale: 'مؤشر للمراجعة فقط',
+      status: 'approved',
+      coachNote: 'اعتماد المدرب',
+    );
+    final targetBackup = jsonDecode(await appDatabase.exportBackupJson())
+        as Map<String, dynamic>;
+    final exportedTargets =
+        targetBackup['athlete_development_target_reviews'] as List<dynamic>;
+    expect(exportedTargets, hasLength(1));
+    await appDatabase.importBackupJson(jsonEncode(targetBackup));
+    final restoredTargets =
+        await appDatabase.getDevelopmentTargetReviews(athleteId);
+    expect(restoredTargets, hasLength(1));
+    expect(restoredTargets.single['status'], 'approved');
+    final importedObjectives =
+        await appDatabase.importApprovedDevelopmentTargetsToProgram(programId);
+    expect(importedObjectives, 1);
+    final programObjectives =
+        await appDatabase.getProgramAthleteObjectives(programId);
+    expect(programObjectives, hasLength(1));
+    expect(programObjectives.single['capacity_name'], 'تطوير مهارة الهجوم');
+    expect(programObjectives.single['selection_source'], 'coach_review');
+
     final stored = await db.query(
       'fuzzy_recommendation_decisions',
       where: 'id = ?',

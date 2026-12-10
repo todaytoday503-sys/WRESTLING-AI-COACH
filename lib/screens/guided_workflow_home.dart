@@ -6,6 +6,7 @@ import 'athletes_screen.dart';
 import 'athlete_assessment_screen.dart';
 import 'tests_screen.dart';
 import 'skills_screen.dart';
+import 'development_targets_review_screen.dart';
 import 'training_screen.dart';
 import 'athlete_response_screen.dart';
 import 'training_monitoring_screen.dart';
@@ -276,7 +277,7 @@ class _GuidedWorkflowHomeState extends State<GuidedWorkflowHome> {
           onOpenPhysical: () => _open(const TestsScreen()),
           onOpenSkills: () => _open(const SkillsScreen()),
           onReviewResults: () => _open(const AthleteAssessmentScreen()),
-          onReviewTargets: () => _open(const TrainingScreen()),
+          onReviewTargets: () => _open(const DevelopmentTargetsReviewScreen()),
         );
       case 2:
         return _StepPanel(

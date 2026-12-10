@@ -57,4 +57,50 @@ void main() {
       expect(week(6)[5], 'راحة إيجابية');
     });
   });
+
+    test('guided mode offers a separated two-high-session pattern when schedule permits', () {
+      expect(
+        TrainingIntensityPattern.weekPattern(
+          mode: 'موجّه',
+          higherIntensity: 'أقل من الأقصى',
+          lowerIntensity: 'متوسط',
+          sessionsPerWeek: 5,
+          phase: 'الإعداد الخاص',
+          guidedPattern: 'مرتفعان منفصلان',
+        ),
+        ['متوسط', 'أقل من الأقصى', 'متوسط', 'أقل من الأقصى', 'راحة إيجابية'],
+      );
+    });
+
+    test('manual mode preserves coach choices separately for each week', () {
+      final result = TrainingIntensityPattern.weekPattern(
+        mode: 'يدوي',
+        higherIntensity: 'أقل من الأقصى',
+        lowerIntensity: 'متوسط',
+        sessionsPerWeek: 3,
+        phase: 'الإعداد العام',
+        weekNumber: 2,
+        manualIntensities: const {'2-0': 'خفيف', '2-1': 'أقصى'},
+      );
+      expect(result, ['خفيف', 'أقصى', 'راحة إيجابية']);
+    });
+
+    test('automatic mode remains the default-equivalent baseline', () {
+      final automatic = TrainingIntensityPattern.weekPattern(
+        mode: 'تلقائي ذكي',
+        higherIntensity: 'أقل من الأقصى',
+        lowerIntensity: 'متوسط',
+        sessionsPerWeek: 3,
+        phase: 'الإعداد العام',
+      );
+      expect(automatic, week(3));
+    });
+
+    test('manual pattern warnings identify consecutive high-load units', () {
+      final warnings = TrainingIntensityPattern.validateWeek(
+        ['أقل من الأقصى', 'أقصى', 'راحة إيجابية'],
+      );
+      expect(warnings, isNotEmpty);
+      expect(warnings.first, contains('متتاليتان'));
+    });
 }

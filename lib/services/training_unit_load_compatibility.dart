@@ -12,6 +12,7 @@ class TrainingUnitLoadCompatibility {
     final target = _normalizeTarget(targetIntensity);
     var independent = 0;
     var inherited = 0;
+    var eligibilityAdjusted = 0;
     var missing = 0;
     var nonComparable = 0;
     var matched = 0;
@@ -37,8 +38,12 @@ class TrainingUnitLoadCompatibility {
         continue;
       }
       final dose = doses[id]!;
-      if (dose['dose_intensity_source']?.toString() !=
-          'library_recorded_intensity') {
+      final intensitySource = dose['dose_intensity_source']?.toString();
+      if (intensitySource == 'eligibility_adjusted_library_intensity') {
+        eligibilityAdjusted++;
+        continue;
+      }
+      if (intensitySource != 'library_recorded_intensity') {
         inherited++;
         continue;
       }
@@ -72,7 +77,7 @@ class TrainingUnitLoadCompatibility {
     final total = exercises.length;
     final allPhysical = total > 0 && nonComparable == 0;
     final allIndependent = allPhysical && missing == 0 && inherited == 0 &&
-        independent == total;
+        eligibilityAdjusted == 0 && independent == total;
     final derivedUnitIntensity = allIndependent
         ? physicalComponentIntensity
         : null;
@@ -83,7 +88,7 @@ class TrainingUnitLoadCompatibility {
             : nonComparable > 0
                 ? 'تحقق جزئي — تضم الوحدة تدريبات بدنية ومهارية/تكتيكية بمقاييس شدة مختلفة؛ لا يصح اختزالها في متوسط نسبة واحدة'
                 : independent == 0
-                    ? 'غير قابل للتحقق المستقل — شدات التدريبات البدنية موروثة من هدف الوحدة أو غير محددة'
+                    ? 'غير قابل للتحقق المستقل — شدات التدريبات البدنية موروثة أو معدلة وفق الأهلية أو غير محددة'
                     : !allIndependent
                         ? 'تحقق جزئي — لم تُسجل شدة مستقلة لكل التدريبات البدنية'
                         : physicalComponentIntensity == null
@@ -99,6 +104,9 @@ class TrainingUnitLoadCompatibility {
     }
     if (inherited > 0) {
       reasons.add('تدريبات بدنية استخدمت هدف شدة الوحدة بدل شدة مستقلة: $inherited؛ لا تدخل في اشتقاق المكون البدني.');
+    }
+    if (eligibilityAdjusted > 0) {
+      reasons.add('تدريبات بدنية خُفضت أو عُدلت شدتها بسبب قيود أهلية اللاعب: $eligibilityAdjusted؛ لا تدخل في اشتقاق الشدة المستقلة.');
     }
     if (missing > 0) {
       reasons.add('توجد $missing جرعة بدنية غير متاحة؛ يلزم استكمالها قبل الاعتماد.');
@@ -122,6 +130,7 @@ class TrainingUnitLoadCompatibility {
       'total_exercises': total,
       'independent_intensity_exercises': independent,
       'inherited_intensity_exercises': inherited,
+      'eligibility_adjusted_intensity_exercises': eligibilityAdjusted,
       'non_comparable_intensity_exercises': nonComparable,
       'matched_exercises': matched,
       'mismatched_exercises': mismatched,

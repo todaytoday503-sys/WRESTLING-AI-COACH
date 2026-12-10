@@ -107,6 +107,13 @@ class WrestlingLoadDosageEngine {
 
     final isWarmup = section == 'الإحماء';
     final isCooldown = section == 'التهدئة';
+    final isPercentageBasedExercise = const {
+      'قدرات بدنية عامة',
+      'قدرات بدنية خاصة',
+    }.contains(category);
+    if (!isWarmup && !isCooldown && !isPercentageBasedExercise) {
+      intensity = _qualitativeIntensityLabel(effectiveIntensity);
+    }
     // The coach-selected method governs the main section only. Warm-up and
     // cool-down retain their own low-load physiological purpose.
     if (!isWarmup && !isCooldown) {
@@ -317,6 +324,24 @@ class WrestlingLoadDosageEngine {
       }
     }
     return null;
+  }
+
+  static String _qualitativeIntensityLabel(String intensity) {
+    if (intensity == 'أقصى' || intensity == 'قصوى') {
+      return 'جهد تنفيذ مرتفع جدًا مقترح نوعيًا؛ لا يُحوّل إلى نسبة مئوية';
+    }
+    if (intensity == 'أقل من الأقصى' || intensity == 'عالي' ||
+        intensity == 'مرتفعة') {
+      return 'جهد تنفيذ مرتفع مقترح نوعيًا؛ لا يُحوّل إلى نسبة مئوية';
+    }
+    if (intensity == 'متوسط' || intensity == 'متوسطة') {
+      return 'جهد تنفيذ متوسط مقترح نوعيًا؛ لا يُحوّل إلى نسبة مئوية';
+    }
+    if (intensity == 'خفيف' || intensity == 'منخفض' ||
+        intensity == 'منخفضة') {
+      return 'جهد تنفيذ منخفض مقترح نوعيًا؛ لا يُحوّل إلى نسبة مئوية';
+    }
+    return 'جهد استشفائي منخفض جدًا مقترح نوعيًا؛ لا يُحوّل إلى نسبة مئوية';
   }
 
   static String _methodNote(String method) {

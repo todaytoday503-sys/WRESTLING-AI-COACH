@@ -24,12 +24,12 @@ void main() {
     final evidenceCount = sqflite.Sqflite.firstIntValue(
       await db.rawQuery('SELECT COUNT(*) FROM exercise_dose_evidence'),
     );
-    expect(evidenceCount, 37); // Prior 28 records + eight exact Sadullaevich catalog matches + one unlinked depth-jump candidate.
+    expect(evidenceCount, 44); // Prior 37 records + seven unlinked Vasilescu strength candidates.
 
     final sourceCount = sqflite.Sqflite.firstIntValue(
       await db.rawQuery('SELECT COUNT(*) FROM exercise_evidence_sources'),
     );
-    expect(sourceCount, 15); // Prior 13 sources + Tural and Sadullaevich; Machaidze is enriched in place.
+    expect(sourceCount, 22); // Prior 15 sources + seven full-text strength, coordination and skill studies.
 
     final cadetFreestyle = await db.query(
       'exercise_dose_evidence',
@@ -247,6 +247,80 @@ void main() {
     expect(machaidzeFullTextSource, hasLength(1));
     expect(machaidzeFullTextSource.single['metadata_json'], contains('3–5 min rest'));
     expect(machaidzeFullTextSource.single['metadata_json'], contains('assessment tests'));
+
+
+    final vasilescuStrengthRows = await db.query(
+      'exercise_dose_evidence',
+      where: 'source_id = ?',
+      whereArgs: ['doi:10.29081/gsjesh.2023.24.2.03'],
+    );
+    expect(vasilescuStrengthRows, hasLength(7));
+    expect(vasilescuStrengthRows.every((row) =>
+      row['exercise_id'] == null &&
+      row['age_group'] == 'غير محدد' &&
+      row['age_min'] == 16 &&
+      row['age_max'] == 18 &&
+      row['sex'] == 'غير محدد' &&
+      row['wrestling_style'] == 'غير محدد' &&
+      row['sample_size'] == 18 &&
+      row['frequency_per_week'] == 3 &&
+      row['session_duration_seconds'] == 2400 &&
+      row['review_status'] == 'pending_scientific_review' &&
+      row['coach_approval_status'] == 'pending_coach_review'), isTrue);
+    final plankCandidate = vasilescuStrengthRows.singleWhere(
+      (row) => row['evidence_key'] == 'vasilescu_2023_strength_candidate:fitness-ball-plank',
+    );
+    expect(plankCandidate['work_seconds'], 60);
+    expect(plankCandidate['sets'], isNull);
+    expect(plankCandidate['rest_between_sets_seconds'], isNull);
+    final deadliftCandidate = vasilescuStrengthRows.singleWhere(
+      (row) => row['evidence_key'] == 'vasilescu_2023_strength_candidate:barbell-deadlift',
+    );
+    expect(deadliftCandidate['sets'], 4);
+    expect(deadliftCandidate['reps'], '10');
+    expect(deadliftCandidate['rest_between_sets_seconds'], 60);
+    expect(deadliftCandidate['intervention_weeks'], isNull);
+
+    final coordinationSource = await db.query(
+      'exercise_evidence_sources',
+      where: 'source_id = ?', whereArgs: ['doi:10.33607/BJSHS.V3I70.484'], limit: 1,
+    );
+    expect(coordinationSource, hasLength(1));
+    expect(coordinationSource.single['metadata_json'], contains('84 sessions'));
+    expect(coordinationSource.single['metadata_json'], contains('180 minutes per examined coordination ability'));
+    final adamenkoSource = await db.query(
+      'exercise_evidence_sources',
+      where: 'source_id = ?', whereArgs: ['doi:10.24195/olympicus/2025-3.2'], limit: 1,
+    );
+    expect(adamenkoSource, hasLength(1));
+    expect(adamenkoSource.single['metadata_json'], contains('Two academic hours per session'));
+    final eyeTrackingSource = await db.query(
+      'exercise_evidence_sources',
+      where: 'source_id = ?', whereArgs: ['doi:10.52188/ijpess.v5i4.1473'], limit: 1,
+    );
+    expect(eyeTrackingSource, hasLength(1));
+    expect(eyeTrackingSource.single['metadata_json'], contains('90 minutes/session'));
+    expect(eyeTrackingSource.single['metadata_json'], contains('Not separately quantified'));
+    final gameBasedSource = await db.query(
+      'exercise_evidence_sources',
+      where: 'source_id = ?', whereArgs: ['doi:10.15314/tsed.1743497'], limit: 1,
+    );
+    expect(gameBasedSource, hasLength(1));
+    expect(gameBasedSource.single['metadata_json'], contains('capture the flag'));
+    expect(gameBasedSource.single['metadata_json'], contains('approximately 60 min/session'));
+    final takedownSkillSource = await db.query(
+      'exercise_evidence_sources',
+      where: 'source_id = ?', whereArgs: ['doi:10.18662/rrem/15.4/796'], limit: 1,
+    );
+    expect(takedownSkillSource, hasLength(1));
+    expect(takedownSkillSource.single['metadata_json'], contains('six instructional sessions'));
+    final arabicYouthSource = await db.query(
+      'exercise_evidence_sources',
+      where: 'source_id = ?', whereArgs: ['doi:10.31185/wjoss.536'], limit: 1,
+    );
+    expect(arabicYouthSource, hasLength(1));
+    expect(arabicYouthSource.single['metadata_json'], contains('2.591 years'));
+    expect(arabicYouthSource.single['metadata_json'], contains('Not reported: weekly frequency'));
 
     final linkedExercises = await db.query(
       'exercise_library',

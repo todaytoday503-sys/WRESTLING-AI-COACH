@@ -13,6 +13,7 @@ import 'training_load_screen.dart';
 import 'progress_screen.dart';
 import 'reports_screen.dart';
 import 'team_reports_screen.dart';
+import 'guided_workflow_home.dart';
 
 /// واجهتان تشغيليتان فوق التطبيق نفسه وقاعدة البيانات نفسها.
 /// لا تنشئ هذه الطبقة أي قاعدة بيانات أو سجلات تدريبية موازية.
@@ -95,7 +96,7 @@ class _HomeModeShellState extends State<HomeModeShell> {
       );
     }
 
-    return _GuidedHome(
+    return GuidedWorkflowHome(
       onAdvanced: () => _setMode(_advanced),
       onOpen: _open,
     );

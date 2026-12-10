@@ -30,7 +30,6 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
   DateTime _start = DateTime.now();
   String _ageGroup = 'ناشئين';
   String _style = 'حرة';
-  String _intensityPattern = '1:1';
   String _higherIntensity = 'أقل من الأقصى';
   String _lowerIntensity = 'متوسط';
   String _trainingMethod = 'فتري منخفض الشدة';
@@ -970,29 +969,23 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           if (!date.isBefore(endDate)) continue;
           phaseSeconds[phase] = (phaseSeconds[phase] ?? 0) + minutes * 60;
           final sessionNumber = week * sessionsPerWeek + day;
-          // A recovery week follows each three-week loading block.
-          // The book recommends periodic active recovery but notes variation
-          // in its exact timing; this implementation uses a transparent
-          // four-week default cycle for coach review.
-          final isRecoveryWeek = (week + 1) % 4 == 0;
-          // If the coach selects maximum as the upper band, progress to it
-          // only in the final third of the plan; earlier blocks remain below
-          // maximum. The selected athletes must all be advanced juniors.
+          // Maximum intensity is introduced only in the final third when
+          // the coach selected it and all selected athletes passed eligibility.
+          // This progression is a conservative software guard, not a book-mandated
+          // percentage schedule; the coach must review readiness and dosage.
           final higherBandForWeek = _higherIntensity == 'أقصى' &&
                   week >= (totalWeeks * 2 / 3).ceil()
               ? 'أقصى'
               : _higherIntensity == 'أقصى'
                   ? 'أقل من الأقصى'
                   : _higherIntensity;
-          final unitIntensity = isRecoveryWeek
-              ? (day == 0 ? 'خفيف' : 'راحة إيجابية')
-              : TrainingIntensityPattern.intensityFor(
-                  pattern: _intensityPattern,
-                  higherIntensity: higherBandForWeek,
-                  lowerIntensity: _lowerIntensity,
-                  unitIndex: sessionNumber,
-                  phase: phase,
-                );
+          final unitIntensity = TrainingIntensityPattern.intensityFor(
+            higherIntensity: higherBandForWeek,
+            lowerIntensity: _lowerIntensity,
+            unitIndex: day,
+            sessionsPerWeek: sessionsPerWeek,
+            phase: phase,
+          );
           final baseObjective = _unitObjective(unitTemplate, phase, sessionNumber);
           final objective = weekFocus.isEmpty
               ? baseObjective
@@ -1477,18 +1470,14 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             onChanged: _busy ? null : (v) => setState(() => _style = v ?? _style),
           ),
           const SizedBox(height: 10),
-          DropdownButtonFormField<String>(
-            value: _intensityPattern,
-            decoration: const InputDecoration(
-              labelText: 'نمط توزيع شدة الوحدات',
-              helperText: 'الرقم الأيسر للوحدات متوسطة/منخفضة، والأيمن للوحدات عالية/أقصى.',
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(12),
+              child: Text(
+                'تشكيل الحمل الأسبوعي متموج تلقائيًا وفق عدد الوحدات: يتناوب الحمل الأقل والمرتفع، ولا تُدرج وحدتان مرتفعتان متتاليتان، وتُخصص آخر وحدة للاستشفاء الإيجابي عندما يسمح عدد الوحدات بذلك. لا يُفرض حمل مرتفع في الأسابيع ذات وحدة أو وحدتين فقط.',
+              ),
             ),
-            items: const ['1:1', '1:2', '1:3', '2:1']
-                .map((v) => DropdownMenuItem(value: v, child: Text(v)))
-                .toList(),
-            onChanged: _busy ? null : (v) => setState(() => _intensityPattern = v ?? _intensityPattern),
           ),
-          const SizedBox(height: 8),
           DropdownButtonFormField<String>(
             value: _higherIntensity,
             decoration: const InputDecoration(labelText: 'شدة مجموعة الوحدات الأعلى'),
@@ -1509,7 +1498,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           const Padding(
             padding: EdgeInsets.only(top: 6),
             child: Text(
-              'يبدأ نمط التموج بالوحدات الأقل ثم الأعلى وفق النسبة المختارة. بعد كل 3 أسابيع تحميل، يخصص الأسبوع الرابع للاستشفاء (خفيف ثم راحة إيجابية). وعند اختيار الأقصى للاعبين المتقدمين، يبدأ إدخاله في الثلث الأخير من البرنامج بعد التدرج بالحمل الأقل من الأقصى. درجات الكتاب: أقصى 90–100%، أقل من الأقصى 75–90%، متوسط 50–أقل من 75%، خفيف 35–50%، راحة إيجابية أقل من 30%. النسب تصنيف عام وليست وصفة موحدة لكل تدريبات المصارعة.',
+              'يُشكّل الحمل أسبوعيًا بصورة متموجة: لا تتوالى وحدتان مرتفعتا الحمل، وتُدرج الراحة الإيجابية في نهاية الأسبوع التدريبي متى سمح عدد الوحدات. يتغير الحجم والشدة والراحة وفق الفترة التدريبية والفئة ومستوى المصارع ونتائج المتابعة. عند اختيار الأقصى، لا يُدرج إلا بعد التدرج وبشرط أهلية اللاعبين ومراجعة المدرب. درجات الكتاب: أقصى 90–100%، أقل من الأقصى 75–90%، متوسط 50–أقل من 75%، خفيف 35–50%، راحة إيجابية أقل من 30%. هذه تصنيفات عامة وليست وصفة جرعات موحدة للمصارعة.',
               style: TextStyle(fontSize: 12, color: Colors.blueGrey),
             ),
           ),

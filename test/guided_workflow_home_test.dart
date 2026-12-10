@@ -54,6 +54,11 @@ void main() {
     await tester.tap(secondStep);
     await tester.pumpAndSettle();
     expect(find.text('02'), findsOneWidget);
+    expect(find.text('القياسات الجسمية والبيانات الأساسية'), findsOneWidget);
+    expect(find.text('الاختبارات البدنية'), findsOneWidget);
+    expect(find.text('الاختبارات والتقييمات المهارية'), findsOneWidget);
+    expect(find.text('مراجعة نتائج التقييم'), findsOneWidget);
+    expect(find.text('مراجعة عناصر التطوير المستهدفة'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();

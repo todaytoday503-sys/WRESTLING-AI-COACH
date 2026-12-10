@@ -5,6 +5,7 @@ import 'teams_screen.dart';
 import 'athletes_screen.dart';
 import 'athlete_assessment_screen.dart';
 import 'tests_screen.dart';
+import 'skills_screen.dart';
 import 'training_screen.dart';
 import 'athlete_response_screen.dart';
 import 'training_monitoring_screen.dart';
@@ -270,18 +271,12 @@ class _GuidedWorkflowHomeState extends State<GuidedWorkflowHome> {
           tip: 'يمكنك العودة إلى هذه الخطوة لتحديث بيانات الفريق أو إضافة مصارع جديد.',
         );
       case 1:
-        return _StepPanel(
-          number: '02',
-          title: 'التقييم والاختبارات وتحديد التطوير',
-          description:
-              'سجّل القياسات والاختبارات البدنية والمهارية، ثم راجع النتائج وحدد عناصر التطوير التي ستبني عليها البرنامج. لا توجد خطوة تقييم مكررة.',
-          icon: Icons.fact_check_rounded,
-          color: const Color(0xFF7656C8),
-          primaryLabel: 'التقييم الشامل',
-          onPrimary: () => _open(const AthleteAssessmentScreen()),
-          secondaryLabel: 'تسجيل الاختبارات',
-          onSecondary: () => _open(const TestsScreen()),
-          tip: 'راجع صحة النتائج أولاً؛ لا تعتبر أي عنصر ضعيفاً أو مستهدفاً قبل مراجعة المدرب واعتماده.',
+        return _AssessmentWorkflowPanel(
+          onOpenAthletes: () => _open(const AthletesScreen()),
+          onOpenPhysical: () => _open(const TestsScreen()),
+          onOpenSkills: () => _open(const SkillsScreen()),
+          onReviewResults: () => _open(const AthleteAssessmentScreen()),
+          onReviewTargets: () => _open(const TrainingScreen()),
         );
       case 2:
         return _StepPanel(
@@ -467,6 +462,122 @@ class _StepPanel extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _AssessmentWorkflowPanel extends StatelessWidget {
+  final VoidCallback onOpenAthletes;
+  final VoidCallback onOpenPhysical;
+  final VoidCallback onOpenSkills;
+  final VoidCallback onReviewResults;
+  final VoidCallback onReviewTargets;
+
+  const _AssessmentWorkflowPanel({
+    required this.onOpenAthletes,
+    required this.onOpenPhysical,
+    required this.onOpenSkills,
+    required this.onReviewResults,
+    required this.onReviewTargets,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    const items = <(String, String, IconData, Color)>[
+      ('القياسات الجسمية والبيانات الأساسية',
+       'العمر، الطول، الوزن، العمر التدريبي، والنضج البيولوجي عند توافره.',
+       Icons.straighten_rounded, Color(0xFF287A9B)),
+      ('الاختبارات البدنية',
+       'القدرات البدنية العامة والخاصة بالمصارعة وفق الاختبارات المتاحة.',
+       Icons.fitness_center_rounded, Color(0xFF287A9B)),
+      ('الاختبارات والتقييمات المهارية',
+       'تقييم القدرات الهجومية والدفاعية والتكتيكية في المصارعة.',
+       Icons.sports_martial_arts_rounded, Color(0xFF7656C8)),
+      ('مراجعة نتائج التقييم',
+       'عرض النتائج المسجلة ومراجعة اكتمالها واتجاه التغير دون إصدار حكم معياري غير موثق.',
+       Icons.fact_check_rounded, Color(0xFF477A69)),
+      ('مراجعة عناصر التطوير المستهدفة',
+       'تُراجع العناصر المقترحة وتُعتمد أو تُعدّل قبل استخدامها في تخطيط البرنامج.',
+       Icons.flag_circle_rounded, Color(0xFFE18A28)),
+    ];
+
+    final actions = [
+      onOpenAthletes,
+      onOpenPhysical,
+      onOpenSkills,
+      onReviewResults,
+      onReviewTargets,
+    ];
+
+    return Card(
+      elevation: 0,
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: const BorderSide(color: Color(0xFFE2E9F1)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('02 — التقييم وتحديد عناصر التطوير',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900,
+                color: Color(0xFF14243A))),
+            const SizedBox(height: 7),
+            const Text(
+              'اتبع الترتيب التالي. كل شاشة تحفظ في سجل المصارع نفسه، ويمكنك الرجوع إليها من الوضع المتقدم دون إعادة إدخال البيانات.',
+              style: TextStyle(color: Color(0xFF66758A), height: 1.65, fontSize: 12),
+            ),
+            const SizedBox(height: 12),
+            ...List.generate(items.length, (index) {
+              final item = items[index];
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 9),
+                child: Material(
+                  color: const Color(0xFFF8FAFD),
+                  borderRadius: BorderRadius.circular(14),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: actions[index],
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            backgroundColor: item.$4.withValues(alpha: .12),
+                            child: Text('${index + 1}',
+                              style: TextStyle(color: item.$4, fontWeight: FontWeight.w900)),
+                          ),
+                          const SizedBox(width: 10),
+                          Icon(item.$3, color: item.$4, size: 22),
+                          const SizedBox(width: 10),
+                          Expanded(child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(item.$1, style: const TextStyle(
+                                fontWeight: FontWeight.w800, color: Color(0xFF24364B))),
+                              const SizedBox(height: 3),
+                              Text(item.$2, style: const TextStyle(
+                                color: Color(0xFF718096), fontSize: 11, height: 1.5)),
+                            ],
+                          )),
+                          const Icon(Icons.chevron_left_rounded, color: Color(0xFF8290A2)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }),
+            const SizedBox(height: 4),
+            const Text(
+              'تنبيه: اقتراحات التطوير لا تُعتمد تلقائيًا. تظل بحاجة إلى مراجعة المدرب، ولا ينبغي أن تتحول إلى أهداف برنامج معتمدة قبل موافقته.',
+              style: TextStyle(color: Color(0xFF8A5B1A), fontSize: 11, height: 1.6),
+            ),
+          ],
+        ),
       ),
     );
   }

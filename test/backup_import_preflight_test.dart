@@ -100,6 +100,28 @@ void main() {
       );
     });
 
+    test('rejects development target reviews linked to a missing athlete', () {
+      final backup = _validBackup()
+        ..['athlete_development_target_reviews'] = [
+          {'id': 110, 'athlete_id': 999, 'target_name': 'تطوير الهجوم'},
+        ];
+      expect(
+        () => BackupImportPreflight.validate(jsonEncode(backup)),
+        throwsFormatException,
+      );
+    });
+
+    test('accepts development target reviews linked to an existing athlete', () {
+      final backup = _validBackup()
+        ..['athlete_development_target_reviews'] = [
+          {'id': 110, 'athlete_id': 10, 'target_name': 'تطوير الهجوم'},
+        ];
+      expect(
+        () => BackupImportPreflight.validate(jsonEncode(backup)),
+        returnsNormally,
+      );
+    });
+
     test('accepts coach decisions linked to the same athlete-session load', () {
       final backup = _validBackup()
         ..['training_load_records'] = [

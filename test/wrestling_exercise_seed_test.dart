@@ -34,7 +34,7 @@ void main() {
     final retainedAdaptation = entries.firstWhere((entry) =>
       entry['catalog_key'] == 'WAC-EX-219');
     expect(retainedAdaptation['evidence_class'], 'coach_adaptation');
-    expect(retainedAdaptation['dose_evidence_class'], isNull);
+    expect(retainedAdaptation['dose_evidence_class'], 'not_established');
     expect(retainedAdaptation['dose_basis'], 'not_reported');
   });
 }

@@ -54,6 +54,24 @@ void main() {
       expect(result['intensity_source_status'], 'no_independent_intensity_data');
     });
 
+    test('tracks eligibility-adjusted intensity separately from unit fallback', () {
+      final result = TrainingUnitLoadAnalyzer.analyze(
+        exercises: const [{'id': 2, 'category': 'قدرات بدنية خاصة'}],
+        doses: const {
+          2: {
+            'sets': 2,
+            'work_seconds': 30,
+            'intensity': 'أقل من الأقصى مقترح (75–90%)',
+            'dose_intensity_source': 'eligibility_adjusted_library_intensity',
+          },
+        },
+      );
+      expect(result['independent_intensity_exercises'], 0);
+      expect(result['inherited_intensity_exercises'], 0);
+      expect(result['eligibility_adjusted_intensity_exercises'], 1);
+      expect(result['independent_weighted_exercise_intensity_percent'], isNull);
+    });
+
     test('does not fabricate a profile when no valid doses exist', () {
       final result = TrainingUnitLoadAnalyzer.analyze(
         exercises: const [{'id': 9, 'category': 'قدرات بدنية خاصة'}],

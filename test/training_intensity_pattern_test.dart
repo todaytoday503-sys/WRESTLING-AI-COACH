@@ -27,12 +27,22 @@ void main() {
       }
     });
 
-    test('five-session week allows two separated high sessions then recovery', () {
-      expect(week(5), ['متوسط', 'أقل من الأقصى', 'متوسط', 'أقل من الأقصى', 'راحة إيجابية']);
+    test('general preparation uses one high session in a five-session week', () {
+      expect(week(5), ['متوسط', 'أقل من الأقصى', 'متوسط', 'متوسط', 'راحة إيجابية']);
+    });
+
+    test('special preparation may use two separated high sessions then recovery', () {
+      expect(week(5, phase: 'الإعداد الخاص'),
+          ['متوسط', 'أقل من الأقصى', 'متوسط', 'أقل من الأقصى', 'راحة إيجابية']);
+    });
+
+    test('transitional phase avoids high-load sessions', () {
+      expect(week(4, phase: 'المرحلة الانتقالية'),
+          ['خفيف', 'متوسط', 'متوسط', 'راحة إيجابية']);
     });
 
     test('selected maximum remains maximum only at high-load positions', () {
-      expect(week(5, high: 'أقصى'),
+      expect(week(5, phase: 'الإعداد الخاص', high: 'أقصى'),
           ['متوسط', 'أقصى', 'متوسط', 'أقصى', 'راحة إيجابية']);
     });
 

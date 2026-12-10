@@ -60,4 +60,64 @@ class TrainingIntensityPattern {
         return low;
     }
   }
+
+  /// Builds a weekly pattern for the coach-selected control mode.
+  static List<String> weekPattern({
+    required String mode,
+    required String higherIntensity,
+    required String lowerIntensity,
+    required int sessionsPerWeek,
+    required String phase,
+    String guidedPattern = 'تموج تلقائي',
+    Map<int, String> manualIntensities = const <int, String>{},
+  }) {
+    final automatic = List<String>.generate(
+      sessionsPerWeek,
+      (index) => intensityFor(
+        higherIntensity: higherIntensity,
+        lowerIntensity: lowerIntensity,
+        unitIndex: index,
+        sessionsPerWeek: sessionsPerWeek,
+        phase: phase,
+      ),
+    );
+    if (mode == 'تلقائي ذكي') return automatic;
+    if (mode == 'موجّه') {
+      if (guidedPattern == 'مرتفعان منفصلان' && sessionsPerWeek >= 5 &&
+          phase != 'المرحلة الانتقالية') {
+        return List<String>.generate(sessionsPerWeek, (index) {
+          if (index == sessionsPerWeek - 1) return 'راحة إيجابية';
+          if (index == 1 || index == 3) return higherIntensity == 'عالي' ? 'أقل من الأقصى' : higherIntensity;
+          if (index == 0 || index == 2) return lowerIntensity == 'منخفض' ? 'خفيف' : lowerIntensity;
+          return 'خفيف';
+        });
+      }
+      return automatic;
+    }
+    if (mode == 'يدوي') {
+      return List<String>.generate(
+        sessionsPerWeek,
+        (index) => manualIntensities[index] ?? automatic[index],
+      );
+    }
+    throw ArgumentError.value(mode, 'mode');
+  }
+
+  /// Reports potentially conflicting coach-authored load sequences.
+  static List<String> validateWeek(List<String> pattern) {
+    final warnings = <String>[];
+    for (var i = 1; i < pattern.length; i++) {
+      final previousHigh = pattern[i - 1] == 'أقل من الأقصى' || pattern[i - 1] == 'أقصى';
+      final currentHigh = pattern[i] == 'أقل من الأقصى' || pattern[i] == 'أقصى';
+      if (previousHigh && currentHigh) {
+        warnings.add('الوحدتان ${i} و${i + 1} مرتفعتا الحمل ومتتاليتان؛ راجع التوزيع والاستشفاء.');
+      }
+    }
+    if (pattern.isNotEmpty && pattern.last != 'راحة إيجابية' &&
+        pattern.last != 'خفيف') {
+      warnings.add('الوحدة الأخيرة ليست خفيفة أو استشفاءً إيجابيًا؛ راجع ملاءمة نهاية الأسبوع.');
+    }
+    return warnings;
+  }
+
 }

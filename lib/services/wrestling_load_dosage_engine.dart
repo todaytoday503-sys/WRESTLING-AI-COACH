@@ -119,9 +119,24 @@ class WrestlingLoadDosageEngine {
           break;
       }
     }
+    final isLightLoad = unitIntensity == 'خفيف' ||
+        unitIntensity == 'منخفض' || unitIntensity == 'منخفضة';
+    final isActiveRecovery = unitIntensity == 'راحة إيجابية';
     if (!isWarmup && !isCooldown && trainingMethod != 'مستمر' &&
         (isBeginners || (averageExperienceYears != null && averageExperienceYears < 1))) {
       preferredSets = 2;
+    }
+    // Reduce the dose during the lower grades of the planned recovery wave.
+    // These are transparent scheduling adjustments, not published wrestling doses.
+    if (!isWarmup && !isCooldown && isLightLoad) {
+      preferredSets = 2;
+      preferredReps = 1;
+      preferredRest = 45;
+    }
+    if (!isWarmup && !isCooldown && isActiveRecovery) {
+      preferredSets = 1;
+      preferredReps = 1;
+      preferredRest = 0;
     }
     if (isWarmup) {
       preferredSets = 2;
@@ -138,18 +153,18 @@ class WrestlingLoadDosageEngine {
     // Find an exact integer-second prescription. Rest between sets is counted
     // only between sets (sets - 1). Inter-repetition rest is explicitly zero
     // in this proposal; it is not silently omitted from the arithmetic.
-    final restOptions = isCooldown
+    final restOptions = (isCooldown || isActiveRecovery)
         ? <int>[0]
         : isWarmup
             ? <int>[preferredRest, 10, 5, 0]
             : <int>[preferredRest, 60, 45, 30, 20, 10, 0];
-    final minimumSets = !isWarmup && !isCooldown &&
+    final minimumSets = !isWarmup && !isCooldown && !isActiveRecovery &&
             trainingMethod != 'مستمر'
         ? 2
         : 1;
     for (var sets = preferredSets; sets >= minimumSets; sets--) {
       List<int> rests;
-      if (isWarmup || isCooldown || trainingMethod == 'مستمر') {
+      if (isWarmup || isCooldown || isActiveRecovery || trainingMethod == 'مستمر') {
         rests = sets == 1 ? <int>[0] : restOptions;
       } else {
         final maxRest = (timeBudgetSeconds / (sets - 1)).floor();
@@ -186,7 +201,7 @@ class WrestlingLoadDosageEngine {
         if (activeBudget <= 0 || activeBudget % sets != 0) continue;
         final workPerSet = activeBudget ~/ sets;
         if (workPerSet < 8) continue;
-        if (!isWarmup && !isCooldown && trainingMethod != 'مستمر') {
+        if (!isWarmup && !isCooldown && !isLightLoad && !isActiveRecovery && trainingMethod != 'مستمر') {
           final ratio = restBetweenSets / workPerSet;
           final validRatio = switch (trainingMethod) {
             'فتري منخفض الشدة' => ratio >= 0.5 && ratio <= 1.0,

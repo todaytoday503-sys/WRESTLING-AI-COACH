@@ -3588,6 +3588,13 @@ class AppDatabase {
     ''', args);
   }
 
+  Future<List<Map<String, Object?>>> getExerciseEvidenceSources() async {
+    return (await database).query(
+      'exercise_evidence_sources',
+      orderBy: 'year DESC, title COLLATE NOCASE ASC',
+    );
+  }
+
   /// Adds verified Wrestling+ protocol metadata to existing catalog rows without
   /// overwriting coach-entered doses or previously reviewed evidence.
   Future<int> ensureWrestlingPlusDoseEvidenceEnrichment() async {

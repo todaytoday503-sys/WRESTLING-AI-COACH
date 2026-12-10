@@ -179,7 +179,7 @@ void main() {
       expect(dose, isNotNull);
       expect(dose!['intensity'].toString(), contains('50–أقل من 75%'));
       expect(dose['dose_intensity_source'], 'unit_target_fallback');
-      expect(dose['dose_intensity_source_note'].toString(), contains('لا تسمح بالحمل الأقصى'));
+      expect(dose['dose_intensity_source_note'].toString(), contains('لا يسمح بالحمل الأقصى'));
     });
 
     test('maximum library intensity adjusted for non-advanced level is not treated as independent', () {
@@ -222,7 +222,7 @@ void main() {
       );
       expect(advanced, isNotNull);
       expect(intermediate, isNotNull);
-      expect(advanced!['intensity'].toString(), contains('90–100%'));
+      expect(advanced!['intensity'].toString(), contains('جهد تنفيذ مرتفع جدًا مقترح نوعيًا'));
       expect(intermediate!['intensity'].toString(), contains('بدلًا من الأقصى'));
     });
 
@@ -238,7 +238,7 @@ void main() {
       );
       expect(dose, isNotNull);
       expect(dose!['sets'], 1);
-      expect(dose['intensity'].toString(), contains('راحة إيجابية'));
+      expect(dose['intensity'].toString(), contains('جهد استشفائي منخفض جدًا مقترح نوعيًا'));
       expect(WrestlingLoadDosageEngine.totalSeconds(dose), budget);
     });
 
@@ -254,7 +254,7 @@ void main() {
       );
       expect(dose, isNotNull);
       expect(dose!['sets'], 2);
-      expect(dose['intensity'].toString(), contains('35–50%'));
+      expect(dose['intensity'].toString(), contains('جهد تنفيذ منخفض مقترح نوعيًا'));
       expect(WrestlingLoadDosageEngine.totalSeconds(dose), budget);
     });
 

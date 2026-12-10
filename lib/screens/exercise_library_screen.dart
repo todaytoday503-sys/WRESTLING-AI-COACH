@@ -530,7 +530,8 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
         ageGroup: evidenceAgeFilter == 'الكل' ? null : evidenceAgeFilter,
         sex: evidenceSexFilter == 'الكل' ? null : evidenceSexFilter,
         wrestlingStyle: evidenceStyleFilter == 'الكل' ? null : evidenceStyleFilter,
-        trainingLevel: evidenceLevelFilter == 'الكل' ? null : evidenceLevelFilter,\n      ),
+        trainingLevel: evidenceLevelFilter == 'الكل' ? null : evidenceLevelFilter,
+      ),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Padding(

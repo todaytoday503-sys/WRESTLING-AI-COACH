@@ -11,13 +11,13 @@ void main() {
           {'id': 2, 'exercise_name': 'الدفاع من المسك'},
         ],
         doses: const {
-          1: {'intensity': 'أقل من الأقصى مقترح (75–90%)'},
+          1: {'intensity': 'أقل من الأقصى مقترح (75–90%)', 'dose_intensity_source': 'coach_library_recommendation'},
           2: {'intensity': 'أقل من الأقصى مقترح (75–90%)'},
         },
       );
       expect(result['matched_exercises'], 2);
       expect(result['mismatched_exercises'], 0);
-      expect(result['status'], 'متوافق تصنيفيًا مع الشدة المستهدفة');
+      expect(result['status'], 'متوافق تصنيفيًا وفق المتوسط الموزون للشدات المستقلة');
       expect(result['requires_coach_review'], false);
     });
 
@@ -26,12 +26,33 @@ void main() {
         targetIntensity: 'أقصى',
         exercises: const [{'id': 1, 'exercise_name': 'تدريب قوة مصارعة'}],
         doses: const {
-          1: {'intensity': 'أقصى غير معتمد تلقائيًا للبراعم؛ يلزم تعديل الحمل'},
+          1: {'intensity': 'أقل من الأقصى مقترح (75–90%)',
+            'sets': 2,
+            'work_seconds': 30,
+            'dose_intensity_source': 'coach_library_recommendation'},
         },
       );
       expect(result['mismatched_exercises'], 1);
       expect(result['requires_coach_review'], true);
-      expect(result['status'], 'يحتاج مراجعة — اختلاف تصنيفي');
+      expect(result['status'], 'يحتاج مراجعة — شدة الوحدة المستنتجة تختلف عن المستهدف');
+    });
+
+    test('does not report compatibility when all doses inherit the unit target', () {
+      final result = TrainingUnitLoadCompatibility.assess(
+        targetIntensity: 'متوسط',
+        exercises: const [{'id': 3, 'exercise_name': 'تدريب مهاري'}],
+        doses: const {
+          3: {
+            'intensity': 'متوسط مقترح (50–أقل من 75%)',
+            'dose_intensity_source': 'unit_target_fallback',
+          },
+        },
+      );
+      expect(result['independent_intensity_exercises'], 0);
+      expect(result['inherited_intensity_exercises'], 1);
+      expect(result['derived_unit_intensity'], isNull);
+      expect(result['status'], contains('غير قابل للتحقق المستقل'));
+      expect(result['requires_coach_review'], true);
     });
 
     test('flags missing doses instead of assuming compatibility', () {

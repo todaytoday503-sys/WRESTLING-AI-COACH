@@ -54,6 +54,7 @@ class AppDatabase {
     await ensureWrestlingPlusDoseEvidenceEnrichment();
     await ensureWrestlingPlusDoseEvidenceRecords();
     await ensureAdditionalYouthDoseEvidenceRecords();
+    await ensureAdultFemaleDropJumpEvidenceRecord();
     return _database!;
   }
 
@@ -3093,6 +3094,100 @@ class AppDatabase {
       }
     });
     return inserted;
+  }
+
+  /// Stores the adult elite female drop-jump protocol in the advanced/adult
+  /// stratum. It remains an unlinked candidate and is never a youth default.
+  Future<int> ensureAdultFemaleDropJumpEvidenceRecord() async {
+    final db = await database;
+    final now = DateTime.now().toIso8601String();
+    const sourceId = 'doi:10.1016/j.heliyon.2024.e38146';
+    await db.insert('exercise_evidence_sources', {
+      'source_id': sourceId,
+      'title': 'Effects of different drop height training on lower limb explosive, anaerobic power, and change of direction performance in Chinese elite female wrestler',
+      'authors': 'Yin-Chuan Bai et al.; Yu-Peng Shen',
+      'year': 2024,
+      'journal': 'Heliyon',
+      'doi': '10.1016/j.heliyon.2024.e38146',
+      'url': 'https://doi.org/10.1016/j.heliyon.2024.e38146',
+      'source_type': 'peer_reviewed_intervention_study',
+      'peer_reviewed': 1,
+      'quality_assessment': 'Full text reviewed; dose schedule reported, but individual readiness and youth applicability not established.',
+      'created_at': now,
+      'updated_at': now,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+
+    const evidenceKey = 'bai_2024:elite_female_drop_jump';
+    final existing = await db.query(
+      'exercise_dose_evidence',
+      columns: ['id'],
+      where: 'evidence_key = ?',
+      whereArgs: [evidenceKey],
+      limit: 1,
+    );
+    if (existing.isNotEmpty) return 0;
+
+    await db.insert('exercise_dose_evidence', {
+      'evidence_key': evidenceKey,
+      'candidate_exercise_name': 'قفز هبوطي ارتدادي من صندوق (Drop-jump intervention)',
+      'source_id': sourceId,
+      'dose_class': 'direct_protocol',
+      'age_group': 'المتقدمين',
+      'sex': 'إناث',
+      'wrestling_style': 'غير محدد',
+      'training_level': 'متقدم',
+      'sample_size': 40,
+      'sample_description': '40 elite Chinese female wrestlers; reported group mean ages approximately 24.5–26.6 years; wrestling style not identified in the extracted study description.',
+      'goal': 'Lower-limb explosive power, anaerobic power, and change-of-direction performance',
+      'sets': 5,
+      'reps': 'Weeks 1–2: 8; weeks 3–4: 12; weeks 5–6: 15; weeks 7–8: 20',
+      'frequency_per_week': 3,
+      'intervention_weeks': 8,
+      'rest_between_sets_seconds': 120,
+      'rest_protocol_text': 'At least 48 hours between training sessions.',
+      'execution_protocol': 'Drop-jump training with group-specific box heights of 20, 40, 60, or 80 cm. The exact box-height allocation and participant-level adjustment must be checked against the source tables before any practical transfer.',
+      'source_page': '2, 4–6',
+      'source_section': 'Methods, Sections 2.1–2.4',
+      'table_figure': 'Tables 1–2',
+      'reported_fields_json': jsonEncode([
+        'sample_size',
+        'sex',
+        'training_level',
+        'sets',
+        'reps_progression',
+        'frequency_per_week',
+        'intervention_weeks',
+        'rest_between_sets_seconds',
+        'inter_session_rest_hours',
+        'drop_height_groups_cm',
+      ]),
+      'unreported_fields_json': jsonEncode([
+        'wrestling_style',
+        'exact_individual_age',
+        'training_age',
+        'maturation_status',
+        'rest_between_reps_seconds',
+        'individual_height_adjustment_rule',
+        'concurrent_wrestling_load',
+      ]),
+      'progression_description': 'Five sets per session; repetitions increase by two-week block: 8, 12, 15, then 20. Drop-height groups are 20/40/60/80 cm.',
+      'applicability_json': jsonEncode({
+        'age_group_match': 'المتقدمين فقط؛ عينة نخبة بالغة',
+        'sex_match': 'إناث',
+        'style_match': 'غير محدد في الدراسة',
+        'training_level_match': 'نخبة',
+        'youth_transfer': 'not validated; do not use as youth prescription',
+        'greco_roman_transfer': 'not established',
+        'freestyle_transfer': 'not established',
+      }),
+      'limitations': 'Adult elite female evidence only. It is not a validated protocol for براعم or ناشئين. Style was not identified. Do not assume that a higher drop height is suitable for every athlete.',
+      'safety_constraints': 'Requires prior landing competency, qualified supervision, appropriate box-height selection, and monitoring of lower-limb symptoms and landing quality.',
+      'review_status': 'pending_scientific_review',
+      'coach_approval_status': 'pending_coach_review',
+      'created_at': now,
+      'updated_at': now,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    return 1;
   }
 
   /// Stores a bibliographic source independently from any exercise dose.

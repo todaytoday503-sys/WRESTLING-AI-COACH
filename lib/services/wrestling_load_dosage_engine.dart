@@ -35,9 +35,16 @@ class WrestlingLoadDosageEngine {
     // weekly unit target. If it is absent, the unit target is only a fallback
     // proposal and must not be counted as independent evidence of unit load.
     final libraryIntensity = exercise['recommended_intensity']?.toString().trim();
+    final libraryRequestsMaximum = libraryIntensity == 'قصوى';
+    // A library entry must never bypass the planner's age, level and
+    // period-based maximum-load gate. The planner only passes "أقصى" after
+    // that gate has been satisfied for this unit.
+    final maximumAllowedForThisUnit =
+        unitIntensity == 'أقصى' || unitIntensity == 'قصوى';
     final hasLibraryIntensity = libraryIntensity != null &&
         libraryIntensity.isNotEmpty &&
-        libraryIntensity != 'اختر الشدة';
+        libraryIntensity != 'اختر الشدة' &&
+        (!libraryRequestsMaximum || maximumAllowedForThisUnit);
     final effectiveIntensity = hasLibraryIntensity
         ? switch (libraryIntensity) {
             'قصوى' => 'أقصى',
@@ -272,6 +279,8 @@ class WrestlingLoadDosageEngine {
                 ? 'شدة الإحماء أو التهدئة محددة بطبيعة الجزء، ولا تستند إلى شدة الجزء الرئيسي.'
                 : hasLibraryIntensity
                     ? 'استُخدمت الشدة المسجلة في بطاقة التدريب؛ تسجيلها لا يعني أنها موثقة علميًا، ويلزم مراجعة المدرب ودليل الجرعة وملاءمتها للسياق.'
+                    : libraryRequestsMaximum && !maximumAllowedForThisUnit
+                    ? 'لم تُطبق الشدة القصوى المسجلة في المكتبة لأن تخطيط هذه الوحدة لا يسمح بالحمل الأقصى؛ استُخدم هدف شدة الوحدة بدلًا منها.'
                     : 'لم تُسجل شدة مستقلة لهذا التدريب؛ استُخدم هدف شدة الوحدة كقيمة احتياطية، لذلك لا تُعد هذه الجرعة دليلًا مستقلًا على شدة الوحدة.',
             'density': 'عمل $workPerSet ثانية لكل مجموعة مقابل راحة $restBetweenSets ثانية بين المجموعات',
             'total_seconds': total,

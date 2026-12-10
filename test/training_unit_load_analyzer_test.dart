@@ -12,12 +12,14 @@ void main() {
             'work_seconds': 40,
             'rest_between_sets_seconds': 20,
             'intensity': 'أقل من الأقصى مقترح (75–90%)',
+            'dose_intensity_source': 'coach_library_recommendation',
           },
           2: {
             'sets': 2,
             'work_seconds': 30,
             'rest_between_sets_seconds': 30,
             'intensity': 'متوسط مقترح (50–أقل من 75%)',
+            'dose_intensity_source': 'coach_library_recommendation',
           },
         },
       );
@@ -27,6 +29,28 @@ void main() {
       expect((result['density_percent'] as num).toStringAsFixed(1), '72.0');
       expect((result['weighted_exercise_intensity_percent'] as num).toStringAsFixed(1), '75.8');
       expect(result['analyzed_exercises'], 2);
+      expect(result['independent_intensity_exercises'], 2);
+      expect(result['inherited_intensity_exercises'], 0);
+      expect(result['intensity_source_status'], 'all_exercises_independently_specified');
+    });
+
+    test('does not count unit-target fallback as independent exercise intensity', () {
+      final result = TrainingUnitLoadAnalyzer.analyze(
+        exercises: const [{'id': 1}],
+        doses: const {
+          1: {
+            'sets': 2,
+            'work_seconds': 30,
+            'rest_between_sets_seconds': 30,
+            'intensity': 'متوسط مقترح (50–أقل من 75%)',
+            'dose_intensity_source': 'unit_target_fallback',
+          },
+        },
+      );
+      expect(result['independent_intensity_exercises'], 0);
+      expect(result['inherited_intensity_exercises'], 1);
+      expect(result['independent_weighted_exercise_intensity_percent'], isNull);
+      expect(result['intensity_source_status'], 'no_independent_intensity_data');
     });
 
     test('does not fabricate a profile when no valid doses exist', () {
@@ -37,6 +61,8 @@ void main() {
       expect(result['active_work_seconds'], 0);
       expect(result['density_percent'], isNull);
       expect(result['weighted_exercise_intensity_percent'], isNull);
+      expect(result['independent_intensity_exercises'], 0);
+      expect(result['intensity_source_status'], 'no_independent_intensity_data');
     });
   });
 }

@@ -145,7 +145,7 @@ void main() {
       );
       expect(dose, isNotNull);
       expect(dose!['intensity'].toString(), contains('50–أقل من 75%'));
-      expect(dose['dose_intensity_source'], 'coach_library_recommendation');
+      expect(dose['dose_intensity_source'], 'library_recorded_intensity');
     });
 
     test('maximum load is labelled for an advanced junior only', () {

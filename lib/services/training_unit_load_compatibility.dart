@@ -13,13 +13,13 @@ class TrainingUnitLoadCompatibility {
     var independent = 0;
     var inherited = 0;
     var missing = 0;
+    var matched = 0;
+    var mismatched = 0;
     var independentWork = 0.0;
     var independentWorkSeconds = 0;
-    final unverified = <String>[];
 
     for (final exercise in exercises) {
       final id = exercise['id'];
-      final name = exercise['exercise_name']?.toString() ?? 'تدريب غير مسمى';
       if (id is! int || doses[id] == null) {
         missing++;
         continue;
@@ -28,7 +28,6 @@ class TrainingUnitLoadCompatibility {
       if (dose['dose_intensity_source']?.toString() !=
           'coach_library_recommendation') {
         inherited++;
-        unverified.add(name);
         continue;
       }
       final intensity = _representativeIntensityPercent(
@@ -39,10 +38,15 @@ class TrainingUnitLoadCompatibility {
       final work = sets * workPerSet;
       if (intensity == null || work <= 0) {
         inherited++;
-        unverified.add(name);
         continue;
       }
       independent++;
+      final exerciseBand = _bandForPercent(intensity);
+      if (target != null && exerciseBand == target) {
+        matched++;
+      } else {
+        mismatched++;
+      }
       independentWork += intensity * work;
       independentWorkSeconds += work;
     }
@@ -96,12 +100,11 @@ class TrainingUnitLoadCompatibility {
       'total_exercises': total,
       'independent_intensity_exercises': independent,
       'inherited_intensity_exercises': inherited,
-      'matched_exercises': independent,
-      'mismatched_exercises': allIndependent &&
-              derivedIntensity != null && target != null &&
-              derivedIntensity != target
-          ? 1
-          : 0,
+      'matched_exercises': matched,
+      'mismatched_exercises': mismatched,
+      'unit_intensity_mismatch': allIndependent &&
+          derivedIntensity != null && target != null &&
+          derivedIntensity != target,
       'missing_doses': missing,
       'status': status,
       'reasons': reasons,
@@ -133,8 +136,8 @@ class TrainingUnitLoadCompatibility {
     final reasons = (result['reasons'] as List?)?.join(' ') ?? '';
     return 'مراجعة توافق جرعات الوحدة: ${result['status']}. '
         'الشدة المستهدفة: ${result['target_intensity']}. '
-        'الجرعات المطابقة تصنيفيًا: ${result['matched_exercises']} من ${result['total_exercises']}؛ '
-        'المختلفة: ${result['mismatched_exercises']}؛ غير المتاحة: ${result['missing_doses']}. '
+        'الجرعات التي تطابق تصنيف الشدة المستهدف: ${result['matched_exercises']}؛ '
+        'ذات تصنيف مختلف: ${result['mismatched_exercises']}؛ غير المتاحة: ${result['missing_doses']}. '
         '$reasons';
   }
 
@@ -149,13 +152,4 @@ class TrainingUnitLoadCompatibility {
     return null;
   }
 
-  static String? _classifyDose(String value) {
-    if (value.contains('أقل من الأقصى')) return 'أقل من الأقصى';
-    if (value.contains('أقصى') && !value.contains('غير معتمد')) return 'أقصى';
-    if (value.contains('غير معتمد')) return 'غير معتمد';
-    if (value.contains('متوسط')) return 'متوسط';
-    if (value.contains('خفيف')) return 'خفيف';
-    if (value.contains('راحة إيجابية')) return 'راحة إيجابية';
-    return null;
-  }
 }

@@ -4162,14 +4162,21 @@ class AppDatabase {
           'source_page': record['source_page'],
           'source_section': record['source_section'],
           'reported_fields_json': jsonEncode([
-            'age_min','age_max','sample_size','sets','reps',
-            'rest_between_sets_seconds','frequency_per_week',
-            'session_duration_seconds','exercise_execution_note'
+            'age_min','age_max','sample_size','frequency_per_week',
+            'session_duration_seconds',
+            if (record['sets'] != null) 'sets',
+            if (record['reps'] != null) 'reps',
+            if (record['rest_between_sets_seconds'] != null) 'rest_between_sets_seconds',
+            if (record['work_seconds'] != null) 'work_seconds',
+            'exercise_execution_note'
           ]),
           'unreported_fields_json': jsonEncode([
             'sex','wrestling_style','training_age_years_min',
             'training_age_years_max','intervention_weeks','intensity_value',
-            'external_load','progression_description','exercise_allocation_by_session'
+            'external_load','progression_description','exercise_allocation_by_session',
+            if (record['sets'] == null) 'sets',
+            if (record['reps'] == null) 'reps',
+            if (record['rest_between_sets_seconds'] == null) 'rest_between_sets_seconds'
           ]),
           'applicability_json': jsonEncode({
             'wac_age_group_mapping': 'غير محدد; source interval 16–18 and app age-boundary fit not confirmed',

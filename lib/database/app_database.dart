@@ -21,7 +21,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach_hybrid.db');
     _database = await openDatabase(
       dbPath,
-      version: 39,
+      version: 40,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -323,6 +323,15 @@ class AppDatabase {
         evidence_class TEXT NOT NULL DEFAULT 'coach_adaptation',
         evidence_note TEXT,
         dose_basis TEXT NOT NULL DEFAULT 'not_reported',
+        dose_evidence_class TEXT NOT NULL DEFAULT 'not_established',
+        dose_evidence_note TEXT,
+        dose_source_title TEXT,
+        dose_source_author TEXT,
+        dose_source_year INTEGER,
+        dose_source_page TEXT,
+        dose_source_url TEXT,
+        dose_protocol_population TEXT,
+        dose_protocol_context TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       )
@@ -722,6 +731,15 @@ class AppDatabase {
       'evidence_class': "TEXT NOT NULL DEFAULT 'coach_adaptation'",
       'evidence_note': 'TEXT',
       'dose_basis': "TEXT NOT NULL DEFAULT 'not_reported'",
+      'dose_evidence_class': "TEXT NOT NULL DEFAULT 'not_established'",
+      'dose_evidence_note': 'TEXT',
+      'dose_source_title': 'TEXT',
+      'dose_source_author': 'TEXT',
+      'dose_source_year': 'INTEGER',
+      'dose_source_page': 'TEXT',
+      'dose_source_url': 'TEXT',
+      'dose_protocol_population': 'TEXT',
+      'dose_protocol_context': 'TEXT',
     };
     for (final entry in additions.entries) {
       if (!columns.contains(entry.key)) {
@@ -2515,6 +2533,33 @@ class AppDatabase {
     }
   }
 
+  void _validateDoseEvidence({
+    required String doseEvidenceClass, String? doseEvidenceNote,
+    String? sourceTitle, String? sourceAuthor, int? sourceYear,
+    String? sourcePage, String? protocolPopulation, String? protocolContext,
+  }) {
+    const allowed = {'not_established','direct_protocol','evidence_inferred','experimental_proposed'};
+    if (!allowed.contains(doseEvidenceClass)) {
+      throw ArgumentError('تصنيف دليل الجرعة غير صحيح');
+    }
+    if (doseEvidenceClass == 'direct_protocol') {
+      final missing = <String>[];
+      if (sourceTitle?.trim().isNotEmpty != true) missing.add('عنوان المرجع');
+      if (sourceAuthor?.trim().isNotEmpty != true) missing.add('المؤلف');
+      if (sourceYear == null) missing.add('سنة النشر');
+      if (sourcePage?.trim().isNotEmpty != true) missing.add('الصفحة/موضع البروتوكول');
+      if (protocolPopulation?.trim().isNotEmpty != true) missing.add('العينة/الفئة');
+      if (protocolContext?.trim().isNotEmpty != true) missing.add('سياق البروتوكول');
+      if (missing.isNotEmpty) {
+        throw ArgumentError('الجرعة الموثقة مباشرة تتطلب: ${missing.join('، ')}');
+      }
+    }
+    if (doseEvidenceClass != 'not_established' &&
+        doseEvidenceNote?.trim().isNotEmpty != true) {
+      throw ArgumentError('أضف ملاحظة تشرح أساس تصنيف دليل الجرعة وحدوده');
+    }
+  }
+
   Future<int> addExerciseLibraryEntry({
     required String exerciseName, required String category,
     String? description, String? executionSteps, String? targetCapacities,
@@ -2526,6 +2571,10 @@ class AppDatabase {
     String? progression, String? regression, String? contraindications,
     int? recommendedSets, String? recommendedReps, int? recommendedWorkSeconds,
     int? recommendedRestSeconds, String? recommendedIntensity,
+    String doseEvidenceClass = 'not_established',
+    String? doseEvidenceNote, String? doseSourceTitle, String? doseSourceAuthor,
+    int? doseSourceYear, String? doseSourcePage, String? doseSourceUrl,
+    String? doseProtocolPopulation, String? doseProtocolContext,
   }) async {
     _validateRecommendedExerciseDose(
       sets: recommendedSets, reps: recommendedReps,
@@ -2535,6 +2584,7 @@ class AppDatabase {
     const categories = {'قدرات بدنية عامة','قدرات بدنية خاصة','تدريبات وظيفية','مهارات فنية','تدريبات تكتيكية','استشفاء ووقاية'};
     if (!categories.contains(category)) throw ArgumentError('تصنيف التدريب غير صحيح');
     if (exerciseName.trim().isEmpty) throw ArgumentError('اسم التدريب مطلوب');
+    _validateDoseEvidence(doseEvidenceClass: doseEvidenceClass, doseEvidenceNote: doseEvidenceNote, sourceTitle: doseSourceTitle, sourceAuthor: doseSourceAuthor, sourceYear: doseSourceYear, sourcePage: doseSourcePage, protocolPopulation: doseProtocolPopulation, protocolContext: doseProtocolContext);
     final now = DateTime.now().toIso8601String();
     return (await database).insert('exercise_library', {
       'exercise_name': exerciseName.trim(), 'category': category,
@@ -2549,6 +2599,11 @@ class AppDatabase {
       'source_title': sourceTitle, 'source_author': sourceAuthor,
       'source_year': sourceYear, 'source_page': sourcePage,
       'source_url': sourceUrl, 'review_status': 'needs_review',
+      'dose_evidence_class': doseEvidenceClass, 'dose_evidence_note': doseEvidenceNote,
+      'dose_source_title': doseSourceTitle, 'dose_source_author': doseSourceAuthor,
+      'dose_source_year': doseSourceYear, 'dose_source_page': doseSourcePage,
+      'dose_source_url': doseSourceUrl, 'dose_protocol_population': doseProtocolPopulation,
+      'dose_protocol_context': doseProtocolContext,
       'coach_notes': coachNotes,
       'wrestling_situation': wrestlingSituation,
       'technical_focus': technicalFocus,
@@ -2688,6 +2743,10 @@ class AppDatabase {
     String? sourcePage, String? sourceUrl,
     int? recommendedSets, String? recommendedReps, int? recommendedWorkSeconds,
     int? recommendedRestSeconds, String? recommendedIntensity,
+    String doseEvidenceClass = 'not_established',
+    String? doseEvidenceNote, String? doseSourceTitle, String? doseSourceAuthor,
+    int? doseSourceYear, String? doseSourcePage, String? doseSourceUrl,
+    String? doseProtocolPopulation, String? doseProtocolContext,
   }) async {
     _validateRecommendedExerciseDose(
       sets: recommendedSets, reps: recommendedReps,
@@ -2695,6 +2754,7 @@ class AppDatabase {
       intensity: recommendedIntensity,
     );
     if (exerciseName.trim().isEmpty) throw ArgumentError('اسم التدريب مطلوب');
+    _validateDoseEvidence(doseEvidenceClass: doseEvidenceClass, doseEvidenceNote: doseEvidenceNote, sourceTitle: doseSourceTitle, sourceAuthor: doseSourceAuthor, sourceYear: doseSourceYear, sourcePage: doseSourcePage, protocolPopulation: doseProtocolPopulation, protocolContext: doseProtocolContext);
     final allowed = {'قدرات بدنية عامة','قدرات بدنية خاصة','تدريبات وظيفية','مهارات فنية','تدريبات تكتيكية','استشفاء ووقاية'};
     if (!allowed.contains(category)) throw ArgumentError('تصنيف التدريب غير صحيح');
     final db = await database;
@@ -2714,6 +2774,11 @@ class AppDatabase {
         'safety_notes': safetyNotes,
         'source_title': sourceTitle, 'source_author': sourceAuthor,
         'source_year': sourceYear, 'source_page': sourcePage, 'source_url': sourceUrl,
+        'dose_evidence_class': doseEvidenceClass, 'dose_evidence_note': doseEvidenceNote,
+        'dose_source_title': doseSourceTitle, 'dose_source_author': doseSourceAuthor,
+        'dose_source_year': doseSourceYear, 'dose_source_page': doseSourcePage,
+        'dose_source_url': doseSourceUrl, 'dose_protocol_population': doseProtocolPopulation,
+        'dose_protocol_context': doseProtocolContext,
         'review_status': 'needs_review',
         'updated_at': DateTime.now().toIso8601String(),
       }, where: 'id = ?', whereArgs: [id]);

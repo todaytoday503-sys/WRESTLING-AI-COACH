@@ -42,6 +42,12 @@ class TrainingUnitLoadCompatibility {
         continue;
       }
       final dose = doses[id]!;
+      final sets = (dose['sets'] as num?)?.toInt() ?? 0;
+      final workSeconds = (dose['work_seconds'] as num?)?.toInt() ?? 0;
+      if (sets < 1 || workSeconds < 1) {
+        missing++;
+        continue;
+      }
       final source = dose['dose_intensity_source']?.toString();
       if (source == 'eligibility_adjusted_library_intensity') {
         eligibilityAdjusted++;
@@ -101,11 +107,11 @@ class TrainingUnitLoadCompatibility {
 
     final reasons = <String>[];
     if (independent > 0) {
-      reasons.add('التدريبات البدنية ذات الشدة المستقلة المسجلة في المكتبة: $independent من \${independent + inherited + eligibilityAdjusted + unclassified + missing}.');
+      reasons.add('التدريبات البدنية ذات الشدة المستقلة المسجلة في المكتبة: $independent من ${independent + inherited + eligibilityAdjusted + unclassified + missing}.');
       reasons.add('المطابقة التصنيفية: $matched؛ المختلفة: $mismatched.');
       final distributionText = distribution.entries
           .where((entry) => entry.value > 0)
-          .map((entry) => '\${entry.key}: \${entry.value}')
+          .map((entry) => '${entry.key}: ${entry.value}')
           .join('، ');
       reasons.add('توزيع الشدات المستقلة: $distributionText.');
     }
@@ -161,15 +167,15 @@ class TrainingUnitLoadCompatibility {
 
   static String format(Map<String, Object?> result) {
     final reasons = (result['reasons'] as List?)?.join(' ') ?? '';
-    return 'مراجعة توافق تصنيفات شدات التدريبات مع شدة الوحدة: \${result['status']}. '
-        'الشدة المستهدفة للوحدة: \${result['target_intensity']}؛ '
-        'التدريبات المطابقة: \${result['matched_exercises']}؛ '
-        'المختلفة: \${result['mismatched_exercises']}؛ '
-        'الموروثة من هدف الوحدة: \${result['inherited_intensity_exercises']}؛ '
-        'المعدلة وفق الأهلية: \${result['eligibility_adjusted_intensity_exercises']}؛ '
-        'غير المصنفة: \${result['unclassified_intensity_exercises']}؛ '
-        'الجرعات غير المتاحة: \${result['missing_doses']}؛ '
-        'غير القابلة للمقارنة بالنسبة: \${result['non_comparable_intensity_exercises']}. '
+    return 'مراجعة توافق تصنيفات شدات التدريبات مع شدة الوحدة: ${result['status']}. '
+        'الشدة المستهدفة للوحدة: ${result['target_intensity']}؛ '
+        'التدريبات المطابقة: ${result['matched_exercises']}؛ '
+        'المختلفة: ${result['mismatched_exercises']}؛ '
+        'الموروثة من هدف الوحدة: ${result['inherited_intensity_exercises']}؛ '
+        'المعدلة وفق الأهلية: ${result['eligibility_adjusted_intensity_exercises']}؛ '
+        'غير المصنفة: ${result['unclassified_intensity_exercises']}؛ '
+        'الجرعات غير المتاحة: ${result['missing_doses']}؛ '
+        'غير القابلة للمقارنة بالنسبة: ${result['non_comparable_intensity_exercises']}. '
         '$reasons';
   }
 

@@ -148,6 +148,21 @@ void main() {
       expect(dose['dose_intensity_source'], 'library_recorded_intensity');
     });
 
+    test('skill and tactical intensity labels remain qualitative, not percentage bands', () {
+      final dose = WrestlingLoadDosageEngine.generate(
+        exercise: exercise('مهارات فنية', 'تنفيذ مهارة هجومية'),
+        ageGroup: ageGroup,
+        unitIntensity: 'متوسطة',
+        section: 'الجزء الرئيسي',
+        trainingMethod: 'مواقف مقيدة',
+        timeBudgetSeconds: 120,
+      );
+      expect(dose, isNotNull);
+      expect(dose!['intensity'].toString(), contains('نوعيًا'));
+      expect(dose['intensity'].toString(), contains('لا يُحوّل إلى نسبة مئوية'));
+      expect(dose['intensity'].toString(), isNot(contains('%')));
+    });
+
     test('library maximum intensity cannot bypass the unit maximum-load gate', () {
       final dose = WrestlingLoadDosageEngine.generate(
         exercise: {

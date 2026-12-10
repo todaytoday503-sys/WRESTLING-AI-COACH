@@ -182,6 +182,25 @@ void main() {
       expect(dose['dose_intensity_source_note'].toString(), contains('لا تسمح بالحمل الأقصى'));
     });
 
+    test('maximum library intensity adjusted for non-advanced level is not treated as independent', () {
+      final dose = WrestlingLoadDosageEngine.generate(
+        exercise: {
+          ...exercise('قدرات بدنية خاصة', 'قوة عضلية'),
+          'recommended_intensity': 'قصوى',
+        },
+        ageGroup: ageGroup,
+        unitIntensity: 'أقصى',
+        section: 'الجزء الرئيسي',
+        trainingMethod: 'مستمر',
+        trainingLevel: 'متوسط',
+        timeBudgetSeconds: 120,
+      );
+      expect(dose, isNotNull);
+      expect(dose!['intensity'].toString(), contains('بدلًا من الأقصى'));
+      expect(dose['dose_intensity_source'], 'eligibility_adjusted_library_intensity');
+      expect(dose['dose_intensity_source_note'].toString(), contains('قيد أهلية'));
+    });
+
     test('maximum load is labelled for an advanced junior only', () {
       final advanced = WrestlingLoadDosageEngine.generate(
         exercise: exercise('مهارات فنية', 'تنفيذ مهارة'),

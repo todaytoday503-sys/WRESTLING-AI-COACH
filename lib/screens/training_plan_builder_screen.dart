@@ -31,6 +31,9 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
   String _ageGroup = 'ناشئين';
   String _style = 'حرة';
   String _higherIntensity = 'أقل من الأقصى';
+  String _intensityMode = 'تلقائي ذكي';
+  String _guidedPattern = 'تموج تلقائي';
+  final Map<String, String> _manualIntensityOverrides = <String, String>{};
   String _lowerIntensity = 'متوسط';
   String _trainingMethod = 'فتري منخفض الشدة';
   bool _busy = false;
@@ -641,6 +644,139 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
     );
   }
 
+
+  String _plannedIntensityFor({
+    required int week,
+    required int day,
+    required int sessionsPerWeek,
+    required String phase,
+  }) {
+    final pattern = TrainingIntensityPattern.weekPattern(
+      mode: _intensityMode,
+      higherIntensity: _higherIntensity,
+      lowerIntensity: _lowerIntensity,
+      sessionsPerWeek: sessionsPerWeek,
+      phase: phase,
+      guidedPattern: _guidedPattern,
+      weekNumber: week,
+      manualIntensities: _manualIntensityOverrides,
+    );
+    return pattern[day];
+  }
+
+  Future<bool> _reviewIntensityPlan({
+    required int totalWeeks,
+    required Map<String, int> phaseWeeks,
+    required int sessionsPerWeek,
+  }) async {
+    return await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, refresh) {
+          final weeks = List<Widget>.generate(totalWeeks, (week) {
+            final phase = _phaseForWeek(week, phaseWeeks);
+            final pattern = TrainingIntensityPattern.weekPattern(
+              mode: _intensityMode,
+              higherIntensity: _higherIntensity,
+              lowerIntensity: _lowerIntensity,
+              sessionsPerWeek: sessionsPerWeek,
+              phase: phase,
+              guidedPattern: _guidedPattern,
+              weekNumber: week,
+              manualIntensities: _manualIntensityOverrides,
+            );
+            final warnings = TrainingIntensityPattern.validateWeek(pattern);
+            return Card(
+              margin: const EdgeInsets.only(bottom: 8),
+              child: Padding(
+                padding: const EdgeInsets.all(10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('الأسبوع ${week + 1} — $phase',
+                      style: const TextStyle(fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: List<Widget>.generate(sessionsPerWeek, (day) {
+                        final key = '$week-$day';
+                        return SizedBox(
+                          width: 145,
+                          child: DropdownButtonFormField<String>(
+                            key: ValueKey('intensity-$key-${_manualIntensityOverrides[key] ?? pattern[day]}'),
+                            value: pattern[day],
+                            isExpanded: true,
+                            decoration: InputDecoration(
+                              labelText: 'الوحدة ${day + 1}',
+                              isDense: true,
+                              border: const OutlineInputBorder(),
+                            ),
+                            items: const [
+                              'أقصى', 'أقل من الأقصى', 'متوسط', 'خفيف', 'راحة إيجابية',
+                            ].map((value) => DropdownMenuItem(
+                              value: value,
+                              child: Text(value, overflow: TextOverflow.ellipsis),
+                            )).toList(),
+                            onChanged: _intensityMode != 'يدوي' || _busy ? null : (value) {
+                              if (value == null) return;
+                              _manualIntensityOverrides[key] = value;
+                              refresh(() {});
+                            },
+                          ),
+                        );
+                      }),
+                    ),
+                    if (warnings.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      ...warnings.map((warning) => Text(
+                        warning,
+                        style: const TextStyle(color: Colors.deepOrange, fontSize: 12),
+                      )),
+                    ],
+                  ],
+                ),
+              ),
+            );
+          });
+          return AlertDialog(
+            title: const Text('معاينة تموج الأحمال قبل التوليد'),
+            content: SizedBox(
+              width: 620,
+              height: 520,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _intensityMode == 'تلقائي ذكي'
+                      ? 'النظام يقترح التوزيع تلقائيًا وفق عدد الوحدات والفترة.'
+                      : _intensityMode == 'موجّه'
+                        ? 'نمط إرشادي جاهز؛ راجع ملاءمته للفئة والجاهزية.'
+                        : 'يمكنك تعديل شدة كل وحدة على حدة. التحذيرات لا تمنع التعديل لكنها تستلزم المراجعة.',
+                    style: const TextStyle(fontSize: 12, color: Colors.blueGrey),
+                  ),
+                  const SizedBox(height: 8),
+                  Expanded(child: ListView(children: weeks)),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('العودة للتعديل'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('اعتماد المعاينة ومتابعة التوليد'),
+              ),
+            ],
+          );
+        },
+      ),
+    ) ?? false;
+  }
+
   Future<void> _generate() async {
     final selectedForLoad = _athletes
         .where((a) => a.id != null && _selectedAthleteIds.contains(a.id))
@@ -683,6 +819,12 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('يجب توزيع جميع أسابيع البرنامج دون ترك أي أسبوع.')));
       return;
     }
+    final intensityApproved = await _reviewIntensityPlan(
+      totalWeeks: phaseTotalWeeks,
+      phaseWeeks: phaseWeeks,
+      sessionsPerWeek: sessionsPerWeek,
+    );
+    if (!intensityApproved) return;
     setState(() { _busy = true; _status = 'جارٍ فحص بيانات المصارعين والعناصر النشطة والتدريبات والقواعد العلمية المعتمدة...'; });
     try {
       final db = AppDatabase.instance;
@@ -979,10 +1121,9 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               : _higherIntensity == 'أقصى'
                   ? 'أقل من الأقصى'
                   : _higherIntensity;
-          final unitIntensity = TrainingIntensityPattern.intensityFor(
-            higherIntensity: higherBandForWeek,
-            lowerIntensity: _lowerIntensity,
-            unitIndex: day,
+          final unitIntensity = _plannedIntensityFor(
+            week: week,
+            day: day,
             sessionsPerWeek: sessionsPerWeek,
             phase: phase,
           );
@@ -1470,11 +1611,43 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             onChanged: _busy ? null : (v) => setState(() => _style = v ?? _style),
           ),
           const SizedBox(height: 10),
-          const Card(
+          DropdownButtonFormField<String>(
+            value: _intensityMode,
+            decoration: const InputDecoration(
+              labelText: 'طريقة التحكم في تموج الأحمال',
+              helperText: 'الافتراضي هو التموج التلقائي الذكي.',
+            ),
+            items: const [
+              DropdownMenuItem(value: 'تلقائي ذكي', child: Text('تلقائي ذكي — النظام يقترح التوزيع')),
+              DropdownMenuItem(value: 'موجّه', child: Text('موجّه — اختيار نمط جاهز')),
+              DropdownMenuItem(value: 'يدوي', child: Text('يدوي — تحديد شدة كل وحدة')),
+            ],
+            onChanged: _busy ? null : (value) => setState(() {
+              _intensityMode = value ?? 'تلقائي ذكي';
+              _manualIntensityOverrides.clear();
+            }),
+          ),
+          if (_intensityMode == 'موجّه') ...[
+            const SizedBox(height: 8),
+            DropdownButtonFormField<String>(
+              value: _guidedPattern,
+              decoration: const InputDecoration(labelText: 'النمط الإرشادي'),
+              items: const [
+                DropdownMenuItem(value: 'تموج تلقائي', child: Text('تموج متدرج مع استشفاء')),
+                DropdownMenuItem(value: 'مرتفعان منفصلان', child: Text('وحدتان مرتفعتا الحمل يفصل بينهما حمل أقل (عند 5 وحدات فأكثر)')),
+              ],
+              onChanged: _busy ? null : (value) => setState(() => _guidedPattern = value ?? _guidedPattern),
+            ),
+          ],
+          Card(
             child: Padding(
-              padding: EdgeInsets.all(12),
+              padding: const EdgeInsets.all(12),
               child: Text(
-                'تشكيل الحمل الأسبوعي متموج تلقائيًا وفق عدد الوحدات: يتناوب الحمل الأقل والمرتفع، ولا تُدرج وحدتان مرتفعتان متتاليتان، وتُخصص آخر وحدة للاستشفاء الإيجابي عندما يسمح عدد الوحدات بذلك. لا يُفرض حمل مرتفع في الأسابيع ذات وحدة أو وحدتين فقط.',
+                _intensityMode == 'تلقائي ذكي'
+                  ? 'يحدد النظام التموج تلقائيًا حسب عدد الوحدات والفترة التدريبية، مع تجنب تتابع وحدتين مرتفعتي الحمل متى أمكن.'
+                  : _intensityMode == 'موجّه'
+                    ? 'يعرض النظام نمطًا إرشاديًا جاهزًا، ثم يراجع المدرب المعاينة قبل إنشاء المسودة.'
+                    : 'يحدد المدرب شدة كل وحدة في شاشة المعاينة الأسبوعية. يعرض النظام التعارضات المحتملة ولا يغيّر اختيار المدرب تلقائيًا.',
               ),
             ),
           ),

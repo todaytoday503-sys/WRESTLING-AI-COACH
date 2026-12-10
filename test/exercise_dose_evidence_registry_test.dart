@@ -143,6 +143,17 @@ void main() {
     expect(femaleProfile.single['source_type'], 'cross_sectional_population_profile');
     expect(femaleProfile.single['metadata_json'], contains('U-12'));
 
+    final femaleCoreSource = await db.query(
+      'exercise_evidence_sources',
+      where: 'source_id = ?',
+      whereArgs: ['doi:10.1177/17479541251346725'],
+      limit: 1,
+    );
+    expect(femaleCoreSource, hasLength(1));
+    expect(femaleCoreSource.single['metadata_json'], contains('30 minutes/day'));
+    expect(femaleCoreSource.single['metadata_json'], contains('3 days/week'));
+    expect(femaleCoreSource.single['metadata_json'], contains('6 weeks'));
+
     final femaleYouthAssessment = await db.query(
       'exercise_evidence_sources',
       where: 'source_id = ?',

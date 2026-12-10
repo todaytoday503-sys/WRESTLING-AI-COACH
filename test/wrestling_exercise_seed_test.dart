@@ -16,5 +16,12 @@ void main() {
       entry['recommended_work_seconds'] == null &&
       entry['recommended_rest_seconds'] == null &&
       entry['recommended_intensity'] == null), isTrue);
+    // A source about an exercise does not automatically establish its dose.
+    // Keep unreported dosage fields empty until a matching protocol is verified.
+    expect(entries.every((entry) => entry['dose_basis'] == 'not_reported'), isTrue);
+    expect(entries.every((entry) => entry['recommended_sets'] == null &&
+      entry['recommended_reps'] == null &&
+      entry['recommended_work_seconds'] == null &&
+      entry['recommended_rest_seconds'] == null), isTrue);
   });
 }

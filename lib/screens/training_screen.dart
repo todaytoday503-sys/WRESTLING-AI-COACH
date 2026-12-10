@@ -1317,7 +1317,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                           ? 'لا توجد عناصر تطوير معتمدة لهذا البرنامج حتى الآن'
                           : 'تم ربط $inserted عنصر تطوير اعتمده المدرب بأهداف البرنامج. راجع تغطية الأهداف قبل اعتماد البرنامج.'),
                     ));
-                    await _load();
+                    if (mounted) setState(_load);
                   } catch (error) {
                     if (!mounted) return;
                     ScaffoldMessenger.of(context).showSnackBar(SnackBar(

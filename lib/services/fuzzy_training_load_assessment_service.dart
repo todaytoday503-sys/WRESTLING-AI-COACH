@@ -85,6 +85,9 @@ class FuzzyTrainingLoadAssessmentService {
         pre.pain_score AS pre_pain_score
       FROM training_load_records l
       INNER JOIN training_sessions s ON s.id = l.session_id
+      INNER JOIN training_program_athletes pa
+        ON pa.program_id = s.program_id
+        AND pa.athlete_id = l.athlete_id
       INNER JOIN athlete_response_records post
         ON post.athlete_id = l.athlete_id
         AND post.session_id = l.session_id

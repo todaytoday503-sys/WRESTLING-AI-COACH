@@ -13,12 +13,13 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
   String style = 'كلاهما';
   String ageGroup = 'كل الفئات';
   String reviewStatus = 'الكل';
+  String doseEvidenceFilter = 'الكل';
   String search = '';
   late Future<List<Map<String, Object?>>> entries;
 
   @override
   void initState() { super.initState(); load(); }
-  void load() { entries = AppDatabase.instance.getExerciseLibrary(category: category, wrestlingStyle: style, ageGroup: ageGroup, reviewStatus: reviewStatus, search: search); }
+  void load() { entries = AppDatabase.instance.getExerciseLibrary(category: category, wrestlingStyle: style, ageGroup: ageGroup, reviewStatus: reviewStatus, doseEvidenceClass: doseEvidenceFilter == 'الكل' ? null : doseEvidenceFilter, search: search); }
   void message(String s) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s))); }
 
   Future<void> addEntry() async {
@@ -536,6 +537,20 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
           const SizedBox(width: 8),
           Expanded(child: DropdownButtonFormField<String>(value: reviewStatus, isExpanded: true, decoration: const InputDecoration(labelText: 'حالة الاعتماد'), items: const ['الكل','يحتاج إلى مراجعة','تم التحقق من المصدر','اعتماد المدرب'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(), onChanged: (v) => setState(() { reviewStatus = v ?? 'الكل'; load(); }))),
         ]),
+        const SizedBox(height: 8),
+        DropdownButtonFormField<String>(
+          value: doseEvidenceFilter,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'تصنيف دليل الجرعة'),
+          items: const [
+            DropdownMenuItem(value: 'الكل', child: Text('كل تصنيفات الجرعة')),
+            DropdownMenuItem(value: 'direct_protocol', child: Text('موثق مباشرة')),
+            DropdownMenuItem(value: 'evidence_inferred', child: Text('مستنبط علميًا')),
+            DropdownMenuItem(value: 'experimental_proposed', child: Text('تجريبي مقترح')),
+            DropdownMenuItem(value: 'not_established', child: Text('غير مثبت')),
+          ],
+          onChanged: (v) => setState(() { doseEvidenceFilter = v ?? 'الكل'; load(); }),
+        ),
       ])),
       const Padding(padding: EdgeInsets.symmetric(horizontal: 14, vertical: 4), child: Text('تضم المكتبة بروتوكولات مستخرجة من دراسات وتكييفات تدريبية موضحة بمستوى دليلها. الجرعة غير المنشورة لا تُنسب إلى المرجع، ويحدد المدرب ملاءمتها.', style: TextStyle(color: Colors.blueGrey))),
       Expanded(child: FutureBuilder<List<Map<String, Object?>>>(future: entries, builder: (context, snap) {

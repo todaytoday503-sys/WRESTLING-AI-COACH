@@ -58,9 +58,10 @@ void main() {
         },
       );
       expect(result['independent_intensity_exercises'], 0);
-      expect(result['inherited_intensity_exercises'], 1);
+      expect(result['inherited_intensity_exercises'], 0);
+      expect(result['missing_doses'], 1);
       expect(result['derived_unit_intensity'], isNull);
-      expect(result['status'], contains('غير قابل للتحقق المستقل'));
+      expect(result['status'], contains('غير مكتمل'));
       expect(result['requires_coach_review'], true);
     });
 

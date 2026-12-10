@@ -2791,7 +2791,7 @@ class AppDatabase {
       },
     ];
 
-    const records = <Map<String, Object?>>[
+    final records = <Map<String, Object?>>[
       {
         'evidence_key': 'vasilescu_2025:WAC-EX-065',
         'catalog_key': 'WAC-EX-065',

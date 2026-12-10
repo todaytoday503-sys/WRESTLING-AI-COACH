@@ -58,6 +58,7 @@ class AppDatabase {
     await ensureAdditionalPopulationResearchSources();
     await ensureAydinGripTrainingEvidenceRecords();
     await ensureAdditionalFullTextWrestlingEvidence();
+    await ensureFullTextStrengthAndSkillSources();
     return _database!;
   }
 
@@ -3869,6 +3870,322 @@ class AppDatabase {
         whereArgs: [record['evidence_key']],
       );
     }
+    return inserted;
+  }
+
+
+  /// Adds full-text strength, coordination, technical-skill and game-based
+  /// wrestling sources. Only Flo23 has explicit exercise-level examples, but
+  /// those movements do not exactly match existing catalog items; they remain
+  /// unlinked candidates. Other studies stay source-only.
+  Future<int> ensureFullTextStrengthAndSkillSources() async {
+    final db = await database;
+    final now = DateTime.now().toIso8601String();
+    final sources = <Map<String, Object?>>[
+      {
+        'source_id': 'doi:10.29081/gsjesh.2023.24.2.03',
+        'title': 'Using the Specific Means of Greco-Roman Wrestling to Increase the Level of Strength in Juniors (16-18 Years Old)',
+        'authors': 'Vasilescu Florentin, Nicoleta Leonte, Corina Țifrea, N. Neagu, Ofelia Popescu',
+        'year': 2023,
+        'journal': 'GYMNASIUM',
+        'doi': '10.29081/gsjesh.2023.24.2.03',
+        'url': 'https://doi.org/10.29081/gsjesh.2023.24.2.03',
+        'source_type': 'peer_reviewed_intervention_study',
+        'peer_reviewed': 1,
+        'quality_assessment': 'Full text reviewed. Seven example exercise protocols are stated, but sample-size, sex and wrestling-style reporting contain caveats; exact catalog movement matches were not established, so records remain unlinked.',
+        'metadata_json': jsonEncode({
+          'population': 'English abstract/Methods report 18 cadet wrestlers aged 16–18, experimental n=9 and control n=9; several weight categories; Cadet Wrestling Section, Bucharest.',
+          'sample_discrepancy': 'Romanian-language section later reports 16 participants (8/group), conflicting with English abstract/Methods and participant tables. Preserve both counts.',
+          'sex': 'Not explicitly reported.',
+          'wrestling_style': 'Not explicitly specified for the experimental cohort; Greco-Roman appears in title/context only.',
+          'training_age': 'Not reported.',
+          'program_schedule': '3 sessions/week; 40 minutes/session; intervention dates 5 April 2021–6 April 2022 across preparatory and competitive periods. The exact intervention week count and session-by-session exercise allocation are not given.',
+          'exercise_examples': [
+            'Barbell deadlift 4×10, 1 min rest between sets; upright hold 1–2 s; load not reported.',
+            'Bent-over barbell row 4×10, 1 min rest; raised-position hold 2 s; load not reported.',
+            'Kettlebell swing 4×12, 1 min rest; kettlebell mass not reported.',
+            'Barbell squat 4×8, 1 min rest; thighs parallel; 1 s hold; load not reported.',
+            'Parallel-bar push-ups 4×10, 1 min rest; added load not specified.',
+            'Push-ups between benches 4×12, 1 min rest; explosive return; weight on feet mentioned but not quantified.',
+            'Fitness-ball plank 1 min hold; sets/repetitions/rest not reported.'
+          ],
+          'unreported': ['sex','exact wrestling style of sample','training age','exact intervention duration in weeks','load/intensity/RPE','progression schedule','session allocation of each exercise'],
+          'assessment_separation': 'Partner squat, partner deadlift, partner swing, partner carry, sit-up and 5 kg medicine-ball tests are assessments, not training exercises or exercise doses.',
+          'source_location': 'Procedure and exercise examples, PDF pp. 5–8 (printed pp. 35–38); assessment tests, PDF pp. 9–11 (printed pp. 39–41).',
+          'limitations': 'The study title/context names Greco-Roman but participant-level style is not explicitly confirmed. Do not map barbell movements or unstable-surface plank to similar but different WAC catalog movements.'
+        }),
+      },
+      {
+        'source_id': 'doi:10.33607/BJSHS.V3I70.484',
+        'title': 'The Influence of Coordination Training on the Index Level of Coordination Motor Abilities in Greco-Roman Wrestlers Aged 13–14',
+        'authors': 'D. Gierczuk, J. Sadowski',
+        'year': 2018,
+        'journal': 'Baltic Journal of Sport and Health Sciences',
+        'doi': '10.33607/BJSHS.V3I70.484',
+        'url': 'https://doi.org/10.33607/BJSHS.V3I70.484',
+        'source_type': 'peer_reviewed_intervention_study',
+        'peer_reviewed': 1,
+        'quality_assessment': 'Full text reviewed. Program-level coordination volume and complexity progression are reported; individual drill names, sets and repetitions are not.',
+        'metadata_json': jsonEncode({
+          'population': '32 boys, Greco-Roman wrestlers aged 13–14 (mean 13.6 ± 0.51); experimental n=16, control n=16.',
+          'training_age': 'Mean 1.5 years; training volume approximately 6 hours/week.',
+          'intervention': 'Six-month pedagogical experiment; 84 sessions, reported as 3 sessions/week; equal total training-work volume between groups.',
+          'weekly_rotation': ['Session 1: balance and rhythmization','Session 2: reaction speed and time-space orientation','Session 3: kinesthetic differentiation, motor adjustment and movement combining'],
+          'additional_weekly_work': 'Special coordination circuit plus wrestling coordination games/plays once/week. Circuit described as seven stages, six stations per stage, and 12 minutes per ability. Wrestling games/plays lasted 30–45 minutes.',
+          'cumulative_volume': '180 minutes per examined coordination ability across the full six-month experiment. The paper does not clarify whether this includes or is additional to the circuit and games.',
+          'progression': 'First three months: exercise complexity 1–2 on a five-point scale; final three months: complexity 3–5.',
+          'unreported': ['drill-by-drill exercise names','sets','repetitions','rest intervals','quantified intensity','station-to-ability mapping','whether 180 min includes the circuit/games'],
+          'maturation': 'Body mass, height and slenderness indices were compared; pubertal stage itself was not measured.',
+          'assessment_separation': 'Table 1 contains 14 coordination test indices; these are assessments, not the intervention drill list.',
+          'source_location': 'Methods, PDF p. 2 (printed p. 28); assessment Table 1, PDF p. 3.',
+          'limitations': 'Do not create exercise-level dose rows or infer drill names from the assessment battery.'
+        }),
+      },
+      {
+        'source_id': 'doi:10.24195/olympicus/2025-3.2',
+        'title': 'Силова підготовка спортсменів із греко-римської боротьби на етапі попередньої базової підготовки',
+        'authors': 'O. Adamenko, Володимир Олександрович Косенчук',
+        'year': 2025,
+        'journal': 'Olympicus',
+        'doi': '10.24195/olympicus/2025-3.2',
+        'url': 'https://doi.org/10.24195/olympicus/2025-3.2',
+        'source_type': 'peer_reviewed_intervention_study',
+        'peer_reviewed': 1,
+        'quality_assessment': 'Full text reviewed. Greco-Roman population and program-level session schedule are reported, but no named intervention exercises or total program duration are provided.',
+        'metadata_json': jsonEncode({
+          'population': '20 Greco-Roman wrestlers aged 14–16; experimental n=10 and control n=10; all reported as II sports rank.',
+          'sex': 'Not reported.',
+          'training_age': 'Not reported.',
+          'program_schedule': 'Two academic hours per session, 3 times/week. Total intervention duration in weeks/months is not stated.',
+          'methodology_groups': ['external resistance','overcoming body weight or partner mass','complex exercises','strength games','alternating muscular tension and relaxation'],
+          'equipment': ['kettlebells','barbells','medicine balls','partner','wrestling dummy','rope','gymnastic rings'],
+          'methods': ['circuit','combined','short-duration efforts','training to failure','variable and analytical influence'],
+          'unreported': ['named training exercises','sets','repetitions','external loads','rest','exercise order','total program duration','progression'],
+          'assessment_separation': 'Push-ups, pull-ups, standing long jump, dummy throws for 20 s and medicine-ball throws are pre/post assessments, not intervention exercise doses.',
+          'source_location': 'Methods, PDF p. 3 (printed p. 12); background discussion, PDF p. 2 (printed p. 11); outcome Table 1, PDF p. 3.',
+          'limitations': 'The discussion of wrestling opponents of increasing strength/weight every 1–3 minutes is background theory, not the tested program prescription.'
+        }),
+      },
+      {
+        'source_id': 'doi:10.52188/ijpess.v5i4.1473',
+        'title': 'Effects of Eye-Tracking Learning on Ground Pinning and Throw Defense Skills in Novice Greco-Roman Wrestlers',
+        'authors': 'Monaf Ibrahim Hassan',
+        'year': 2025,
+        'journal': 'Indonesian Journal of Physical Education and Sport Science',
+        'doi': '10.52188/ijpess.v5i4.1473',
+        'url': 'https://doi.org/10.52188/ijpess.v5i4.1473',
+        'source_type': 'peer_reviewed_intervention_study',
+        'peer_reviewed': 1,
+        'quality_assessment': 'Full text reviewed. Overall schedule and staged progression are reported; additional eye-tracking dose is not separately quantified.',
+        'metadata_json': jsonEncode({
+          'population': '32 male novice Greco-Roman wrestlers aged 12–14; experimental n=16, control n=16.',
+          'program_schedule': 'Both groups: 8 weeks, 3 sessions/week, 90 minutes/session (24 sessions). Experimental group integrated eye-tracking work into conventional wrestling; control group received conventional training.',
+          'progression': {
+            'weeks_1_2': 'Eye-tracking warm-ups, simple gaze-following drills, basic ground-pinning and throw-defense practice.',
+            'weeks_3_4': 'Eye-tracking combined with ground-pinning drills, throw-defense maneuvers and reaction-time exercises.',
+            'weeks_5_6': 'Complex sparring/live wrestling emphasizing anticipation and focused gaze; feedback on eye-tracking attention.',
+            'weeks_7_8': 'Full wrestling simulations, throw-defense drills, gaze tracking and ground-control reinforcement.'
+          },
+          'equipment': 'Tobii Pro Glasses 3 portable eye-tracking glasses.',
+          'additional_eye_tracking_dose': 'Not separately quantified within the 90-minute sessions. A 10–15 minute recommendation appears in coaching implications, not as the delivered experimental dose.',
+          'unreported': ['minutes per eye-tracking task','repetitions per drill','specific visual stimuli and gaze targets','feedback frequency and format','rest intervals','quantified intensity'],
+          'assessment_separation': 'Ground pinning and throw-defense 30-second tasks are pre/post assessment protocols, not the intervention dose.',
+          'source_location': 'Methods—Procedures, printed p. 448 (PDF p. 4); Table 2, printed pp. 448–449 (PDF pp. 4–5); coaching implications, printed p. 452 (PDF p. 8).',
+          'limitations': 'Do not import the coaching recommendation of 10–15 min/session as the study intervention dose.'
+        }),
+      },
+      {
+        'source_id': 'doi:10.15314/tsed.1743497',
+        'title': 'An Investigation of Motor Development in 10-12 Year Old Children New to Wrestling: A Controlled Intervention Study',
+        'authors': 'M. Karavelioğlu, Serkan Aydın, Gökhan Hadi',
+        'year': 2026,
+        'journal': 'Turkish Journal of Sport and Exercise',
+        'doi': '10.15314/tsed.1743497',
+        'url': 'https://doi.org/10.15314/tsed.1743497',
+        'source_type': 'peer_reviewed_intervention_study',
+        'peer_reviewed': 1,
+        'quality_assessment': 'Full text reviewed. Game-based program structure and overall schedule are reported; individual game rules, repetitions and work/rest are not.',
+        'metadata_json': jsonEncode({
+          'population': '42 boys aged 10–12, described as new to wrestling; experimental n=21 and control n=21. Control group did not participate in systematic training.',
+          'program_schedule': '8 weeks; Monday/Wednesday/Friday (3 days/week); approximately 60 min/session.',
+          'session_structure': 'Warm-up 10–15 min; basic wrestling techniques and motor skills 35–40 min; cool-down/stretching 5–10 min.',
+          'activities': ['low-intensity running','jump rope','movement games','group competitions','capture the flag','fishing net','dynamic stretching','skipping','lunges','arm swings','posture, balance and positioning','agility ladder','slalom runs','cone direction changes','double diving','waist wrap','counterbalance','pull-push','wrestling games','push-ups','planks','sit-ups','breathing-regulation games','static stretching'],
+          'progression': 'Training intensity is said to increase gradually over the eight weeks, but no week-by-week or quantitative progression is supplied.',
+          'unreported': ['sets','repetitions','rest intervals','game rules/constraints','quantitative intensity','formal feedback protocol','prior-experience range'],
+          'source_location': 'Methods—Participants and Applied Game Based Wrestling Training Program, PDF p. 3 (journal p. 341); group characteristics Table 2, PDF p. 5.',
+          'limitations': 'Do not infer specific game constraints or drill doses from the general activity list.'
+        }),
+      },
+      {
+        'source_id': 'doi:10.18662/rrem/15.4/796',
+        'title': 'Optimising the Competitive Performance of Junior Greco-Roman Wrestlers by Consolidating and Improving Their Takedown Techniques',
+        'authors': 'F. Vasilescu, Nicoleta Leonte, Ofelia Popescu',
+        'year': 2023,
+        'journal': 'Revista Romaneasca pentru Educatie Multidimensionala',
+        'doi': '10.18662/rrem/15.4/796',
+        'url': 'https://doi.org/10.18662/rrem/15.4/796',
+        'source_type': 'peer_reviewed_intervention_study',
+        'peer_reviewed': 1,
+        'quality_assessment': 'Full text reviewed. Skill-learning and video-analysis methods are described, but the session schedule is ambiguous and no reproducible exercise dose is provided.',
+        'metadata_json': jsonEncode({
+          'population': '18 advanced junior Greco-Roman wrestlers aged 15–17; experimental n=9 and control n=9; national championship competitors.',
+          'sex': 'Not reported.',
+          'training_age': 'Not reported.',
+          'intervention': 'Experimental group received video-analysis lessons and specific means designed from biomechanical analysis; six instructional sessions described as occurring at an interval of two weekly cycles (wording ambiguous).',
+          'research_dates': '19 February–9 September 2022; not established as the exact intervention duration.',
+          'technical_actions': ['direct waist lock','waist lock and arm wrap','waist lock and lift-off','waist lock, lift-off and balancing','arm push takedown','headlock/arm-lock variants','inverted headlock/arm lock/hand clench','arm/body lock','cross-grip/hand-clench','body-lock/arm-lock'],
+          'practice_design': ['frequent partner changes','changing starting positions','progressively increasing partner opposition','practice rapid execution after obtaining grip','practice at different moments and under fatigue','select individual effective technical variants','simple-to-complex progression','whole/part practice based on complexity','demonstrations and explanations'],
+          'video_themes': ['technical/biomechanical analysis','off-balance actions','defense/counterattack combinations','force interaction','centre-of-mass position/displacement','error correction','competition-fight analysis'],
+          'unreported': ['clear weekly frequency','session duration','sets','repetitions','work/rest','total intervention duration','formal feedback frequency'],
+          'assessment_separation': 'Initial/final friendly-competition technical-action counts are outcome measures, not prescribed drill repetitions.',
+          'source_location': 'Participants and Procedure, PDF pp. 5–9 (printed pp. 328–332); competition outcome Tables 3–4, PDF pp. 9–10.',
+          'limitations': 'Do not treat the research date range as the intervention duration; do not infer sex or training age.'
+        }),
+      },
+      {
+        'source_id': 'doi:10.31185/wjoss.536',
+        'title': 'تأثير تمرينات في تطوير بعض القدرات الحركية ومستوى أداء حركات السقوط على الرجلين لناشئي المصارعة الحرة',
+        'authors': 'بشار بنوان حسن الزاملي',
+        'year': 2024,
+        'journal': 'مجلة واسط للعلوم الرياضية',
+        'doi': '10.31185/wjoss.536',
+        'url': 'https://doi.org/10.31185/wjoss.536',
+        'source_type': 'peer_reviewed_intervention_study',
+        'peer_reviewed': 1,
+        'quality_assessment': 'Full text reviewed in Arabic. Intervention exercises and training schedule are not reproducibly listed; test protocols and sample inconsistencies are preserved.',
+        'metadata_json': jsonEncode({
+          'population': '14 junior wrestlers total; 10 experimental and 4 exploratory participants; stated age 15–17.',
+          'sex': 'Not explicitly reported.',
+          'wrestling_style': 'Freestyle.',
+          'training_age': 'Mean 2.591 years; median 2.500; SD 0.539; individual range not reported.',
+          'intervention': 'The paper says exercises were prepared for the experimental group to develop motor abilities and leg-takedown performance, but does not publish the exercise list or reproducible training schedule.',
+          'program_dose': 'Not reported: weekly frequency, session duration, total duration, sets, reps, work/rest, intensity and progression.',
+          'test_protocols': ['snatch skill three repetitions at maximal speed','arch test horizontal/vertical flexibility','standing long jump','half-squat with weights for 1 min at 50% 1RM (assessment only)','outside leg-takedown time, one attempt','front leg takedown','takedown then side throw','takedown and lift then backward throw'],
+          'reporting_discrepancies': ['4 exploratory participants in abstract/sample description vs 10 students outside the research sample in exploratory-trial section','pretest date 3 March 2024 vs motor ability measurement period 1–14 May 2023','post-test date not reported','agility named as a target but no clear separate agility test in results'],
+          'source_location': 'Sample and age, PDF pp. 1 and 5 (printed pp. 430, 434); test protocols, PDF pp. 6–9 (printed pp. 435–438); discussion, PDF p. 15 (printed p. 444); result Tables 1–4, PDF pp. 5 and 13–14.',
+          'limitations': 'The 50% 1RM one-minute half-squat is an assessment protocol, not a training prescription. Do not infer exercise-level dose.'
+        }),
+      },
+    ];
+
+    const doseRecords = <Map<String, Object?>>[
+      {
+        'evidence_key': 'vasilescu_2023_strength_candidate:barbell-deadlift',
+        'candidate_exercise_name': 'Barbell deadlift',
+        'sets': 4, 'reps': '10',
+        'rest_between_sets_seconds': 60,
+        'execution_protocol': 'Full text exercise example: barbell deadlift 4×10; 1-minute rest between sets; hold upright position for 1–2 seconds. Barbell load is not specified.',
+        'source_page': 'PDF pp. 6–8', 'source_section': 'Procedure / specific exercise means',
+      },
+      {
+        'evidence_key': 'vasilescu_2023_strength_candidate:bent-over-row',
+        'candidate_exercise_name': 'Bent-over barbell row',
+        'sets': 4, 'reps': '10',
+        'rest_between_sets_seconds': 60,
+        'execution_protocol': 'Full text exercise example: bent-over barbell row 4×10; 1-minute rest between sets; hold raised position for 2 seconds. Barbell load is not specified.',
+        'source_page': 'PDF pp. 6–8', 'source_section': 'Procedure / specific exercise means',
+      },
+      {
+        'evidence_key': 'vasilescu_2023_strength_candidate:kettlebell-swing',
+        'candidate_exercise_name': 'Kettlebell swing',
+        'sets': 4, 'reps': '12',
+        'rest_between_sets_seconds': 60,
+        'execution_protocol': 'Full text exercise example: kettlebell swing 4×12; 1-minute rest between sets; swing between legs and raise above head. Kettlebell mass is not specified.',
+        'source_page': 'PDF pp. 6–8', 'source_section': 'Procedure / specific exercise means',
+      },
+      {
+        'evidence_key': 'vasilescu_2023_strength_candidate:barbell-squat',
+        'candidate_exercise_name': 'Barbell squat',
+        'sets': 4, 'reps': '8',
+        'rest_between_sets_seconds': 60,
+        'execution_protocol': 'Full text exercise example: barbell squat 4×8; 1-minute rest between sets; descend until thighs are parallel and hold for 1 second. Barbell load is not specified.',
+        'source_page': 'PDF pp. 6–8', 'source_section': 'Procedure / specific exercise means',
+      },
+      {
+        'evidence_key': 'vasilescu_2023_strength_candidate:parallel-bar-push-up',
+        'candidate_exercise_name': 'Parallel-bar push-ups',
+        'sets': 4, 'reps': '10',
+        'rest_between_sets_seconds': 60,
+        'execution_protocol': 'Full text exercise example: parallel-bar push-ups 4×10; 1-minute rest between sets; added load not specified.',
+        'source_page': 'PDF pp. 6–8', 'source_section': 'Procedure / specific exercise means',
+      },
+      {
+        'evidence_key': 'vasilescu_2023_strength_candidate:bench-push-up',
+        'candidate_exercise_name': 'Push-ups between benches',
+        'sets': 4, 'reps': '12',
+        'rest_between_sets_seconds': 60,
+        'execution_protocol': 'Full text exercise example: push-ups between benches 4×12; 1-minute rest between sets; explosive return. Text mentions a weight on the feet but does not report its mass.',
+        'source_page': 'PDF pp. 6–8', 'source_section': 'Procedure / specific exercise means',
+      },
+      {
+        'evidence_key': 'vasilescu_2023_strength_candidate:fitness-ball-plank',
+        'candidate_exercise_name': 'Plank on fitness ball',
+        'work_seconds': 60,
+        'execution_protocol': 'Full text exercise example: plank on a fitness ball for a 1-minute hold. Sets, repetitions, rest and added resistance are not reported.',
+        'source_page': 'PDF pp. 6–8', 'source_section': 'Procedure / specific exercise means',
+      },
+    ];
+
+    var inserted = 0;
+    await db.transaction((txn) async {
+      for (final source in sources) {
+        await txn.insert('exercise_evidence_sources', {
+          ...source, 'created_at': now, 'updated_at': now,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      }
+      for (final record in doseRecords) {
+        final key = record['evidence_key']!.toString();
+        final exists = await txn.query(
+          'exercise_dose_evidence', columns: ['id'],
+          where: 'evidence_key = ?', whereArgs: [key], limit: 1,
+        );
+        if (exists.isNotEmpty) continue;
+        await txn.insert('exercise_dose_evidence', {
+          'evidence_key': key,
+          'exercise_id': null,
+          'candidate_exercise_name': record['candidate_exercise_name'],
+          'source_id': 'doi:10.29081/gsjesh.2023.24.2.03',
+          'dose_class': 'direct_protocol',
+          'age_group': 'غير محدد',
+          'age_min': 16, 'age_max': 18,
+          'sex': 'غير محدد', 'wrestling_style': 'غير محدد',
+          'training_level': 'غير محدد',
+          'sample_size': 18,
+          'sample_description': 'English abstract/Methods and tables report 18 cadet wrestlers aged 16–18 (9/group); Romanian text reports 16 (8/group). Sex, participant-level style and training age are not reported.',
+          'goal': 'Strength development',
+          'sets': record['sets'], 'reps': record['reps'],
+          'work_seconds': record['work_seconds'],
+          'rest_between_sets_seconds': record['rest_between_sets_seconds'],
+          'frequency_per_week': 3,
+          'session_duration_seconds': 2400,
+          'execution_protocol': record['execution_protocol'],
+          'source_page': record['source_page'],
+          'source_section': record['source_section'],
+          'reported_fields_json': jsonEncode([
+            'age_min','age_max','sample_size','sets','reps',
+            'rest_between_sets_seconds','frequency_per_week',
+            'session_duration_seconds','exercise_execution_note'
+          ]),
+          'unreported_fields_json': jsonEncode([
+            'sex','wrestling_style','training_age_years_min',
+            'training_age_years_max','intervention_weeks','intensity_value',
+            'external_load','progression_description','exercise_allocation_by_session'
+          ]),
+          'applicability_json': jsonEncode({
+            'wac_age_group_mapping': 'غير محدد; source interval 16–18 and app age-boundary fit not confirmed',
+            'sex_match': 'غير محدد',
+            'style_match': 'غير محدد at participant level',
+            'coach_use': 'Unlinked candidate only; do not attach to similar but different catalog movements without identity review.'
+          }),
+          'limitations': 'The paper gives example exercises but no exact load/intensity or progression. Participant count conflicts (18 vs 16). Sex and participant-level wrestling style are not explicitly stated. The study title/context mentions Greco-Roman but does not establish each participant’s style. Do not force-link to similar WAC movements.',
+          'safety_constraints': 'External resistance and unstable-surface plank require coach supervision and age-appropriate loading; no load should be inferred.',
+          'review_status': 'pending_scientific_review',
+          'coach_approval_status': 'pending_coach_review',
+          'created_at': now, 'updated_at': now,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+        inserted++;
+      }
+    });
     return inserted;
   }
 

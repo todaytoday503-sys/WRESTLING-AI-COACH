@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import '../database/app_database.dart';
 
@@ -634,6 +636,72 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
     );
   }
 
+  String sourceTypeLabel(String? type) {
+    switch (type) {
+      case 'cross_sectional_population_profile':
+        return 'دراسة وصفية مقطعية — لا تقدم جرعة تدريبية';
+      case 'female_youth_assessment_selection':
+        return 'دراسة اختيار اختبارات — دليل قياس لا جرعة تدريب';
+      case 'female_youth_physical_preparation_study':
+        return 'دراسة إعداد بدني للفتيات — تحتاج فحص النص الكامل';
+      case 'peer_reviewed_intervention_study':
+        return 'دراسة تدخلية محكمة';
+      default:
+        return type ?? 'نوع المصدر غير محدد';
+    }
+  }
+
+  Widget researchSourceRegister() {
+    return FutureBuilder<List<Map<String, Object?>>>(
+      future: AppDatabase.instance.getExerciseEvidenceSources(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done || snapshot.hasError) {
+          return const SizedBox.shrink();
+        }
+        final rows = snapshot.data ?? [];
+        return ExpansionTile(
+          title: const Text('سجل الدراسات والمراجع حسب العينة'),
+          subtitle: Text('${rows.length} مصدرًا — يشمل دراسات تدخلية ودراسات وصفية واختبارات'),
+          children: rows.map((source) {
+            Map<String, dynamic> metadata = {};
+            final raw = source['metadata_json']?.toString();
+            if (raw != null && raw.isNotEmpty) {
+              try {
+                final decoded = jsonDecode(raw);
+                if (decoded is Map) metadata = Map<String, dynamic>.from(decoded);
+              } catch (_) {}
+            }
+            return Card(
+              margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              child: ExpansionTile(
+                title: Text(source['title']?.toString() ?? 'مرجع دون عنوان'),
+                subtitle: Text('${source['year'] ?? 'د.ت'} • ${sourceTypeLabel(source['source_type']?.toString())}'),
+                childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                children: [
+                  if ((source['authors'] as String?)?.isNotEmpty == true)
+                    Align(alignment: Alignment.centerRight, child: Text('المؤلفون: ${source['authors']}')),
+                  if ((source['quality_assessment'] as String?)?.isNotEmpty == true)
+                    Align(alignment: Alignment.centerRight, child: Text('حالة التحقق: ${source['quality_assessment']}')),
+                  ...metadata.entries.map((entry) => Padding(
+                    padding: const EdgeInsets.only(top: 5),
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: Text('${entry.key}: ${entry.value is List ? (entry.value as List).join('، ') : entry.value is Map ? jsonEncode(entry.value) : entry.value}'),
+                    ),
+                  )),
+                  if ((source['doi'] as String?)?.isNotEmpty == true)
+                    Align(alignment: Alignment.centerLeft, child: SelectableText('DOI: ${source['doi']}')),
+                  if ((source['url'] as String?)?.isNotEmpty == true)
+                    Align(alignment: Alignment.centerLeft, child: SelectableText(source['url'].toString())),
+                ],
+              ),
+            );
+          }).toList(),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('مكتبة التدريبات')),
@@ -709,6 +777,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
         ),
       ])),
       const Padding(padding: EdgeInsets.symmetric(horizontal: 14, vertical: 4), child: Text('تضم المكتبة بروتوكولات مستخرجة من دراسات وتكييفات تدريبية موضحة بمستوى دليلها. الجرعة غير المنشورة لا تُنسب إلى المرجع، ويحدد المدرب ملاءمتها.', style: TextStyle(color: Colors.blueGrey))),
+      researchSourceRegister(),
       unlinkedDoseCandidates(),
       Expanded(child: FutureBuilder<List<Map<String, Object?>>>(future: entries, builder: (context, snap) {
         if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());

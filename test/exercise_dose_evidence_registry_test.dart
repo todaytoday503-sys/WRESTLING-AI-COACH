@@ -21,12 +21,12 @@ void main() {
     );
     expect(evidenceTables.length, 2);
 
-    final evidenceCount = Sqflite.firstIntValue(
+    final evidenceCount = sqflite.Sqflite.firstIntValue(
       await db.rawQuery('SELECT COUNT(*) FROM exercise_dose_evidence'),
     );
     expect(evidenceCount, 22); // 13 Wrestling+ + 9 additional youth-study records.
 
-    final sourceCount = Sqflite.firstIntValue(
+    final sourceCount = sqflite.Sqflite.firstIntValue(
       await db.rawQuery('SELECT COUNT(*) FROM exercise_evidence_sources'),
     );
     expect(sourceCount, 4); // Wrestling+ + Machaidze + Vasilescu + Yavuz.
@@ -66,12 +66,13 @@ void main() {
       contains('ارتداد فوري'));
     expect(candidateDropJump['review_status'], 'pending_scientific_review');
 
-    final circuit = await db.query(
+    final circuitRows = await db.query(
       'exercise_dose_evidence',
       where: 'evidence_key = ?',
       whereArgs: ['yavuz_2025:calisthenic-circuit'],
-      singleResult: true,
+      limit: 1,
     );
+    final circuit = circuitRows.single;
     expect(circuit['age_group'], 'غير محدد');
     expect(circuit['sex'], 'ذكور');
     expect(circuit['wrestling_style'], 'غير محدد');
@@ -80,12 +81,13 @@ void main() {
     expect(circuit['rest_between_sets_seconds'], 300);
     expect(circuit['review_status'], 'pending_scientific_review');
 
-    final linkedExercise = await db.query(
+    final linkedExercises = await db.query(
       'exercise_library',
       where: 'catalog_key = ?',
       whereArgs: ['WAC-EX-065'],
-      singleResult: true,
+      limit: 1,
     );
+    final linkedExercise = linkedExercises.single;
     expect(linkedExercise['recommended_sets'], isNull);
     expect(linkedExercise['recommended_reps'], isNull);
     expect(linkedExercise['recommended_work_seconds'], isNull);

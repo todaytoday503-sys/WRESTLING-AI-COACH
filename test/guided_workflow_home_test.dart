@@ -53,7 +53,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(secondStep);
     await tester.pumpAndSettle();
-    expect(find.text('02'), findsOneWidget);
+    expect(find.textContaining('02 — التقييم وتحديد عناصر التطوير'), findsOneWidget);
     expect(find.text('القياسات الجسمية والبيانات الأساسية'), findsOneWidget);
     expect(find.text('الاختبارات البدنية'), findsOneWidget);
     expect(find.text('الاختبارات والتقييمات المهارية'), findsOneWidget);
@@ -66,6 +66,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('02'), findsOneWidget);
-    expect(find.text('التقييم والاختبارات وتحديد التطوير'), findsOneWidget);
+    expect(find.textContaining('02 — التقييم وتحديد عناصر التطوير'), findsOneWidget);
   });
 }

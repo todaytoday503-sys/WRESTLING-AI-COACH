@@ -58,8 +58,8 @@ class TrainingUnitLoadAnalyzer {
   /// Band midpoints are descriptive representatives for dose-weighting only,
   /// not a physiological conversion into whole-unit intensity.
   static double? _representativeIntensityPercent(String intensity) {
-    if (intensity.contains('أقصى') && !intensity.contains('غير معتمد')) return 95;
     if (intensity.contains('أقل من الأقصى')) return 82.5;
+    if (intensity.contains('أقصى') && !intensity.contains('غير معتمد')) return 95;
     if (intensity.contains('متوسط')) return 62.5;
     if (intensity.contains('خفيف')) return 42.5;
     if (intensity.contains('راحة إيجابية')) return 15;

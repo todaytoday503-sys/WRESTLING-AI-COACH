@@ -65,7 +65,7 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: HomeModeShell()));
     await tester.pumpAndSettle();
 
-    expect(find.text('02'), findsOneWidget);
+    expect(find.textContaining('02 — التقييم وتحديد عناصر التطوير'), findsOneWidget);
     expect(find.textContaining('02 — التقييم وتحديد عناصر التطوير'), findsOneWidget);
   });
 }

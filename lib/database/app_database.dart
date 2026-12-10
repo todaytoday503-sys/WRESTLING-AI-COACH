@@ -2742,7 +2742,7 @@ class AppDatabase {
 
   Future<List<Map<String, Object?>>> getExerciseLibrary({
     String? category, String? wrestlingStyle, String? ageGroup,
-    String? reviewStatus, String? search,
+    String? reviewStatus, String? doseEvidenceClass, String? search,
     bool approvedOnly = false,
   }) async {
     final where = <String>[];
@@ -2767,6 +2767,19 @@ class AppDatabase {
       if (value == null) throw ArgumentError('حالة المراجعة غير صحيحة');
       where.add('review_status = ?');
       args.add(value);
+    }
+    const doseEvidenceClasses = {
+      'not_established',
+      'direct_protocol',
+      'evidence_inferred',
+      'experimental_proposed',
+    };
+    if (doseEvidenceClass != null) {
+      if (!doseEvidenceClasses.contains(doseEvidenceClass)) {
+        throw ArgumentError('تصنيف دليل الجرعة غير صحيح');
+      }
+      where.add('dose_evidence_class = ?');
+      args.add(doseEvidenceClass);
     }
     if (approvedOnly) { where.add("review_status = 'coach_approved'"); }
     if (wrestlingStyle != null && wrestlingStyle != 'كلاهما') {

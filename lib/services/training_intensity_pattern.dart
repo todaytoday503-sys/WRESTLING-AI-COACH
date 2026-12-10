@@ -24,18 +24,25 @@ class TrainingIntensityPattern {
     final low = lowerIntensity == 'منخفض' ? 'خفيف' : lowerIntensity;
     final high = higherIntensity == 'عالي' ? 'أقل من الأقصى' : higherIntensity;
 
+    // Transitional phase prioritizes recovery; no high-load session is forced.
+    if (phase == 'المرحلة الانتقالية') {
+      if (unitIndex == 0) return 'خفيف';
+      return unitIndex == sessionsPerWeek - 1 ? 'راحة إيجابية' : low;
+    }
+
     // A short week cannot safely be forced to contain every load grade.
-    // With 1–2 sessions, use conservative loading rather than force a high dose.
     if (sessionsPerWeek == 1) return low;
     if (sessionsPerWeek == 2) {
       return unitIndex == 0 ? low : 'راحة إيجابية';
     }
 
-    // Weekly wave: medium/lower -> high -> lower -> (optional high) ->
-    // light -> (optional lower) -> active recovery. No adjacent high sessions.
+    // Weekly wave: lower -> high -> lower -> optional separated high ->
+    // light -> optional lower -> active recovery. No adjacent high sessions.
     final recoveryIndex = sessionsPerWeek - 1;
     if (unitIndex == recoveryIndex) return 'راحة إيجابية';
 
+    final allowsSecondHigh = sessionsPerWeek >= 5 &&
+        (phase == 'الإعداد الخاص' || phase == 'ما قبل المنافسات');
     switch (unitIndex) {
       case 0:
         return low;
@@ -44,7 +51,7 @@ class TrainingIntensityPattern {
       case 2:
         return low;
       case 3:
-        return sessionsPerWeek >= 5 ? high : low;
+        return allowsSecondHigh ? high : low;
       case 4:
         return 'خفيف';
       case 5:

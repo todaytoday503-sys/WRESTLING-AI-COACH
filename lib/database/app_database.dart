@@ -3062,6 +3062,32 @@ class AppDatabase {
     return db.insert('athlete_development_target_reviews', values);
   }
 
+  Future<int> updateDevelopmentTargetReview({
+    required int id,
+    required String targetName,
+    String? rationale,
+    String? coachNote,
+  }) async {
+    final name = targetName.trim();
+    if (name.isEmpty) throw ArgumentError('اسم عنصر التطوير مطلوب');
+    final db = await database;
+    final existing = await db.query('athlete_development_target_reviews',
+      columns: ['id', 'athlete_id'],
+      where: 'id = ?', whereArgs: [id], limit: 1);
+    if (existing.isEmpty) throw StateError('عنصر التطوير غير موجود');
+    final duplicate = await db.query('athlete_development_target_reviews',
+      columns: ['id'],
+      where: 'athlete_id = ? AND target_name = ? AND id != ?',
+      whereArgs: [existing.first['athlete_id'], name, id], limit: 1);
+    if (duplicate.isNotEmpty) throw StateError('يوجد عنصر بالاسم نفسه لهذا المصارع');
+    return db.update('athlete_development_target_reviews', {
+      'target_name': name,
+      'rationale': rationale,
+      'coach_note': coachNote,
+      'updated_at': DateTime.now().toIso8601String(),
+    }, where: 'id = ?', whereArgs: [id]);
+  }
+
   Future<List<Map<String, Object?>>> getApprovedDevelopmentTargets(int athleteId) async =>
       (await database).query(
         'athlete_development_target_reviews',

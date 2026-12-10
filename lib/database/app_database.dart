@@ -3594,7 +3594,7 @@ class AppDatabase {
   Future<int> ensureAdditionalFullTextWrestlingEvidence() async {
     final db = await database;
     final now = DateTime.now().toIso8601String();
-    const sources = <Map<String, Object?>>[
+    final sources = <Map<String, Object?>>[
       {
         'source_id': 'doi:10.26466/OPUS.856167',
         'title': 'Serbest Stil Güreşçilerde 8 Haftalık Core Egzersizlerinin Maksimal Kuvvet, Dikey Sıçrama Ve Esneklik Üzerine Olan Etkisinin İncelenmesi',
@@ -3747,6 +3747,37 @@ class AppDatabase {
         await txn.insert('exercise_evidence_sources', {
           ...source, 'created_at': now, 'updated_at': now,
         }, conflictAlgorithm: ConflictAlgorithm.ignore);
+        // The Machaidze source already exists from the abstract-level batch.
+        // Merge the new full-text extraction into a nested metadata key so the
+        // earlier record is enriched rather than replaced or duplicated.
+        if (source['source_id'] == 'doi:10.56580/geomedi65') {
+          final existingSource = await txn.query(
+            'exercise_evidence_sources',
+            columns: ['metadata_json'],
+            where: 'source_id = ?',
+            whereArgs: [source['source_id']],
+            limit: 1,
+          );
+          if (existingSource.isNotEmpty) {
+            final rawMetadata = existingSource.single['metadata_json']?.toString();
+            final merged = rawMetadata == null || rawMetadata.isEmpty
+                ? <String, dynamic>{}
+                : Map<String, dynamic>.from(jsonDecode(rawMetadata) as Map);
+            merged['full_text_review'] =
+                jsonDecode(source['metadata_json'] as String);
+            merged['full_text_review_status'] = 'full_text_reviewed';
+            await txn.update(
+              'exercise_evidence_sources',
+              {
+                'metadata_json': jsonEncode(merged),
+                'quality_assessment': source['quality_assessment'],
+                'updated_at': now,
+              },
+              where: 'source_id = ?',
+              whereArgs: [source['source_id']],
+            );
+          }
+        }
       }
       for (final record in records) {
         final key = record['evidence_key']!.toString();

@@ -3255,18 +3255,20 @@ class AppDatabase {
       clauses.add('$column = ?');
       args.add(value);
     }
-    addFilter('exercise_id', exerciseId);
-    addFilter('age_group', ageGroup);
-    addFilter('sex', sex);
-    addFilter('wrestling_style', wrestlingStyle);
-    addFilter('training_level', trainingLevel);
-    addFilter('review_status', reviewStatus);
-    return (await database).query(
-      'exercise_dose_evidence',
-      where: clauses.isEmpty ? null : clauses.join(' AND '),
-      whereArgs: args.isEmpty ? null : args,
-      orderBy: 'created_at DESC, id DESC',
-    );
+    addFilter('d.exercise_id', exerciseId);
+    addFilter('d.age_group', ageGroup);
+    addFilter('d.sex', sex);
+    addFilter('d.wrestling_style', wrestlingStyle);
+    addFilter('d.training_level', trainingLevel);
+    addFilter('d.review_status', reviewStatus);
+    return (await database).rawQuery('''
+      SELECT d.*, s.title AS source_title, s.authors AS source_authors,
+             s.year AS source_year, s.doi AS source_doi, s.url AS source_url
+      FROM exercise_dose_evidence d
+      LEFT JOIN exercise_evidence_sources s ON s.source_id = d.source_id
+      ${clauses.isEmpty ? '' : 'WHERE ${clauses.join(' AND ')}'}
+      ORDER BY d.created_at DESC, d.id DESC
+    ''', args);
   }
 
   /// Adds verified Wrestling+ protocol metadata to existing catalog rows without

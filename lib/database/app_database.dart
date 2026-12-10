@@ -3230,13 +3230,14 @@ class AppDatabase {
         'url': 'https://doi.org/10.1177/17479541251346725',
         'source_type': 'peer_reviewed_intervention_study',
         'peer_reviewed': 1,
-        'quality_assessment': 'Abstract/metadata reviewed; full text unavailable in current retrieval. No exercise-level dose imported.',
+        'quality_assessment': 'Consensus independently confirms the program-level schedule; exact exercise-level list and dose remain unavailable. No exercise-level prescription imported.',
         'metadata_json': jsonEncode({
           'population': '20 female wrestlers; mean age 17.5 ± 2.16 years',
           'groups': 'Core stabilization n=10; control n=10',
           'style': 'not reported in available abstract',
           'intervention': 'Progressive core stabilization in addition to regular wrestling training',
-          'dose_reported': 'Progressive program stated; exercise-level sets, reps, rest, frequency, and duration not available in retrieved abstract.',
+          'program_dose': '30 minutes/day, 3 days/week, 6 weeks, added to regular wrestling training (verified from Methods excerpt by independent Consensus review).',
+          'exercise_dose': 'Exact exercise names, sets/reps, rest, and progression details are not yet verified; do not create exercise-specific dose records.',
           'outcomes': ['trunk flexion strength','medicine-ball throw','closed kinetic chain upper-extremity test','upper-extremity Y-balance','functional reach'],
           'limitations': 'Exact age range, style, training age, and full intervention protocol require full text; do not infer age-group assignment from mean ± SD.'
         }),

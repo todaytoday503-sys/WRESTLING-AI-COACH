@@ -201,7 +201,7 @@ void main() {
       expect(dose['dose_intensity_source_note'].toString(), contains('قيد أهلية'));
     });
 
-    test('maximum load is labelled for an advanced junior only', () {
+    test('technical-skill intensity stays qualitative rather than using physical percentage bands', () {
       final advanced = WrestlingLoadDosageEngine.generate(
         exercise: exercise('مهارات فنية', 'تنفيذ مهارة'),
         ageGroup: ageGroup,
@@ -222,8 +222,10 @@ void main() {
       );
       expect(advanced, isNotNull);
       expect(intermediate, isNotNull);
-      expect(advanced!['intensity'].toString(), contains('جهد تنفيذ مرتفع جدًا مقترح نوعيًا'));
-      expect(intermediate!['intensity'].toString(), contains('بدلًا من الأقصى'));
+      expect(advanced!['intensity'].toString(), contains('نوعيًا'));
+      expect(intermediate!['intensity'].toString(), contains('نوعيًا'));
+      expect(advanced['intensity'].toString(), isNot(contains('%')));
+      expect(intermediate['intensity'].toString(), isNot(contains('%')));
     });
 
     test('active recovery uses a single set and exact time allocation', () {

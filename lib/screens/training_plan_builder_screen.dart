@@ -649,11 +649,18 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
     required int week,
     required int day,
     required int sessionsPerWeek,
+    required int totalWeeks,
     required String phase,
   }) {
+    final higherBandForWeek = _higherIntensity == 'أقصى' &&
+            week >= (totalWeeks * 2 / 3).ceil()
+        ? 'أقصى'
+        : _higherIntensity == 'أقصى'
+            ? 'أقل من الأقصى'
+            : _higherIntensity;
     final pattern = TrainingIntensityPattern.weekPattern(
       mode: _intensityMode,
-      higherIntensity: _higherIntensity,
+      higherIntensity: higherBandForWeek,
       lowerIntensity: _lowerIntensity,
       sessionsPerWeek: sessionsPerWeek,
       phase: phase,
@@ -678,7 +685,9 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             final phase = _phaseForWeek(week, phaseWeeks);
             final pattern = TrainingIntensityPattern.weekPattern(
               mode: _intensityMode,
-              higherIntensity: _higherIntensity,
+              higherIntensity: (_higherIntensity == 'أقصى' && week >= (totalWeeks * 2 / 3).ceil())
+                  ? 'أقصى'
+                  : _higherIntensity == 'أقصى' ? 'أقل من الأقصى' : _higherIntensity,
               lowerIntensity: _lowerIntensity,
               sessionsPerWeek: sessionsPerWeek,
               phase: phase,
@@ -743,7 +752,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           return AlertDialog(
             title: const Text('معاينة تموج الأحمال قبل التوليد'),
             content: SizedBox(
-              width: 620,
+              width: double.maxFinite,
               height: 520,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1111,20 +1120,11 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           if (!date.isBefore(endDate)) continue;
           phaseSeconds[phase] = (phaseSeconds[phase] ?? 0) + minutes * 60;
           final sessionNumber = week * sessionsPerWeek + day;
-          // Maximum intensity is introduced only in the final third when
-          // the coach selected it and all selected athletes passed eligibility.
-          // This progression is a conservative software guard, not a book-mandated
-          // percentage schedule; the coach must review readiness and dosage.
-          final higherBandForWeek = _higherIntensity == 'أقصى' &&
-                  week >= (totalWeeks * 2 / 3).ceil()
-              ? 'أقصى'
-              : _higherIntensity == 'أقصى'
-                  ? 'أقل من الأقصى'
-                  : _higherIntensity;
           final unitIntensity = _plannedIntensityFor(
             week: week,
             day: day,
             sessionsPerWeek: sessionsPerWeek,
+            totalWeeks: totalWeeks,
             phase: phase,
           );
           final baseObjective = _unitObjective(unitTemplate, phase, sessionNumber);

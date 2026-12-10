@@ -53,6 +53,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(secondStep);
     await tester.pumpAndSettle();
+
     expect(find.textContaining('02 — التقييم وتحديد عناصر التطوير'), findsOneWidget);
     expect(find.text('القياسات الجسمية والبيانات الأساسية'), findsOneWidget);
     expect(find.text('الاختبارات البدنية'), findsOneWidget);
@@ -66,6 +67,27 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('02 — التقييم وتحديد عناصر التطوير'), findsOneWidget);
+  });
+
+  testWidgets('switching to advanced and back preserves guided navigation',
+      (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: HomeModeShell()),
+    );
+    await tester.pumpAndSettle();
+
+    final assessmentStep = find.text('2. التقييم');
+    await tester.ensureVisible(assessmentStep);
+    await tester.tap(assessmentStep);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('متقدم'));
+    await tester.pumpAndSettle();
+    expect(find.text('منصة المدرب الذكي'), findsOneWidget);
+
+    await tester.tap(find.text('الوضع الموجه'));
+    await tester.pumpAndSettle();
     expect(find.textContaining('02 — التقييم وتحديد عناصر التطوير'), findsOneWidget);
+    expect(find.text('مراجعة عناصر التطوير المستهدفة'), findsOneWidget);
   });
 }

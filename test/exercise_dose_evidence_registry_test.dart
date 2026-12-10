@@ -29,7 +29,7 @@ void main() {
     final sourceCount = sqflite.Sqflite.firstIntValue(
       await db.rawQuery('SELECT COUNT(*) FROM exercise_evidence_sources'),
     );
-    expect(sourceCount, 16); // Prior 13 sources + Tural, Machaidze full-text review, and Sadullaevich.
+    expect(sourceCount, 15); // Prior 13 sources + Tural and Sadullaevich; Machaidze is enriched in place.
 
     final cadetFreestyle = await db.query(
       'exercise_dose_evidence',

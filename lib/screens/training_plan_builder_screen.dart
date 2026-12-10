@@ -31,7 +31,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
   String _ageGroup = 'ناشئين';
   String _style = 'حرة';
   String _intensityPattern = '1:1';
-  String _higherIntensity = 'عالي';
+  String _higherIntensity = 'أقل من الأقصى';
   String _lowerIntensity = 'متوسط';
   String _trainingMethod = 'فتري منخفض الشدة';
   bool _busy = false;
@@ -643,8 +643,16 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
   }
 
   Future<void> _generate() async {
-    if (_higherIntensity == 'أقصى' && _ageGroup != 'ناشئين') {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('الشدة القصوى متاحة لفئة الناشئين فقط بعد مراجعة جاهزية كل مصارع.')));
+    final selectedForLoad = _athletes
+        .where((a) => a.id != null && _selectedAthleteIds.contains(a.id))
+        .toList();
+    final allSelectedAreAdvanced = selectedForLoad.isNotEmpty &&
+        selectedForLoad.every((athlete) => athlete.trainingLevel == 'متقدم');
+    if (_higherIntensity == 'أقصى' &&
+        (_ageGroup != 'ناشئين' || !allSelectedAreAdvanced)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('لإدراج الحمل الأقصى اختر فئة الناشئين، وحدد جميع المصارعين المختارين بمستوى «متقدم» في ملفاتهم، ثم راجع جاهزيتهم قبل الاعتماد.'),
+      ));
       return;
     }
     final months = int.tryParse(_months.text.trim()) ?? 0;
@@ -962,13 +970,20 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           if (!date.isBefore(endDate)) continue;
           phaseSeconds[phase] = (phaseSeconds[phase] ?? 0) + minutes * 60;
           final sessionNumber = week * sessionsPerWeek + day;
-          final unitIntensity = TrainingIntensityPattern.intensityFor(
-            pattern: _intensityPattern,
-            higherIntensity: _higherIntensity,
-            lowerIntensity: _lowerIntensity,
-            unitIndex: sessionNumber,
-            phase: phase,
-          );
+          // A recovery week follows each three-week loading block.
+          // The book recommends periodic active recovery but notes variation
+          // in its exact timing; this implementation uses a transparent
+          // four-week default cycle for coach review.
+          final isRecoveryWeek = (week + 1) % 4 == 0;
+          final unitIntensity = isRecoveryWeek
+              ? (day == 0 ? 'خفيف' : 'راحة إيجابية')
+              : TrainingIntensityPattern.intensityFor(
+                  pattern: _intensityPattern,
+                  higherIntensity: _higherIntensity,
+                  lowerIntensity: _lowerIntensity,
+                  unitIndex: sessionNumber,
+                  phase: phase,
+                );
           final baseObjective = _unitObjective(unitTemplate, phase, sessionNumber);
           final objective = weekFocus.isEmpty
               ? baseObjective
@@ -1137,9 +1152,10 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               section: target.value,
               timeBudgetSeconds: (exercise['allocated_seconds'] as int?) ?? 0,
               trainingMethod: _trainingMethod,
-              trainingLevel: selectedAthletes.isEmpty
-                  ? 'غير محدد'
-                  : 'خبرة تدريبية مسجلة للاعبين؛ يراجع المدرب الفروق الفردية',
+              trainingLevel: selectedAthletes.isNotEmpty &&
+                      selectedAthletes.every((athlete) => athlete.trainingLevel == 'متقدم')
+                  ? 'متقدم'
+                  : 'مختلط أو غير متقدم؛ يراجع المدرب الفروق الفردية',
               averageExperienceYears: averageExperienceYears,
               hasAssessmentData: assessmentLines.isNotEmpty,
             );
@@ -1441,7 +1457,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           DropdownButtonFormField<String>(
             value: _ageGroup,
             decoration: const InputDecoration(labelText: 'الفئة العمرية المستهدفة'),
-            items: const ['براعم', 'ناشئين', 'براعم وناشئون'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+            items: const ['براعم', 'ناشئين'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
             onChanged: _busy ? null : (v) => setState(() => _ageGroup = v ?? _ageGroup),
           ),
           const SizedBox(height: 10),
@@ -1467,7 +1483,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           DropdownButtonFormField<String>(
             value: _higherIntensity,
             decoration: const InputDecoration(labelText: 'شدة مجموعة الوحدات الأعلى'),
-            items: const ['عالي', 'أقصى']
+            items: const ['أقل من الأقصى', 'أقصى']
                 .map((v) => DropdownMenuItem(value: v, child: Text(v)))
                 .toList(),
             onChanged: _busy ? null : (v) => setState(() => _higherIntensity = v ?? _higherIntensity),
@@ -1476,7 +1492,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           DropdownButtonFormField<String>(
             value: _lowerIntensity,
             decoration: const InputDecoration(labelText: 'شدة مجموعة الوحدات الأقل'),
-            items: const ['متوسط', 'منخفض']
+            items: const ['متوسط', 'خفيف', 'راحة إيجابية']
                 .map((v) => DropdownMenuItem(value: v, child: Text(v)))
                 .toList(),
             onChanged: _busy ? null : (v) => setState(() => _lowerIntensity = v ?? _lowerIntensity),
@@ -1484,7 +1500,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           const Padding(
             padding: EdgeInsets.only(top: 6),
             child: Text(
-              'يبدأ النمط بالوحدات الأعلى ثم الأقل ويتكرر. الشدة المنخفضة لا تُطبق إلا في المرحلة الانتقالية؛ وفي بقية المراحل تُحوّل المجموعة الأقل إلى متوسطة. هذه آلية تنظيم يختارها المدرب وليست وصفة علمية ثابتة.',
+              'يبدأ نمط التموج بالوحدات الأقل ثم الأعلى وفق النسبة المختارة. بعد كل 3 أسابيع تحميل، يخصص الأسبوع الرابع للاستشفاء (خفيف ثم راحة إيجابية) كإعداد افتراضي قابل لمراجعة المدرب. درجات الكتاب: أقصى 90–100%، أقل من الأقصى 75–90%، متوسط 50–أقل من 75%، خفيف 35–50%، راحة إيجابية أقل من 30%. النسب تصنيف عام وليست وصفة موحدة لكل تدريبات المصارعة.',
               style: TextStyle(fontSize: 12, color: Colors.blueGrey),
             ),
           ),

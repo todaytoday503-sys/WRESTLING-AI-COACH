@@ -642,6 +642,10 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
         return 'دراسة وصفية مقطعية — لا تقدم جرعة تدريبية';
       case 'female_youth_assessment_selection':
         return 'دراسة اختيار اختبارات — دليل قياس لا جرعة تدريب';
+      case 'female_youth_assessment_study':
+        return 'دراسة تقييم بدني لفتيات المصارعة — ليست جرعة تدريبية';
+      case 'youth_wrestling_methodology_study':
+        return 'دراسة منهجية لإعداد المصارعين الناشئين';
       case 'female_youth_physical_preparation_study':
         return 'دراسة إعداد بدني للفتيات — تحتاج فحص النص الكامل';
       case 'peer_reviewed_intervention_study':

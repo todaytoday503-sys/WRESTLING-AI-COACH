@@ -164,7 +164,8 @@ class TrainingUnitLoadCompatibility {
   static String format(Map<String, Object?> result) {
     final reasons = (result['reasons'] as List?)?.join(' ') ?? '';
     return 'مراجعة توافق جرعات الوحدة: ${result['status']}. '
-        'الشدة المستهدفة: ${result['target_intensity']}؛ الشدة المستنتجة: ${result['derived_unit_intensity'] ?? 'غير متاحة'}؛ '
+        'الشدة المستهدفة: ${result['target_intensity']}؛ شدة الوحدة المستنتجة: ${result['derived_unit_intensity'] ?? 'غير متاحة'}؛ ' 
+        'شدة المكون البدني: ${result['derived_physical_component_intensity'] ?? 'غير متاحة'}؛ '
         'متوسط الشدات المستقلة: ${result['weighted_independent_intensity_percent'] == null ? 'غير متاح' : '${(result['weighted_independent_intensity_percent'] as num).toStringAsFixed(1)}%'}. '
         'الجرعات التي تطابق تصنيف الشدة المستهدف: ${result['matched_exercises']}؛ '
         'ذات تصنيف مختلف: ${result['mismatched_exercises']}؛ غير المتاحة: ${result['missing_doses']}؛ غير القابلة للمقارنة بالنسب: ${result['non_comparable_intensity_exercises'] ?? 0}. '

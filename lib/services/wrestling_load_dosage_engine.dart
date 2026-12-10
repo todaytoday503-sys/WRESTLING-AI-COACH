@@ -249,7 +249,17 @@ class WrestlingLoadDosageEngine {
             'density': 'عمل $workPerSet ثانية لكل مجموعة مقابل راحة $restBetweenSets ثانية بين المجموعات',
             'total_seconds': total,
             'dose_basis': 'rule_based_generated_proposal',
-            'dose_label': 'مقترح آلي قائم على قواعد تصنيفية؛ غير مستند إلى جرعة منشورة',
+            'dose_evidence_class': 'experimental_proposed',
+            'dose_has_direct_source_protocol': false,
+            'dose_label': 'جرعة تجريبية مقترحة آليًا؛ لم يُعثر على بروتوكول منشور مطابق لهذا التدريب والجرعة.',
+            'dose_evidence_note': 'قد تدعم المراجع المرتبطة مبادئ عامة أو نوع التدريب، لكنها لا تثبت هذه المجموعات والتكرارات والراحة بوصفها جرعة مباشرة لهذا التدريب. يلزم تقييم المدرب والتحقق التطبيقي.',
+            'exercise_evidence_class': exercise['evidence_class']?.toString() ?? 'unverified',
+            'exercise_evidence_note': exercise['evidence_note']?.toString() ?? 'لا توجد ملاحظة دليل مرتبطة بهذا المدخل.',
+            'source_title': exercise['source_title'],
+            'source_author': exercise['source_author'],
+            'source_year': exercise['source_year'],
+            'source_page': exercise['source_page'],
+            'source_url': exercise['source_url'],
             'section': section,
             'training_method': isWarmup
                 ? 'إحماء تدريجي'

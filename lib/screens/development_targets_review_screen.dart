@@ -133,11 +133,13 @@ class _DevelopmentTargetsReviewScreenState extends State<DevelopmentTargetsRevie
   }
 
   Future<void> _edit(Map<String,Object?> row) async {
+    final targetName = TextEditingController(text: row['target_name']?.toString() ?? '');
     final note = TextEditingController(text: row['coach_note']?.toString() ?? '');
     final reason = TextEditingController(text: row['rationale']?.toString() ?? '');
     final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
       title: Text('مراجعة: ' + row['target_name'].toString()),
       content: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: targetName, decoration: const InputDecoration(labelText: 'اسم عنصر التطوير')),
         TextField(controller: reason, maxLines: 3, decoration: const InputDecoration(labelText: 'مبرر / سبب الاختيار')),
         TextField(controller: note, maxLines: 3, decoration: const InputDecoration(labelText: 'ملاحظة المدرب')),
       ]),
@@ -147,13 +149,21 @@ class _DevelopmentTargetsReviewScreenState extends State<DevelopmentTargetsRevie
       ],
     ));
     if (ok == true) {
-      await AppDatabase.instance.saveDevelopmentTargetReview(
-        athleteId: row['athlete_id'] as int, targetName: row['target_name'].toString(),
-        source: row['source']?.toString() ?? 'المدرب', rationale: reason.text,
-        status: row['status']?.toString() ?? 'pending', coachNote: note.text);
-      await _loadSelected();
+      try {
+        await AppDatabase.instance.updateDevelopmentTargetReview(
+          id: row['id'] as int,
+          targetName: targetName.text,
+          rationale: reason.text,
+          coachNote: note.text,
+        );
+        await _loadSelected();
+      } catch (error) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر تعديل العنصر: $error')),
+        );
+      }
     }
-    note.dispose(); reason.dispose();
+    targetName.dispose(); note.dispose(); reason.dispose();
   }
 
   @override

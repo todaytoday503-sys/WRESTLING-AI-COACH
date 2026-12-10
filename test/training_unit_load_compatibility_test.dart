@@ -55,6 +55,28 @@ void main() {
       expect(result['requires_coach_review'], true);
     });
 
+    test('does not treat eligibility-adjusted library intensity as independent', () {
+      final result = TrainingUnitLoadCompatibility.assess(
+        targetIntensity: 'أقصى',
+        exercises: const [
+          {'id': 5, 'exercise_name': 'قوة خاصة', 'category': 'قدرات بدنية خاصة'},
+        ],
+        doses: const {
+          5: {
+            'sets': 2,
+            'work_seconds': 30,
+            'intensity': 'أقل من الأقصى مقترح (75–90%)',
+            'dose_intensity_source': 'eligibility_adjusted_library_intensity',
+          },
+        },
+      );
+      expect(result['independent_intensity_exercises'], 0);
+      expect(result['inherited_intensity_exercises'], 0);
+      expect(result['eligibility_adjusted_intensity_exercises'], 1);
+      expect(result['derived_unit_intensity'], isNull);
+      expect(result['requires_coach_review'], true);
+    });
+
     test('does not derive a single unit percentage for mixed physical and skill content', () {
       final result = TrainingUnitLoadCompatibility.assess(
         targetIntensity: 'متوسط',

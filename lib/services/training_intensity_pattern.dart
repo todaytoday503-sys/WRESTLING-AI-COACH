@@ -69,7 +69,8 @@ class TrainingIntensityPattern {
     required int sessionsPerWeek,
     required String phase,
     String guidedPattern = 'تموج تلقائي',
-    Map<int, String> manualIntensities = const <int, String>{},
+    int weekNumber = 0,
+    Map<String, String> manualIntensities = const <String, String>{},
   }) {
     final automatic = List<String>.generate(
       sessionsPerWeek,
@@ -97,7 +98,7 @@ class TrainingIntensityPattern {
     if (mode == 'يدوي') {
       return List<String>.generate(
         sessionsPerWeek,
-        (index) => manualIntensities[index] ?? automatic[index],
+        (index) => manualIntensities['$weekNumber-$index'] ?? automatic[index],
       );
     }
     throw ArgumentError.value(mode, 'mode');

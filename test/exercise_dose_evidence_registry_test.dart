@@ -285,6 +285,7 @@ void main() {
     expect(deadliftCandidate['reps'], '10');
     expect(deadliftCandidate['rest_between_sets_seconds'], 60);
     expect(deadliftCandidate['intervention_weeks'], isNull);
+    expect(deadliftCandidate['unreported_fields_json'], contains('work_seconds'));
 
     final coordinationSource = await db.query(
       'exercise_evidence_sources',

@@ -13,12 +13,24 @@ class TrainingUnitLoadCompatibility {
     var independent = 0;
     var inherited = 0;
     var missing = 0;
+    var nonComparable = 0;
     var matched = 0;
     var mismatched = 0;
     var independentWork = 0.0;
     var independentWorkSeconds = 0;
 
+    const percentageBasedCategories = {
+      'قدرات بدنية عامة',
+      'قدرات بدنية خاصة',
+    };
+
     for (final exercise in exercises) {
+      if (!percentageBasedCategories.contains(
+        exercise['category']?.toString(),
+      )) {
+        nonComparable++;
+        continue;
+      }
       final id = exercise['id'];
       if (id is! int || doses[id] == null) {
         missing++;
@@ -26,7 +38,7 @@ class TrainingUnitLoadCompatibility {
       }
       final dose = doses[id]!;
       if (dose['dose_intensity_source']?.toString() !=
-          'coach_library_recommendation') {
+          'library_recorded_intensity') {
         inherited++;
         continue;
       }
@@ -54,63 +66,71 @@ class TrainingUnitLoadCompatibility {
     final weightedIntensity = independentWorkSeconds == 0
         ? null
         : independentWork / independentWorkSeconds;
-    final derivedIntensity = weightedIntensity == null
+    final physicalComponentIntensity = weightedIntensity == null
         ? null
         : _bandForPercent(weightedIntensity);
     final total = exercises.length;
-    final allIndependent = total > 0 && missing == 0 && inherited == 0 &&
+    final allPhysical = total > 0 && nonComparable == 0;
+    final allIndependent = allPhysical && missing == 0 && inherited == 0 &&
         independent == total;
+    final derivedUnitIntensity = allIndependent
+        ? physicalComponentIntensity
+        : null;
     final status = total == 0
         ? 'لا توجد تدريبات رئيسية للتحليل'
         : missing > 0
-            ? 'غير مكتمل — توجد جرعات غير متاحة'
-            : independent == 0
-                ? 'غير قابل للتحقق المستقل — شدات التدريبات موروثة من هدف الوحدة أو غير محددة'
-                : !allIndependent
-                    ? 'تحقق جزئي — لم تُسجل شدة مستقلة لكل تدريبات الوحدة'
-                    : derivedIntensity == null
-                        ? 'غير قابل للتصنيف — المتوسط لا يقع داخل نطاق شدة محدد'
-                        : target != null && derivedIntensity == target
-                            ? 'متوافق تصنيفيًا وفق المتوسط الموزون للشدات المستقلة'
-                            : 'يحتاج مراجعة — شدة الوحدة المستنتجة تختلف عن المستهدف';
+            ? 'غير مكتمل — توجد جرعات بدنية غير متاحة'
+            : nonComparable > 0
+                ? 'تحقق جزئي — تضم الوحدة تدريبات بدنية ومهارية/تكتيكية بمقاييس شدة مختلفة؛ لا يصح اختزالها في متوسط نسبة واحدة'
+                : independent == 0
+                    ? 'غير قابل للتحقق المستقل — شدات التدريبات البدنية موروثة من هدف الوحدة أو غير محددة'
+                    : !allIndependent
+                        ? 'تحقق جزئي — لم تُسجل شدة مستقلة لكل التدريبات البدنية'
+                        : physicalComponentIntensity == null
+                            ? 'غير قابل للتصنيف — المتوسط لا يقع داخل نطاق شدة محدد'
+                            : target != null && physicalComponentIntensity == target
+                                ? 'متوافق تصنيفيًا وفق متوسط شدات التدريبات البدنية المستقلة'
+                                : 'يحتاج مراجعة — الشدة البدنية المستنتجة تختلف عن المستهدف';
 
     final reasons = <String>[];
     if (independent > 0) {
-      reasons.add('تدريبات ذات شدة مستقلة مسجلة: $independent من $total.');
-      reasons.add('المتوسط الموزون بزمن العمل: ${weightedIntensity!.toStringAsFixed(1)}%؛ الشدة التصنيفية المستنتجة: ${derivedIntensity ?? 'غير قابلة للتصنيف'}.');
+      reasons.add('تدريبات بدنية ذات شدة مستقلة مسجلة في المكتبة: $independent.');
+      reasons.add('متوسط المكون البدني الموزون بزمن العمل: ${weightedIntensity!.toStringAsFixed(1)}%؛ تصنيفه: ${physicalComponentIntensity ?? 'غير قابل للتصنيف'}.');
     }
     if (inherited > 0) {
-      reasons.add('تدريبات استخدمت هدف شدة الوحدة بدل شدة مستقلة: $inherited؛ لا تدخل في إثبات شدة الوحدة.');
+      reasons.add('تدريبات بدنية استخدمت هدف شدة الوحدة بدل شدة مستقلة: $inherited؛ لا تدخل في اشتقاق المكون البدني.');
     }
     if (missing > 0) {
-      reasons.add('توجد $missing جرعة غير متاحة؛ يلزم استكمالها قبل الاعتماد.');
+      reasons.add('توجد $missing جرعة بدنية غير متاحة؛ يلزم استكمالها قبل الاعتماد.');
     }
-    if (allIndependent && derivedIntensity != null && target != null &&
-        derivedIntensity == target) {
-      reasons.add('يتوافق التصنيف المستنتج من متوسط شدات التدريبات المستقلة مع الشدة المستهدفة.');
+    if (nonComparable > 0) {
+      reasons.add('عدد التدريبات المهارية أو التكتيكية أو غير القائمة على النسب البدنية: $nonComparable؛ تعرض منفصلة ولا تحول إلى نسب مئوية افتراضية.');
+    }
+    if (allIndependent && derivedUnitIntensity != null && target != null &&
+        derivedUnitIntensity == target) {
+      reasons.add('تتوافق الشدة المستنتجة من المكون البدني مع الشدة المستهدفة تصنيفيًا.');
     } else {
-      reasons.add('لا يُعلن التوافق المستقل إلا بعد تسجيل شدات التدريبات بصورة مستقلة ومراجعة المدرب لها.');
+      reasons.add('لا تُشتق شدة إجمالية للوحدة إلا إذا كانت جميع تدريباتها قابلة للمقارنة على مقياس واحد وكانت شداتها مستقلة ومسجلة.');
     }
-    reasons.add('المتوسط التصنيفي مؤشر تخطيطي وصفي، وليس قياسًا فسيولوجيًا مباشرًا لشدة الوحدة.');
+    reasons.add('هذا تصنيف تخطيطي وصفي، وليس قياسًا فسيولوجيًا مباشرًا لشدة الوحدة.');
 
     return <String, Object?>{
       'target_intensity': targetIntensity,
-      'derived_unit_intensity': derivedIntensity,
+      'derived_unit_intensity': derivedUnitIntensity,
+      'derived_physical_component_intensity': physicalComponentIntensity,
       'weighted_independent_intensity_percent': weightedIntensity,
       'total_exercises': total,
       'independent_intensity_exercises': independent,
       'inherited_intensity_exercises': inherited,
+      'non_comparable_intensity_exercises': nonComparable,
       'matched_exercises': matched,
       'mismatched_exercises': mismatched,
-      'unit_intensity_mismatch': allIndependent &&
-          derivedIntensity != null && target != null &&
-          derivedIntensity != target,
       'missing_doses': missing,
       'status': status,
       'reasons': reasons,
       'requires_coach_review': !allIndependent ||
-          derivedIntensity == null || target == null ||
-          derivedIntensity != target,
+          derivedUnitIntensity == null || target == null ||
+          derivedUnitIntensity != target,
     };
   }
 
@@ -138,7 +158,7 @@ class TrainingUnitLoadCompatibility {
         'الشدة المستهدفة: ${result['target_intensity']}؛ الشدة المستنتجة: ${result['derived_unit_intensity'] ?? 'غير متاحة'}؛ '
         'متوسط الشدات المستقلة: ${result['weighted_independent_intensity_percent'] == null ? 'غير متاح' : '${(result['weighted_independent_intensity_percent'] as num).toStringAsFixed(1)}%'}. '
         'الجرعات التي تطابق تصنيف الشدة المستهدف: ${result['matched_exercises']}؛ '
-        'ذات تصنيف مختلف: ${result['mismatched_exercises']}؛ غير المتاحة: ${result['missing_doses']}. '
+        'ذات تصنيف مختلف: ${result['mismatched_exercises']}؛ غير المتاحة: ${result['missing_doses']}؛ غير القابلة للمقارنة بالنسب: ${result['non_comparable_intensity_exercises'] ?? 0}. '
         '$reasons';
   }
 

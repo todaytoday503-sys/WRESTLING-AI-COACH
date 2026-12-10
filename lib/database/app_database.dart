@@ -21,7 +21,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach_hybrid.db');
     _database = await openDatabase(
       dbPath,
-      version: 37,
+      version: 38,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -83,7 +83,8 @@ class AppDatabase {
         notes TEXT,
         created_at TEXT NOT NULL,
         team_id INTEGER,
-        wrestling_style TEXT NOT NULL DEFAULT 'حرة'
+        wrestling_style TEXT NOT NULL DEFAULT 'حرة',
+        training_level TEXT NOT NULL DEFAULT 'متوسط'
       )
     ''');
 
@@ -671,6 +672,11 @@ class AppDatabase {
     if (!columns.contains('training_experience_years')) {
       await db.execute(
         'ALTER TABLE athletes ADD COLUMN training_experience_years REAL',
+      );
+    }
+    if (!columns.contains('training_level')) {
+      await db.execute(
+        "ALTER TABLE athletes ADD COLUMN training_level TEXT NOT NULL DEFAULT 'متوسط'",
       );
     }
   }

@@ -148,6 +148,25 @@ void main() {
       expect(dose['dose_intensity_source'], 'library_recorded_intensity');
     });
 
+    test('library maximum intensity cannot bypass the unit maximum-load gate', () {
+      final dose = WrestlingLoadDosageEngine.generate(
+        exercise: {
+          ...exercise('قدرات بدنية خاصة', 'قوة عضلية'),
+          'recommended_intensity': 'قصوى',
+        },
+        ageGroup: ageGroup,
+        unitIntensity: 'متوسط',
+        section: 'الجزء الرئيسي',
+        trainingMethod: 'مستمر',
+        trainingLevel: 'متقدم',
+        timeBudgetSeconds: 120,
+      );
+      expect(dose, isNotNull);
+      expect(dose!['intensity'].toString(), contains('50–أقل من 75%'));
+      expect(dose['dose_intensity_source'], 'unit_target_fallback');
+      expect(dose['dose_intensity_source_note'].toString(), contains('لا تسمح بالحمل الأقصى'));
+    });
+
     test('maximum load is labelled for an advanced junior only', () {
       final advanced = WrestlingLoadDosageEngine.generate(
         exercise: exercise('مهارات فنية', 'تنفيذ مهارة'),

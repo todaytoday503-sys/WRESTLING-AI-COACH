@@ -3,45 +3,48 @@ import 'package:wrestling_ai_coach/services/training_intensity_pattern.dart';
 
 void main() {
   group('TrainingIntensityPattern', () {
-    String at(String pattern, int index, {
+    List<String> week(int sessions, {
       String phase = 'الإعداد العام',
       String low = 'متوسط',
-      String high = 'أقصى',
-    }) => TrainingIntensityPattern.intensityFor(
-      pattern: pattern,
+      String high = 'أقل من الأقصى',
+    }) => List.generate(sessions, (i) => TrainingIntensityPattern.intensityFor(
       higherIntensity: high,
       lowerIntensity: low,
-      unitIndex: index,
+      unitIndex: i,
+      sessionsPerWeek: sessions,
       phase: phase,
-    );
+    ));
 
-    test('1:1 starts with one lower then one higher unit', () {
-      expect(List.generate(4, (i) => at('1:1', i)),
-          ['متوسط', 'أقصى', 'متوسط', 'أقصى']);
+    test('three-session week undulates and ends with active recovery', () {
+      expect(week(3), ['متوسط', 'أقل من الأقصى', 'راحة إيجابية']);
     });
 
-    test('1:2 starts with one lower then two higher units', () {
-      expect(List.generate(6, (i) => at('1:2', i)),
-          ['متوسط', 'أقصى', 'أقصى', 'متوسط', 'أقصى', 'أقصى']);
+    test('four-session week never places high loads consecutively', () {
+      final result = week(4);
+      expect(result, ['متوسط', 'أقل من الأقصى', 'متوسط', 'راحة إيجابية']);
+      for (var i = 1; i < result.length; i++) {
+        expect(result[i - 1] == 'أقل من الأقصى' && result[i] == 'أقل من الأقصى', isFalse);
+      }
     });
 
-    test('1:3 starts with one lower then three higher units', () {
-      expect(List.generate(8, (i) => at('1:3', i)),
-          ['متوسط', 'أقصى', 'أقصى', 'أقصى', 'متوسط', 'أقصى', 'أقصى', 'أقصى']);
+    test('five-session week allows two separated high sessions then recovery', () {
+      expect(week(5), ['متوسط', 'أقل من الأقصى', 'متوسط', 'أقل من الأقصى', 'راحة إيجابية']);
     });
 
-    test('2:1 starts with two lower then one higher unit', () {
-      expect(List.generate(6, (i) => at('2:1', i)),
-          ['متوسط', 'متوسط', 'أقصى', 'متوسط', 'متوسط', 'أقصى']);
+    test('selected maximum remains maximum only at high-load positions', () {
+      expect(week(5, high: 'أقصى'),
+          ['متوسط', 'أقصى', 'متوسط', 'أقصى', 'راحة إيجابية']);
     });
 
-    test('book terminology for below-maximum load is retained', () {
-      expect(at('2:1', 2, high: 'أقل من الأقصى'), 'أقل من الأقصى');
+    test('short weekly schedules do not force high or maximum load', () {
+      expect(week(1), ['متوسط']);
+      expect(week(2), ['متوسط', 'راحة إيجابية']);
+      expect(week(2, high: 'أقصى'), ['متوسط', 'راحة إيجابية']);
     });
 
-    test('light and active recovery remain distinct lower-load grades', () {
-      expect(at('2:1', 0, low: 'خفيف'), 'خفيف');
-      expect(at('2:1', 1, low: 'راحة إيجابية'), 'راحة إيجابية');
+    test('light and positive recovery remain distinct', () {
+      expect(week(6, low: 'خفيف')[4], 'خفيف');
+      expect(week(6)[5], 'راحة إيجابية');
     });
   });
 }

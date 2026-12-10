@@ -659,6 +659,8 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
             DropdownMenuItem(value: 'experimental_proposed', child: Text('تجريبي مقترح')),
             DropdownMenuItem(value: 'not_established', child: Text('غير مثبت')),
           ],
+          onChanged: (v) => setState(() { doseEvidenceFilter = v ?? 'الكل'; load(); }),
+        ),
         ExpansionTile(
           tilePadding: EdgeInsets.zero,
           title: const Text('تصفية الأدلة حسب العينة البحثية'),

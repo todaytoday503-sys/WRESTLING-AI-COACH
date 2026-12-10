@@ -3198,7 +3198,7 @@ class AppDatabase {
   Future<int> ensureAdditionalPopulationResearchSources() async {
     final db = await database;
     final now = DateTime.now().toIso8601String();
-    const sources = <Map<String, Object?>>[
+    final sources = <Map<String, Object?>>[
       {
         'source_id': 'doi:10.3390/sports8060081',
         'title': 'Body Composition and Physical Fitness Profiles of Elite Female Japanese Wrestlers Aged <12 Years until >20 Years',

@@ -31,7 +31,7 @@ void main() {
       expect(result['analyzed_exercises'], 2);
       expect(result['independent_intensity_exercises'], 2);
       expect(result['inherited_intensity_exercises'], 0);
-      expect(result['intensity_source_status'], 'all_exercises_independently_specified');
+      expect(result['intensity_source_status'], 'all_percentage_comparable_exercises_independently_specified');
       expect(result['non_comparable_intensity_exercises'], 0);
     });
 

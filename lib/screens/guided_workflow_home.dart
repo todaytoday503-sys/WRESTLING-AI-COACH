@@ -50,7 +50,7 @@ class _GuidedWorkflowHomeState extends State<GuidedWorkflowHome> {
       final saved = prefs.getInt(_stepKey) ?? 0;
       if (!mounted) return;
       setState(() {
-        _step = saved.clamp(0, 5);
+        _step = saved.clamp(0, 5).toInt();
         _restored = true;
       });
     } catch (_) {
@@ -59,7 +59,7 @@ class _GuidedWorkflowHomeState extends State<GuidedWorkflowHome> {
   }
 
   Future<void> _selectStep(int value) async {
-    final next = value.clamp(0, 5);
+    final next = value.clamp(0, 5).toInt();
     setState(() => _step = next);
     try {
       final prefs = await SharedPreferences.getInstance();

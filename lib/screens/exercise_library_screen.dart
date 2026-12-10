@@ -439,7 +439,8 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
   String doseEvidenceText(String? value) {
     switch (value) {
       case 'direct_protocol': return 'موثقة مباشرة ببروتوكول منشور';
-      case 'evidence_inferred': return 'مستنبطة علميًا وليست بروتوكولًا مباشرًا';
+      case 'evidence_inferred':
+      case 'scientifically_inferred': return 'مستنبطة علميًا وليست بروتوكولًا مباشرًا';
       case 'experimental_proposed': return 'تجريبية مقترحة وتحتاج تحققًا';
       default: return 'غير مثبتة / لا توجد جرعة موثقة';
     }
@@ -654,7 +655,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
           items: const [
             DropdownMenuItem(value: 'الكل', child: Text('كل تصنيفات الجرعة')),
             DropdownMenuItem(value: 'direct_protocol', child: Text('موثق مباشرة')),
-            DropdownMenuItem(value: 'evidence_inferred', child: Text('مستنبط علميًا')),
+            DropdownMenuItem(value: 'scientifically_inferred', child: Text('مستنبط علميًا')),
             DropdownMenuItem(value: 'experimental_proposed', child: Text('تجريبي مقترح')),
             DropdownMenuItem(value: 'not_established', child: Text('غير مثبت')),
           ],

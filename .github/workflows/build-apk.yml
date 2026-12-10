@@ -15,6 +15,7 @@ on:
       - feature/wac-hybrid-independent-app
       - feature/wac-hybrid-phase2-identity
       - feature/wac-hybrid-undulating-load-book-2025
+      - feature/wac-hybrid-next-guided-scientific-engine
   pull_request:
     branches:
       - main

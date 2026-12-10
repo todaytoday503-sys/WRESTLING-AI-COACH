@@ -2982,6 +2982,39 @@ class AppDatabase {
     });
   }
 
+  Future<int> importApprovedDevelopmentTargetsToProgram(int programId) async {
+    final db = await database;
+    return db.transaction((txn) async {
+      final program = await txn.query('training_programs',
+        columns: ['id'], where: 'id = ?', whereArgs: [programId], limit: 1);
+      if (program.isEmpty) throw StateError('البرنامج غير موجود');
+      final roster = await txn.query('training_program_athletes',
+        where: 'program_id = ?', whereArgs: [programId]);
+      var inserted = 0;
+      final now = DateTime.now().toIso8601String();
+      for (final athlete in roster) {
+        final athleteId = athlete['athlete_id'] as int;
+        final approved = await txn.query('athlete_development_target_reviews',
+          where: "athlete_id = ? AND status = 'approved'",
+          whereArgs: [athleteId]);
+        for (final target in approved) {
+          final count = await txn.rawInsert('''
+            INSERT OR IGNORE INTO program_athlete_objectives
+              (program_id, athlete_id, capacity_name, selection_source, selection_reason, created_at)
+            VALUES (?, ?, ?, 'coach_review', ?, ?)
+          ''', [programId, athleteId, target['target_name'],
+            target['rationale'] ?? 'اعتمده المدرب في مراجعة عناصر التطوير', now]);
+          inserted += count;
+        }
+      }
+      if (inserted > 0) {
+        await _invalidateProgramReview(txn, programId,
+          reason: 'استيراد أهداف فردية اعتمدها المدرب؛ يلزم إعادة مراجعة البرنامج');
+      }
+      return inserted;
+    });
+  }
+
   Future<List<Map<String, Object?>>> getDevelopmentTargetReviews(int athleteId) async =>
       (await database).query(
         'athlete_development_target_reviews',

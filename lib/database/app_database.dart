@@ -57,6 +57,7 @@ class AppDatabase {
     await ensureAdultFemaleDropJumpEvidenceRecord();
     await ensureAdditionalPopulationResearchSources();
     await ensureAydinGripTrainingEvidenceRecords();
+    await ensureAdditionalFullTextWrestlingEvidence();
     return _database!;
   }
 
@@ -3582,6 +3583,236 @@ class AppDatabase {
         whereArgs: ['aydin_2023:WAC-EX-059'],
       );
     }
+    return inserted;
+  }
+
+
+  /// Adds full-text extracted evidence for youth wrestling core and
+  /// speed-strength interventions. Only exact catalog matches are linked;
+  /// program-level and unnamed exercise protocols remain source metadata.
+  /// Imports are additive and idempotent; no coach-entered values are changed.
+  Future<int> ensureAdditionalFullTextWrestlingEvidence() async {
+    final db = await database;
+    final now = DateTime.now().toIso8601String();
+    const sources = <Map<String, Object?>>[
+      {
+        'source_id': 'doi:10.26466/OPUS.856167',
+        'title': 'Serbest Stil Güreşçilerde 8 Haftalık Core Egzersizlerinin Maksimal Kuvvet, Dikey Sıçrama Ve Esneklik Üzerine Olan Etkisinin İncelenmesi',
+        'authors': 'E. Tural, S. Kahya, A. Tiryaki, M. Çebi, Levent Ceylan',
+        'year': 2021,
+        'journal': 'OPUS',
+        'doi': '10.26466/OPUS.856167',
+        'url': 'https://doi.org/10.26466/OPUS.856167',
+        'source_type': 'peer_reviewed_intervention_study',
+        'peer_reviewed': 1,
+        'quality_assessment': 'Full text reviewed. Program-level table reports an 8-week plank-variation core schedule, but the 12 individual exercises are unnamed and table notation is not fully explained; no exercise-level rows are imported.',
+        'metadata_json': jsonEncode({
+          'population': '20 male freestyle wrestlers aged 15–17; experimental n=10, control n=10',
+          'training_age': 'Mean 4.05 ± 1.538 years (overall sample)',
+          'intervention': 'Plank-based core program after regular wrestling training; 12 core exercises/variations for anterior, lateral and posterior trunk muscles; fixed/static style.',
+          'program_dose': '8 weeks; Monday/Wednesday/Friday (3 days/week). Table 1: weeks 1–4: 1 set × 2 repetitions, duration 2 × 30 s, rest 2 × 45 s; weeks 5–6: 1 set × 2 repetitions, duration 2 × 45 s, rest 2 × 60 s; weeks 7–8: 2 sets × 2 repetitions, duration 2 × 45 s, rest 2 × 60 s.',
+          'dose_interpretation_limit': 'The table does not explain whether repetitions, holds and rest apply to each exercise or to a larger sequence. The 12 exercises are not named. The eight-stage plank assessment is a test, not the intervention exercise list.',
+          'unreported': ['individual exercise names','exercise-by-exercise dose allocation','intensity/RPE','session duration','warm-up/cool-down','attendance/adherence'],
+          'source_location': 'Methods: Data Collection and 8-Week Core Exercise Program, PDF pp. 6–7 (printed pp. 4568–4569); Table 1, PDF p. 7.',
+          'limitations': 'Do not attach the program-level table to WAC-EX-019 or WAC-EX-020 because the 12 variations are unnamed and the notation is ambiguous.'
+        }),
+      },
+      {
+        'source_id': 'doi:10.56580/geomedi65',
+        'title': 'The methodology of developing speed and strength abilities in boys aged 10-12 who are engaged in Greco-Roman wrestling',
+        'authors': 'Edisher Machaidze, S. Novakovskiy, S. Kondratovich, N. Kucher',
+        'year': 2025,
+        'journal': 'Modern Issues of Medicine and Management',
+        'doi': '10.56580/geomedi65',
+        'url': 'https://doi.org/10.56580/geomedi65',
+        'source_type': 'peer_reviewed_intervention_study',
+        'peer_reviewed': 1,
+        'quality_assessment': 'Full text reviewed. Intervention methods and some program-level set/rest data are reported, but most exact exercise prescriptions are incomplete and cannot be assigned to individual catalog entries.',
+        'metadata_json': jsonEncode({
+          'population': '30 boys aged 10–12 in Greco-Roman wrestling; experimental n=15, control n=15; third/fourth year of initial training groups.',
+          'intervention': 'Author-developed 8-week speed-strength program; experimental and control groups trained 5 times/week.',
+          'program_dose': 'Short-duration tension method: push-ups, pull-ups and partner squats with a partner of approximately equal body mass; sets with progressively increasing repetitions; 3–5 min rest between sets. Repeated-effort method: twice/week at end of main session, 2–3 sets per exercise. Circuit training: twice/week, 4–5 circuits. Game-based activities in concluding part of each session.',
+          'additional_content': 'Medicine balls and shot puts, and activities overcoming own or partner body weight; exact exercise names and doses not specified.',
+          'unreported': ['starting/ending repetition counts','number of sets for short-duration tension method','exercise allocation to repeated-effort/circuit methods','circuit work/rest and duration','load/intensity','session duration','week-by-week quantitative progression'],
+          'source_location': 'Materials and Methods, PDF pp. 2–3; assessment Table 1, PDF p. 4.',
+          'assessment_separation': 'Standing long jump, standing high jump, triple jump, pull-ups 20 s, push-ups 20 s and sit-ups 20 s are assessment tests; they are not training prescriptions. Pull-ups and push-ups are also named in the intervention but their test timing must not be imported as workout dose.',
+          'limitations': 'Do not transfer program-level methods or set/rest values to an individual catalog exercise without an explicit exercise-method assignment in the source.'
+        }),
+      },
+      {
+        'source_id': 'doi:10.37547/ijp/volume06issue04-98',
+        'title': 'Development of Speed-Strength Qualities in Freestyle Wrestlers Aged 14-16 Based on Experimental Training Methods',
+        'authors': 'Gaipov Elyorbek Sadullaevich',
+        'year': 2026,
+        'journal': 'International Journal of Pedagogics',
+        'doi': '10.37547/ijp/volume06issue04-98',
+        'url': 'https://doi.org/10.37547/ijp/volume06issue04-98',
+        'source_type': 'peer_reviewed_intervention_study',
+        'peer_reviewed': 1,
+        'quality_assessment': 'Full text reviewed. Table 1 gives a phased 8-week intervention menu and selected exercise doses; rest and quantitative intensity are not reported. Journal quality/quartile was not independently rated.',
+        'metadata_json': jsonEncode({
+          'population': '24 male freestyle wrestlers aged 14–16; experimental n=12, control n=12; 3–4 years training experience.',
+          'intervention': '8-week speed-strength program; Monday/Wednesday/Friday (3 sessions/week). Table 1 describes a 40–50 min main exercise block; it is unclear whether this equals the full session duration.',
+          'phase_outline': {
+            'weeks_1_2': ['squat jumps 3×8','standing long jumps 3×6','10 m sprint from push-up start 4 reps','bounding 3×15 m','lateral jumps 3×12','fast jump rope 3×1 min','depth jumps from 30 cm 3×6','medicine-ball chest throws 3×8','core circuit 2 rounds'],
+            'weeks_3_4': ['hurdle hops 4×6','resisted sprint starts 4×10 m','jump squats 3×8','box jumps 3×5','medicine-ball overhead throws 3×6','zigzag runs 4 reps','depth jumps from 40 cm 4×5','resisted sprints 4×10 m','core circuit 2 rounds'],
+            'weeks_5_6': ['reactive bounding 4×10 m','weighted jump squats 3×6','sprint relays 3 reps','step jumps 3×6','side medicine-ball throws 3×8','ladder drills 3×20 s','depth jumps from 50 cm 3×5','band-resisted sprints 4×10 m','core work 2 rounds'],
+            'weeks_7_8': ['complex box+depth jumps 3×3','light sled push 3×15 m','sprint finish drills 4×10 m','vertical jumps 4×6','overhead medicine-ball throws 3×5','jumping lunges 3×10','test simulations 2×8','plyometric combination sets 2×4','light sparring and recovery 1×10 min']
+          },
+          'unreported': ['rest between repetitions/sets/exercises','quantitative intensity','external load for weighted jumps','resistance level for resisted sprints','individualized loading rules','separate warm-up/cool-down duration'],
+          'source_location': 'Table 1, PDF p. 2; Methods and Results, PDF pp. 1–3.',
+          'assessment_separation': 'Standing long jump, vertical jump and 10 m sprint are also pre/post assessment tests; their test use does not add a separate training dose.',
+          'limitations': 'Exact source population is male freestyle wrestlers aged 14–16. Do not generalize to younger age groups, female wrestlers or Greco-Roman without separate evidence. Do not treat the 40–50 min main block as confirmed full session duration.'
+        }),
+      },
+    ];
+
+    const records = <Map<String, Object?>>[
+      {
+        'evidence_key': 'sadullaevich_2026:WAC-EX-027:squat-jumps',
+        'catalog_key': 'WAC-EX-027',
+        'candidate_exercise_name': 'قفزة قرفصاء',
+        'sets': 3, 'reps': '8',
+        'execution_protocol': 'Table 1, weeks 1–2: squat jumps 3×8, Monday session.',
+        'source_page': 'PDF p. 2', 'table_figure': 'Table 1',
+      },
+      {
+        'evidence_key': 'sadullaevich_2026:WAC-EX-028:standing-long-jump',
+        'catalog_key': 'WAC-EX-028',
+        'candidate_exercise_name': 'وثب طويل من الثبات',
+        'sets': 3, 'reps': '6',
+        'execution_protocol': 'Table 1, weeks 1–2: standing long jumps 3×6, Monday session.',
+        'source_page': 'PDF p. 2', 'table_figure': 'Table 1',
+      },
+      {
+        'evidence_key': 'sadullaevich_2026:WAC-EX-030:jump-rope',
+        'catalog_key': 'WAC-EX-030',
+        'candidate_exercise_name': 'نط الحبل بإيقاع سريع',
+        'sets': 3, 'work_seconds': 60,
+        'execution_protocol': 'Table 1, weeks 1–2: fast-pace jump rope 3×1 minute, Wednesday session.',
+        'source_page': 'PDF p. 2', 'table_figure': 'Table 1',
+      },
+      {
+        'evidence_key': 'sadullaevich_2026:WAC-EX-024:chest-throw',
+        'catalog_key': 'WAC-EX-024',
+        'candidate_exercise_name': 'رمي كرة طبية أمامي من الصدر',
+        'sets': 3, 'reps': '8',
+        'execution_protocol': 'Table 1, weeks 1–2: medicine-ball chest throws 3×8, Friday session.',
+        'source_page': 'PDF p. 2', 'table_figure': 'Table 1',
+      },
+      {
+        'evidence_key': 'sadullaevich_2026:WAC-EX-026:overhead-throw',
+        'catalog_key': 'WAC-EX-026',
+        'candidate_exercise_name': 'رمي كرة طبية رأسي',
+        'sets': 3, 'reps': '6 (weeks 3–4); 5 (weeks 7–8)',
+        'execution_protocol': 'Table 1: medicine-ball overhead throws 3×6 in weeks 3–4 (Wednesday); overhead medicine-ball throws 3×5 in weeks 7–8 (Wednesday). Ball mass and throwing direction details are not quantified.',
+        'source_page': 'PDF p. 2', 'table_figure': 'Table 1',
+      },
+      {
+        'evidence_key': 'sadullaevich_2026:WAC-EX-051:side-throw',
+        'catalog_key': 'WAC-EX-051',
+        'candidate_exercise_name': 'رمي كرة طبية جانبي من الوقفة',
+        'sets': 3, 'reps': '8',
+        'execution_protocol': 'Table 1, weeks 5–6: side medicine-ball throws 3×8, Wednesday session.',
+        'source_page': 'PDF p. 2', 'table_figure': 'Table 1',
+      },
+      {
+        'evidence_key': 'sadullaevich_2026:WAC-EX-033:zigzag-run',
+        'catalog_key': 'WAC-EX-033',
+        'candidate_exercise_name': 'جري متعرج بين الأقماع',
+        'reps': '4 runs',
+        'execution_protocol': 'Table 1, weeks 3–4: zigzag runs, 4 repetitions (Wednesday session); no set count reported.',
+        'source_page': 'PDF p. 2', 'table_figure': 'Table 1',
+      },
+      {
+        'evidence_key': 'sadullaevich_2026:WAC-EX-080:sled-push',
+        'catalog_key': 'WAC-EX-080',
+        'candidate_exercise_name': 'دفع زلاجة خفيفة بوضع المصارعة',
+        'sets': 3, 'reps': '15 m',
+        'execution_protocol': 'Table 1, weeks 7–8: light sled push 3×15 m, Monday session.',
+        'source_page': 'PDF p. 2', 'table_figure': 'Table 1',
+      },
+      {
+        'evidence_key': 'sadullaevich_2026:candidate-depth-jumps',
+        'candidate_exercise_name': 'Depth jumps / قفزات عمق ارتدادية (candidate; not linked)',
+        'sets_protocol_text': 'Weeks 1–2: 3×6 from 30 cm; weeks 3–4: 4×5 from 40 cm; weeks 5–6: 3×5 from 50 cm.',
+        'execution_protocol': 'Table 1 reports depth jumps at 30 cm (3×6), 40 cm (4×5), and 50 cm (3×5) across successive two-week blocks. Kept unlinked because WAC-EX-067 is a controlled low drop landing followed by a stop, not a confirmed rebound depth jump.',
+        'source_page': 'PDF p. 2', 'table_figure': 'Table 1',
+      },
+    ];
+
+    var inserted = 0;
+    await db.transaction((txn) async {
+      for (final source in sources) {
+        await txn.insert('exercise_evidence_sources', {
+          ...source, 'created_at': now, 'updated_at': now,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      }
+      for (final record in records) {
+        final key = record['evidence_key']!.toString();
+        final existing = await txn.query(
+          'exercise_dose_evidence', columns: ['id'],
+          where: 'evidence_key = ?', whereArgs: [key], limit: 1,
+        );
+        if (existing.isNotEmpty) continue;
+        int? exerciseId;
+        final catalogKey = record['catalog_key']?.toString();
+        if (catalogKey != null) {
+          final matches = await txn.query(
+            'exercise_library', columns: ['id'],
+            where: 'catalog_key = ?', whereArgs: [catalogKey], limit: 1,
+          );
+          if (matches.isNotEmpty) exerciseId = matches.single['id'] as int;
+        }
+        await txn.insert('exercise_dose_evidence', {
+          'evidence_key': key,
+          'exercise_id': exerciseId,
+          'candidate_exercise_name': record['candidate_exercise_name'],
+          'source_id': 'doi:10.37547/ijp/volume06issue04-98',
+          'dose_class': 'direct_protocol',
+          'age_group': 'ناشئين',
+          'age_min': 14, 'age_max': 16,
+          'sex': 'ذكور', 'wrestling_style': 'حرة',
+          'training_level': 'غير محدد',
+          'training_age_years_min': 3, 'training_age_years_max': 4,
+          'sample_size': 24,
+          'sample_description': '24 male freestyle wrestlers aged 14–16; experimental n=12, control n=12; training experience 3–4 years.',
+          'goal': 'Speed-strength / explosive power',
+          'sets': record['sets'], 'reps': record['reps'],
+          'work_seconds': record['work_seconds'],
+          'frequency_per_week': 3, 'intervention_weeks': 8,
+          'sets_protocol_text': record['sets_protocol_text'],
+          'execution_protocol': record['execution_protocol'],
+          'source_page': record['source_page'],
+          'source_section': 'Intervention schedule',
+          'table_figure': record['table_figure'],
+          'reported_fields_json': jsonEncode([
+            'age_min','age_max','sex','wrestling_style','training_age_years_min',
+            'training_age_years_max','sample_size','frequency_per_week',
+            'intervention_weeks','source_table_1'
+          ]),
+          'unreported_fields_json': jsonEncode([
+            'rest_between_reps_seconds','rest_between_sets_seconds',
+            'intensity_value','external_load','individualized_load',
+            'full_session_duration_seconds','exercise_specific_progression_rule'
+          ]),
+          'applicability_json': jsonEncode({
+            'wac_age_group_mapping': 'ناشئين',
+            'exact_source_age_range': '14–16 years',
+            'sex_match': 'ذكور',
+            'style_match': 'حرة',
+            'training_age_match': '3–4 years',
+            'coach_use': 'Pending scientific review and coach approval; preserve phase-specific protocol text and do not infer rest or intensity.'
+          }),
+          'limitations': 'Exact protocol is reported in Table 1, but rest intervals and quantitative intensity are absent. The 40–50 min label refers to the main exercise block and is not confirmed as total session duration. Source population is male freestyle wrestlers aged 14–16 only.',
+          'safety_constraints': 'Plyometric and medicine-ball work requires appropriate landing competency, suitable equipment/load, progressive supervision, and monitoring of pain or movement quality. No maximal loading should be inferred.',
+          'review_status': 'pending_scientific_review',
+          'coach_approval_status': 'pending_coach_review',
+          'created_at': now, 'updated_at': now,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+        inserted++;
+      }
+    });
     return inserted;
   }
 

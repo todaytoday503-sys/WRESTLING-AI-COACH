@@ -130,6 +130,24 @@ void main() {
       expect(cooldown['intensity'].toString(), contains('منخفضة جدًا'));
     });
 
+    test('coach-recorded exercise intensity takes precedence over unit target', () {
+      final dose = WrestlingLoadDosageEngine.generate(
+        exercise: {
+          ...exercise('قدرات بدنية خاصة', 'قوة عضلية'),
+          'recommended_intensity': 'متوسطة',
+        },
+        ageGroup: ageGroup,
+        unitIntensity: 'أقل من الأقصى',
+        section: 'الجزء الرئيسي',
+        trainingMethod: 'مستمر',
+        trainingLevel: 'متقدم',
+        timeBudgetSeconds: 120,
+      );
+      expect(dose, isNotNull);
+      expect(dose!['intensity'].toString(), contains('50–أقل من 75%'));
+      expect(dose['dose_intensity_source'], 'coach_library_recommendation');
+    });
+
     test('maximum load is labelled for an advanced junior only', () {
       final advanced = WrestlingLoadDosageEngine.generate(
         exercise: exercise('مهارات فنية', 'تنفيذ مهارة'),

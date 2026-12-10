@@ -14,6 +14,7 @@ class TrainingUnitLoadAnalyzer {
     var independentIntensityExercises = 0;
     var inheritedIntensityExercises = 0;
     var unclassifiedIntensityExercises = 0;
+    var nonComparableIntensityExercises = 0;
     var analyzedExercises = 0;
     for (final exercise in exercises) {
       final id = exercise['id'];
@@ -31,6 +32,14 @@ class TrainingUnitLoadAnalyzer {
       activeWorkSeconds += work;
       restSeconds += rest;
       analyzedExercises++;
+      final isPhysicalCapacity = const {
+        'قدرات بدنية عامة',
+        'قدرات بدنية خاصة',
+      }.contains(exercise['category']?.toString());
+      if (!isPhysicalCapacity) {
+        nonComparableIntensityExercises++;
+        continue;
+      }
       final intensityPercent = _representativeIntensityPercent(
         dose['intensity']?.toString() ?? '',
       );
@@ -38,7 +47,7 @@ class TrainingUnitLoadAnalyzer {
         weightedIntensityWork += intensityPercent * work;
         weightedIntensitySeconds += work;
         final intensitySource = dose['dose_intensity_source']?.toString();
-        if (intensitySource == 'coach_library_recommendation') {
+        if (intensitySource == 'library_recorded_intensity') {
           independentIntensityWork += intensityPercent * work;
           independentIntensitySeconds += work;
           independentIntensityExercises++;
@@ -73,6 +82,7 @@ class TrainingUnitLoadAnalyzer {
       'independent_intensity_exercises': independentIntensityExercises,
       'inherited_intensity_exercises': inheritedIntensityExercises,
       'unclassified_intensity_exercises': unclassifiedIntensityExercises,
+      'non_comparable_intensity_exercises': nonComparableIntensityExercises,
       'intensity_source_status': independentIntensityExercises == analyzedExercises &&
               analyzedExercises > 0
           ? 'all_exercises_independently_specified'
@@ -114,10 +124,10 @@ class TrainingUnitLoadAnalyzer {
         'الزمن المحسوب للعمل والراحة ${minutes(elapsed)} دقيقة؛ '
         'كثافة العمل ${density == null ? 'غير متاحة' : '${density.toStringAsFixed(1)}%'}؛ '
         'نسبة العمل إلى الراحة ${profile['work_rest_ratio'] ?? 'غير متاحة'}؛ '
-        'متوسط الشدة التقديري لجميع الجرعات موزونًا بزمن العمل '
+        'متوسط الشدة التقديري للمكون البدني فقط، موزونًا بزمن العمل '
         '${weighted == null ? 'غير متاح' : '${weighted.toStringAsFixed(1)}%'}؛ '
-        'الجرعات ذات الشدة المستقلة المسجلة من المدرب: $independentCount؛ '
-        'الجرعات الموروثة من هدف الوحدة: $inheritedCount؛ '
+        'التدريبات البدنية ذات الشدة المستقلة المسجلة في المكتبة: $independentCount؛ '
+        'التدريبات البدنية الموروثة من هدف الوحدة: $inheritedCount؛ '
         'متوسط الشدة المستقلة: '
         '${independentWeighted == null ? 'غير متاح' : '${independentWeighted.toStringAsFixed(1)}%'}؛ '
         'هذه مؤشرات وصفية وليست قياسًا فسيولوجيًا مباشرًا لشدة الوحدة.';

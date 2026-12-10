@@ -3247,6 +3247,7 @@ class AppDatabase {
     String? wrestlingStyle,
     String? trainingLevel,
     String? reviewStatus,
+    bool unlinkedOnly = false,
   }) async {
     final clauses = <String>[];
     final args = <Object?>[];
@@ -3261,6 +3262,7 @@ class AppDatabase {
     addFilter('d.wrestling_style', wrestlingStyle);
     addFilter('d.training_level', trainingLevel);
     addFilter('d.review_status', reviewStatus);
+    if (unlinkedOnly) clauses.add('d.exercise_id IS NULL');
     return (await database).rawQuery('''
       SELECT d.*, s.title AS source_title, s.authors AS source_authors,
              s.year AS source_year, s.doi AS source_doi, s.url AS source_url

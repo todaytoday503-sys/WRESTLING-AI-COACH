@@ -1476,7 +1476,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               coachNotes: [
                 'اختيار من مكتبة التدريبات؛ راجع ارتباط التدريب بهدف الوحدة والموقف المصارعي.',
                 if (generatedDoses[exercise['id']] != null)
-                  'مقترح جرعة آلي قائم على قواعد تصنيفية داخل التطبيق، وليس نموذج تعلم آلي/لغوي ولا جرعة منشورة أو مثبتة علميًا. الأساس: ${generatedDoses[exercise['id']]!['dose_basis']}. الكثافة: ${generatedDoses[exercise['id']]!['density']}. إجمالي الزمن المحسوب: ${generatedDoses[exercise['id']]!['total_seconds']} ثانية. ${generatedDoses[exercise['id']]!['assessment_context']} يعتمد التنفيذ النهائي على مراجعة المدرب.',
+                  'مقترح جرعة آلي قائم على قواعد تصنيفية داخل التطبيق، وليس نموذج تعلم آلي/لغوي ولا جرعة منشورة أو مثبتة علميًا. الأساس: ${generatedDoses[exercise['id']]!['dose_basis']}. الكثافة: ${generatedDoses[exercise['id']]!['density']}. إجمالي الزمن المحسوب: ${generatedDoses[exercise['id']]!['total_seconds']} ثانية. مصدر الشدة: ${generatedDoses[exercise['id']]!['dose_intensity_source_note']}. ${generatedDoses[exercise['id']]!['assessment_context']} يعتمد التنفيذ النهائي على مراجعة المدرب.',
                 if (generatedDoses[exercise['id']] == null)
                   'لم تتوفر حصة زمنية كافية لتوليد جرعة آلية؛ لا تُستخدم أرقام بديلة تلقائيًا.',
                 if (chosenPrioritySkills.isNotEmpty)

@@ -21,7 +21,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach_hybrid.db');
     _database = await openDatabase(
       dbPath,
-      version: 40,
+      version: 41,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -336,6 +336,92 @@ class AppDatabase {
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS exercise_evidence_sources(
+        source_id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        authors TEXT,
+        year INTEGER,
+        journal TEXT,
+        volume_issue_pages TEXT,
+        doi TEXT,
+        url TEXT,
+        source_type TEXT NOT NULL DEFAULT 'peer_reviewed_study',
+        peer_reviewed INTEGER,
+        quality_assessment TEXT,
+        metadata_json TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_exercise_evidence_source_doi
+      ON exercise_evidence_sources(doi) WHERE doi IS NOT NULL AND doi != ''
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS exercise_dose_evidence(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        evidence_key TEXT NOT NULL UNIQUE,
+        exercise_id INTEGER,
+        candidate_exercise_name TEXT,
+        source_id TEXT NOT NULL,
+        dose_class TEXT NOT NULL CHECK(dose_class IN
+          ('direct_protocol','scientifically_inferred','experimental_proposed','not_established')),
+        age_group TEXT NOT NULL DEFAULT 'غير محدد',
+        age_min REAL,
+        age_max REAL,
+        sex TEXT NOT NULL DEFAULT 'غير محدد',
+        wrestling_style TEXT NOT NULL DEFAULT 'غير محدد',
+        training_level TEXT NOT NULL DEFAULT 'غير محدد',
+        training_age_years_min REAL,
+        training_age_years_max REAL,
+        maturation_status TEXT,
+        sample_size INTEGER,
+        sample_description TEXT,
+        goal TEXT,
+        season_phase TEXT,
+        sets INTEGER,
+        reps TEXT,
+        work_seconds INTEGER,
+        rest_between_reps_seconds INTEGER,
+        rest_between_sets_seconds INTEGER,
+        intensity_value REAL,
+        intensity_unit TEXT,
+        intensity_method TEXT,
+        frequency_per_week REAL,
+        intervention_weeks REAL,
+        session_duration_seconds INTEGER,
+        progression_description TEXT,
+        execution_protocol TEXT,
+        source_page TEXT,
+        source_section TEXT,
+        table_figure TEXT,
+        reported_fields_json TEXT NOT NULL DEFAULT '[]',
+        unreported_fields_json TEXT NOT NULL DEFAULT '[]',
+        derived_fields_json TEXT NOT NULL DEFAULT '[]',
+        applicability_json TEXT,
+        limitations TEXT,
+        safety_constraints TEXT,
+        inference_rationale TEXT,
+        review_status TEXT NOT NULL DEFAULT 'pending_scientific_review',
+        coach_approval_status TEXT NOT NULL DEFAULT 'pending_coach_review',
+        reviewer TEXT,
+        reviewed_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(exercise_id) REFERENCES exercise_library(id) ON DELETE SET NULL,
+        FOREIGN KEY(source_id) REFERENCES exercise_evidence_sources(source_id) ON DELETE RESTRICT
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_exercise_dose_evidence_match
+      ON exercise_dose_evidence(age_group, sex, wrestling_style, training_level, dose_class)
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_exercise_dose_evidence_exercise
+      ON exercise_dose_evidence(exercise_id, review_status)
     ''');
 
     await db.execute('''
@@ -2518,6 +2604,85 @@ class AppDatabase {
       });
     });
     return inserted;
+  }
+
+  /// Stores a bibliographic source independently from any exercise dose.
+  /// Existing source metadata is updated only by an explicit source_id match.
+  Future<void> saveExerciseEvidenceSource(Map<String, Object?> source) async {
+    final db = await database;
+    final now = DateTime.now().toIso8601String();
+    final sourceId = source['source_id']?.toString();
+    final title = source['title']?.toString();
+    if (sourceId == null || sourceId.isEmpty || title == null || title.isEmpty) {
+      throw ArgumentError('source_id and title are required');
+    }
+    await db.insert('exercise_evidence_sources', {
+      ...source,
+      'created_at': source['created_at'] ?? now,
+      'updated_at': now,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  /// Adds one population-specific dose evidence record. Missing protocol fields
+  /// must remain null and be listed in unreported_fields_json.
+  Future<int> addExerciseDoseEvidence(Map<String, Object?> evidence) async {
+    final db = await database;
+    final now = DateTime.now().toIso8601String();
+    final key = evidence['evidence_key']?.toString();
+    final sourceId = evidence['source_id']?.toString();
+    final doseClass = evidence['dose_class']?.toString();
+    if (key == null || key.isEmpty || sourceId == null || sourceId.isEmpty) {
+      throw ArgumentError('evidence_key and source_id are required');
+    }
+    const classes = {
+      'direct_protocol',
+      'scientifically_inferred',
+      'experimental_proposed',
+      'not_established',
+    };
+    if (!classes.contains(doseClass)) {
+      throw ArgumentError('Unsupported dose_class');
+    }
+    if (doseClass == 'direct_protocol' &&
+        (evidence['source_page'] == null ||
+         evidence['reported_fields_json'] == null ||
+         evidence['unreported_fields_json'] == null)) {
+      throw ArgumentError('Direct protocols require source location and explicit reported/unreported fields');
+    }
+    return db.insert('exercise_dose_evidence', {
+      ...evidence,
+      'created_at': evidence['created_at'] ?? now,
+      'updated_at': now,
+    }, conflictAlgorithm: ConflictAlgorithm.abort);
+  }
+
+  Future<List<Map<String, Object?>>> getExerciseDoseEvidence({
+    int? exerciseId,
+    String? ageGroup,
+    String? sex,
+    String? wrestlingStyle,
+    String? trainingLevel,
+    String? reviewStatus,
+  }) async {
+    final clauses = <String>[];
+    final args = <Object?>[];
+    void addFilter(String column, Object? value) {
+      if (value == null || value.toString().isEmpty) return;
+      clauses.add('$column = ?');
+      args.add(value);
+    }
+    addFilter('exercise_id', exerciseId);
+    addFilter('age_group', ageGroup);
+    addFilter('sex', sex);
+    addFilter('wrestling_style', wrestlingStyle);
+    addFilter('training_level', trainingLevel);
+    addFilter('review_status', reviewStatus);
+    return (await database).query(
+      'exercise_dose_evidence',
+      where: clauses.isEmpty ? null : clauses.join(' AND '),
+      whereArgs: args.isEmpty ? null : args,
+      orderBy: 'created_at DESC, id DESC',
+    );
   }
 
   /// Adds verified Wrestling+ protocol metadata to existing catalog rows without

@@ -525,6 +525,57 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
     );
   }
 
+  List<String> _decodeEvidenceFieldList(Object? raw) {
+    if (raw == null || raw.toString().trim().isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw.toString());
+      if (decoded is List) return decoded.map((value) => value.toString()).toList();
+    } catch (_) {}
+    return const [];
+  }
+
+  String _evidenceFieldLabel(String field) {
+    const labels = <String, String>{
+      'age_min': 'الحد الأدنى للعمر', 'age_max': 'الحد الأقصى للعمر',
+      'sample_size': 'حجم العينة', 'sets': 'المجموعات', 'reps': 'التكرارات',
+      'work_seconds': 'زمن العمل', 'rest_between_reps_seconds': 'الراحة بين التكرارات',
+      'rest_between_sets_seconds': 'الراحة بين المجموعات',
+      'frequency_per_week': 'عدد المرات أسبوعيًا', 'intervention_weeks': 'مدة التدخل',
+      'session_duration_seconds': 'زمن الوحدة', 'intensity_value': 'قيمة الشدة',
+      'intensity_unit': 'وحدة الشدة', 'intensity_method': 'طريقة تحديد الشدة',
+      'external_load': 'الحمل الخارجي', 'progression_description': 'التدرج',
+      'exercise_execution_note': 'وصف التنفيذ', 'exercise_allocation_by_session': 'توزيع التدريب على الوحدات',
+      'training_age_years_min': 'أقل عمر تدريبي', 'training_age_years_max': 'أكبر عمر تدريبي',
+      'sex': 'الجنس', 'wrestling_style': 'أسلوب المصارعة', 'training_level': 'المستوى التدريبي',
+      'sets_protocol_text': 'وصف المجموعات', 'rest_protocol_text': 'وصف الراحة',
+    };
+    return labels[field] ?? field.replaceAll('_', ' ');
+  }
+
+  String _formatEvidenceValue(Object? value) {
+    if (value == null) return 'غير محدد';
+    if (value is List) return value.map(_formatEvidenceValue).join('، ');
+    if (value is Map) {
+      return value.entries.map((entry) =>
+        '${_evidenceFieldLabel(entry.key.toString())}: ${_formatEvidenceValue(entry.value)}'
+      ).join('؛ ');
+    }
+    return value.toString();
+  }
+
+  String _applicabilityLabel(String key) {
+    const labels = <String, String>{
+      'wac_age_group_mapping': 'مطابقة الفئة العمرية',
+      'sex_match': 'مطابقة الجنس',
+      'style_match': 'مطابقة أسلوب المصارعة',
+      'level_match': 'مطابقة المستوى',
+      'coach_use': 'كيفية الاستخدام',
+      'population_match': 'مطابقة العينة',
+      'limitations': 'حدود الانطباق',
+    };
+    return labels[key] ?? _evidenceFieldLabel(key);
+  }
+
   Widget doseEvidenceHistory(int exerciseId) {
     return FutureBuilder<List<Map<String, Object?>>>(
       future: AppDatabase.instance.getExerciseDoseEvidence(
@@ -536,70 +587,135 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
       ),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Padding(
-            padding: EdgeInsets.all(8),
-            child: LinearProgressIndicator(),
-          );
+          return const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator());
         }
-        if (snapshot.hasError) {
-          return Text('تعذر تحميل الأدلة البحثية: ${snapshot.error}');
-        }
+        if (snapshot.hasError) return Text('تعذر تحميل الأدلة البحثية: ${snapshot.error}');
         final rows = snapshot.data ?? [];
         return ExpansionTile(
           tilePadding: EdgeInsets.zero,
-          title: const Text('سجلات الجرعات البحثية حسب العينة'),
-          subtitle: Text('عدد السجلات: ${rows.length} — لا تعني الجرعة الموثقة أنها مناسبة تلقائيًا لكل لاعب'),
+          title: const Text('الدليل العلمي والجرعات المنشورة لهذا التدريب'),
+          subtitle: Text('عدد البروتوكولات المرتبطة: ${rows.length} — وجود بروتوكول مباشر لا يعني صلاحيته تلقائيًا لكل لاعب'),
           children: rows.isEmpty
-              ? [
-                  const ListTile(
-                    dense: true,
-                    title: Text('لا توجد سجلات جرعات بحثية مرتبطة بهذا التدريب حتى الآن.'),
-                  ),
-                ]
+              ? [const ListTile(dense: true, title: Text('لا يوجد حتى الآن بروتوكول جرعة مرتبط بهذا التدريب. لا يعني ذلك عدم وجود أدلة عامة عنه.'))]
               : rows.map((row) {
                   final doseClass = row['dose_class']?.toString();
                   final classLabel = doseClass == 'direct_protocol'
-                      ? 'بروتوكول مباشر — راجع الحقول المعلنة والناقصة'
+                      ? 'جرعة منشورة مباشرة في الدراسة'
                       : doseClass == 'scientifically_inferred'
-                          ? 'استنباط علمي'
+                          ? 'جرعة مستنبطة علميًا — ليست منقولة حرفيًا من الدراسة'
                           : doseClass == 'experimental_proposed'
-                              ? 'مقترح تجريبي'
-                              : 'غير مثبت';
-                  final population = 'الفئة: ${row['age_group']} (${row['age_min'] ?? '؟'}–${row['age_max'] ?? '؟'} سنة) • الجنس: ${row['sex']} • الأسلوب: ${row['wrestling_style']} • المستوى: ${row['training_level']}';
-                  final dose = 'المجموعات: ${row['sets'] ?? row['sets_protocol_text'] ?? 'غير محدد'} • التكرارات: ${row['reps'] ?? 'غير محدد'} • العمل: ${row['work_seconds'] == null ? 'غير محدد' : '${row['work_seconds']} ث'} • الراحة بين المجموعات: ${row['rest_between_sets_seconds'] == null ? (row['rest_protocol_text'] ?? 'غير محددة') : '${row['rest_between_sets_seconds']} ث'}';
-                  final schedule = 'التكرار الأسبوعي: ${row['frequency_per_week'] ?? 'غير محدد'} • مدة التدخل: ${row['intervention_weeks'] == null ? 'غير محددة' : '${row['intervention_weeks']} أسبوع'} • حجم العينة: ${row['sample_size'] ?? 'غير محدد'}';
-                  final source = '${row['source_title'] ?? row['source_id']} — ${row['source_authors'] ?? ''} (${row['source_year'] ?? ''}) • الموضع: ${row['source_page'] ?? 'غير محدد'} • ${row['table_figure'] ?? row['source_section'] ?? ''}';
+                              ? 'جرعة تجريبية مقترحة — تحتاج متابعة'
+                              : 'الجرعة غير مثبتة في مصدر مباشر';
+                  final population = <String>[
+                    'العمر: ${row['age_min'] ?? 'غير محدد'}–${row['age_max'] ?? 'غير محدد'} سنة',
+                    'الفئة المسجلة: ${row['age_group'] ?? 'غير محددة'}',
+                    'الجنس: ${row['sex'] ?? 'غير محدد'}',
+                    'الأسلوب: ${row['wrestling_style'] ?? 'غير محدد'}',
+                    'المستوى: ${row['training_level'] ?? 'غير محدد'}',
+                    'العينة: ${row['sample_size'] ?? 'غير محدد'}',
+                  ].join(' • ');
+                  final doseLines = <String>[];
+                  void addDose(String label, Object? value, {String suffix = ''}) {
+                    if (value == null || value.toString().trim().isEmpty) return;
+                    doseLines.add('$label: ${_formatEvidenceValue(value)}$suffix');
+                  }
+                  addDose('المجموعات', row['sets'] ?? row['sets_protocol_text']);
+                  addDose('التكرارات', row['reps']);
+                  addDose('زمن العمل', row['work_seconds'], suffix: ' ثانية');
+                  addDose('الراحة بين التكرارات', row['rest_between_reps_seconds'], suffix: ' ثانية');
+                  addDose('الراحة بين المجموعات', row['rest_between_sets_seconds'] ?? row['rest_protocol_text'],
+                    suffix: row['rest_between_sets_seconds'] == null ? '' : ' ثانية');
+                  if (row['intensity_value'] != null || row['intensity_unit'] != null || row['intensity_method'] != null) {
+                    final intensity = [row['intensity_value'], row['intensity_unit'], row['intensity_method']]
+                      .where((value) => value != null && value.toString().isNotEmpty).join(' ');
+                    addDose('الشدة', intensity);
+                  }
+                  addDose('التكرار الأسبوعي', row['frequency_per_week'], suffix: ' مرة');
+                  addDose('مدة البرنامج', row['intervention_weeks'], suffix: ' أسبوع');
+                  if (row['session_duration_seconds'] != null) {
+                    final minutes = (row['session_duration_seconds'] as num) / 60;
+                    addDose('مدة الوحدة', minutes, suffix: ' دقيقة');
+                  }
+                  final reported = _decodeEvidenceFieldList(row['reported_fields_json']);
+                  final unreported = _decodeEvidenceFieldList(row['unreported_fields_json']);
+                  final derived = _decodeEvidenceFieldList(row['derived_fields_json']);
+                  Map<String, dynamic> applicability = {};
+                  final applicabilityRaw = row['applicability_json']?.toString();
+                  if (applicabilityRaw != null && applicabilityRaw.isNotEmpty) {
+                    try {
+                      final decoded = jsonDecode(applicabilityRaw);
+                      if (decoded is Map) applicability = Map<String, dynamic>.from(decoded);
+                    } catch (_) {}
+                  }
+                  final source = '${row['source_title'] ?? row['source_id']} — ${row['source_authors'] ?? ''} (${row['source_year'] ?? ''})';
+                  final sourceLocation = [row['source_page'], row['table_figure'], row['source_section']]
+                    .where((value) => value != null && value.toString().trim().isNotEmpty).join(' • ');
+                  final reviewStatus = row['review_status'] == 'scientifically_reviewed'
+                      ? 'تمت المراجعة العلمية'
+                      : row['review_status'] == 'pending_scientific_review'
+                          ? 'بانتظار المراجعة العلمية' : _formatEvidenceValue(row['review_status']);
+                  final coachStatus = row['coach_approval_status'] == 'coach_approved'
+                      ? 'اعتمدها المدرب'
+                      : row['coach_approval_status'] == 'pending_coach_review'
+                          ? 'بانتظار اعتماد المدرب' : _formatEvidenceValue(row['coach_approval_status']);
                   return Card(
                     margin: const EdgeInsets.symmetric(vertical: 5),
                     child: Padding(
-                      padding: const EdgeInsets.all(10),
+                      padding: const EdgeInsets.all(12),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
-                          Text(classLabel, style: const TextStyle(fontWeight: FontWeight.bold)),
-                          const SizedBox(height: 5),
+                          Text(classLabel, textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.bold)),
+                          const SizedBox(height: 8),
+                          const Align(alignment: Alignment.centerRight, child: Text('العينة التي اختُبرت عليها الجرعة', style: TextStyle(fontWeight: FontWeight.w600))),
                           Text(population, textAlign: TextAlign.right),
-                          Text(dose, textAlign: TextAlign.right),
-                          Text(schedule, textAlign: TextAlign.right),
+                          if ((row['sample_description'] as String?)?.isNotEmpty == true)
+                            Text('تفاصيل العينة: ${row['sample_description']}', textAlign: TextAlign.right),
+                          const SizedBox(height: 8),
+                          const Align(alignment: Alignment.centerRight, child: Text('الجرعة التي ذكرتها الدراسة', style: TextStyle(fontWeight: FontWeight.w600))),
+                          if (doseLines.isEmpty)
+                            const Text('لم تُذكر جرعة تنفيذية رقمية لهذا التدريب في المصدر.', textAlign: TextAlign.right)
+                          else
+                            ...doseLines.map((line) => Align(alignment: Alignment.centerRight, child: Text('• $line', textAlign: TextAlign.right))),
                           if ((row['execution_protocol'] as String?)?.isNotEmpty == true)
-                            Text('تفاصيل البروتوكول: ${row['execution_protocol']}', textAlign: TextAlign.right),
+                            Text('وصف البروتوكول: ${row['execution_protocol']}', textAlign: TextAlign.right),
                           if ((row['progression_description'] as String?)?.isNotEmpty == true)
                             Text('التدرج: ${row['progression_description']}', textAlign: TextAlign.right),
-                          Text('المصدر: $source', textAlign: TextAlign.right),
-                          if ((row['unreported_fields_json'] as String?)?.isNotEmpty == true)
-                            Text('حقول لم يذكرها المصدر: ${row['unreported_fields_json']}', textAlign: TextAlign.right),
+                          if (reported.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            const Align(alignment: Alignment.centerRight, child: Text('بيانات وردت صراحة في الدراسة', style: TextStyle(fontWeight: FontWeight.w600))),
+                            Text(reported.map(_evidenceFieldLabel).join('، '), textAlign: TextAlign.right),
+                          ],
+                          if (unreported.isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            const Align(alignment: Alignment.centerRight, child: Text('بيانات لم يذكرها المصدر', style: TextStyle(fontWeight: FontWeight.w600))),
+                            Text(unreported.map(_evidenceFieldLabel).join('، '), textAlign: TextAlign.right),
+                          ],
+                          if (derived.isNotEmpty)
+                            Text('بيانات مشتقة أو محسوبة وليست منقولة مباشرة: ${derived.map(_evidenceFieldLabel).join('، ')}', textAlign: TextAlign.right),
+                          if (applicability.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            const Align(alignment: Alignment.centerRight, child: Text('مدى انطباق الدراسة على تدريبات التطبيق', style: TextStyle(fontWeight: FontWeight.w600))),
+                            ...applicability.entries.map((entry) => Align(
+                              alignment: Alignment.centerRight,
+                              child: Text('${_applicabilityLabel(entry.key)}: ${_formatEvidenceValue(entry.value)}', textAlign: TextAlign.right),
+                            )),
+                          ],
                           if ((row['limitations'] as String?)?.isNotEmpty == true)
-                            Text('حدود التطبيق: ${row['limitations']}', textAlign: TextAlign.right),
-                          Text(
-                            'حالة المراجعة: ${row['review_status']} • اعتماد المدرب: ${row['coach_approval_status']}',
-                            textAlign: TextAlign.right,
-                            style: const TextStyle(color: Colors.blueGrey, fontSize: 12),
-                          ),
+                            Text('حدود الاستفادة: ${row['limitations']}', textAlign: TextAlign.right),
+                          if ((row['safety_constraints'] as String?)?.isNotEmpty == true)
+                            Text('تنبيهات السلامة: ${row['safety_constraints']}', textAlign: TextAlign.right),
+                          if ((row['inference_rationale'] as String?)?.isNotEmpty == true)
+                            Text('سبب الاستنباط: ${row['inference_rationale']}', textAlign: TextAlign.right),
+                          const Divider(height: 18),
+                          Text('المرجع: $source', textAlign: TextAlign.right),
+                          if (sourceLocation.isNotEmpty) Text('موضع المعلومة: $sourceLocation', textAlign: TextAlign.right),
+                          Text('حالة البحث: $reviewStatus • اعتماد المدرب: $coachStatus', textAlign: TextAlign.right,
+                            style: const TextStyle(color: Colors.blueGrey, fontSize: 12)),
+                          if ((row['source_doi'] as String?)?.isNotEmpty == true)
+                            Align(alignment: Alignment.centerLeft, child: SelectableText('DOI: ${row['source_doi']}')),
                           if ((row['source_url'] as String?)?.isNotEmpty == true)
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              child: SelectableText(row['source_url'].toString()),
-                            ),
+                            Align(alignment: Alignment.centerLeft, child: SelectableText(row['source_url'].toString())),
                         ],
                       ),
                     ),

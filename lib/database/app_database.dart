@@ -4787,7 +4787,7 @@ class AppDatabase {
       args.add(reviewStatus);
     }
     return (await database).rawQuery('''
-      SELECT p.*, e.exercise_name, e.catalog_key, e.training_level AS unused_training_level
+      SELECT p.*, e.exercise_name, e.catalog_key
       FROM exercise_population_suitability p
       JOIN exercise_library e ON e.id = p.exercise_id
       ${clauses.isEmpty ? '' : 'WHERE ${clauses.join(' AND ')}'}

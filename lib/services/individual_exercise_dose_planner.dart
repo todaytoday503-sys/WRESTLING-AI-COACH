@@ -65,9 +65,11 @@ class IndividualExerciseDosePlanner {
           athlete.trainingExperienceYears == null
               ? 'الخبرة التدريبية غير مسجلة.'
               : 'الخبرة المسجلة: ${athlete.trainingExperienceYears} سنة.',
-          sameAsShared
-              ? 'لم ينتج عن بيانات اللاعب اختلاف عن المقترح المشترك.'
-              : 'يجب مراجعة الاختلاف مع المدرب قبل الاعتماد.',
+          sharedDose == null
+              ? 'لم يتوفر مقترح مشترك للمقارنة؛ يراجع المدرب الجرعة قبل الاعتماد.'
+              : sameAsShared
+                  ? 'لم ينتج عن بيانات اللاعب اختلاف عن المقترح المشترك.'
+                  : 'يجب مراجعة الاختلاف مع المدرب قبل الاعتماد.',
         ].join(' '),
       };
     }

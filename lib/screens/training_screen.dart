@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import '../models/athlete.dart';
+import '../services/individual_exercise_dose_planner.dart';
 import '../database/app_database.dart';
 import 'training_plan_builder_screen.dart';
 import '../widgets/training_compatibility_panel.dart';
@@ -378,6 +380,89 @@ class _TrainingScreenState extends State<TrainingScreen> {
     objective.dispose(); sets.dispose(); reps.dispose(); work.dispose(); rest.dispose(); notes.dispose();
   }
 
+  Future<int> _regenerateIndividualExerciseDoses({
+    required int programId,
+    required Map<String, Object?> unit,
+    required Map<String, Object?> exercise,
+    required Map<int, String> objectivesByAthlete,
+  }) async {
+    if (objectivesByAthlete.isEmpty) return 0;
+    final allocatedSeconds = (exercise['allocated_seconds'] as num?)?.toInt();
+    if (allocatedSeconds == null || allocatedSeconds < 8) return 0;
+
+    final programs = await AppDatabase.instance.getTrainingPrograms();
+    final matchingPrograms = programs.where((row) => row['id'] == programId).toList();
+    if (matchingPrograms.isEmpty) {
+      throw StateError('تعذر العثور على بيانات البرنامج لتحديد الفئة العمرية.');
+    }
+    final season = matchingPrograms.first['season']?.toString() ?? '';
+    const ageGroups = ['براعم', 'ناشئين', 'المتقدمين'];
+    final matchingAgeGroups = ageGroups.where((value) => season.contains(value)).toList();
+    if (matchingAgeGroups.length != 1) {
+      throw StateError('الفئة العمرية غير محددة بوضوح في بيانات البرنامج؛ لم تُفترض فئة بديلة.');
+    }
+    final ageGroup = matchingAgeGroups.single;
+
+    final notes = unit['notes']?.toString() ?? '';
+    const methods = [
+      'مستمر',
+      'فتري منخفض الشدة',
+      'فتري مرتفع الشدة',
+      'تكراري',
+      'تنافسي',
+      'مواقف مقيدة',
+    ];
+    const methodMarker = 'طريقة التدريب التي اختارها المدرب للجزء الرئيسي:';
+    final methodStart = notes.indexOf(methodMarker);
+    final methodTail = methodStart < 0 ? '' : notes.substring(methodStart + methodMarker.length).trimLeft();
+    final matchingMethods = methods.where((value) => methodTail.startsWith(value)).toList();
+    final trainingMethod = matchingMethods.isEmpty ? 'فتري منخفض الشدة' : matchingMethods.first;
+
+    final roster = await AppDatabase.instance.getTrainingProgramAthletes(programId);
+    final athletes = roster
+        .map((row) => Athlete.fromMap(Map<String, Object?>.from(row)))
+        .toList();
+    final assignedIds = objectivesByAthlete.keys.toSet();
+    final assignedAthletes = athletes
+        .where((athlete) => athlete.id != null && assignedIds.contains(athlete.id))
+        .toList();
+
+    final hasSharedDose = exercise['sets'] != null &&
+        exercise['reps'] != null &&
+        exercise['work_seconds'] != null &&
+        exercise['rest_seconds'] != null &&
+        exercise['intensity'] != null;
+    final sharedDose = hasSharedDose
+        ? <String, Object?>{
+            'sets': exercise['sets'],
+            'reps': exercise['reps'],
+            'work_seconds': exercise['work_seconds'],
+            'rest_seconds': exercise['rest_seconds'],
+            'intensity': exercise['intensity'],
+            'total_seconds': allocatedSeconds,
+          }
+        : null;
+
+    final proposals = IndividualExerciseDosePlanner.generate(
+      exercise: exercise,
+      athletes: assignedAthletes,
+      objectivesByAthlete: objectivesByAthlete,
+      ageGroup: ageGroup,
+      unitIntensity: _canonicalIntensity(unit['intensity']?.toString()),
+      section: exercise['section']?.toString() ?? 'الجزء الرئيسي',
+      timeBudgetSeconds: allocatedSeconds,
+      trainingMethod: trainingMethod,
+      sharedDose: sharedDose,
+    );
+    if (proposals.isNotEmpty) {
+      await AppDatabase.instance.setSessionExerciseAthleteDoses(
+        exercise['id'] as int,
+        proposals,
+      );
+    }
+    return proposals.length;
+  }
+
   Future<void> _assignExerciseToAthletes(
     Map<String, Object?> unit,
     Map<String, Object?> exercise,
@@ -504,10 +589,21 @@ class _TrainingScreenState extends State<TrainingScreen> {
         await AppDatabase.instance.setSessionExerciseAthleteAssignments(
           exerciseRowId, selected,
         );
+        var generatedCount = 0;
+        if (selected.isNotEmpty) {
+          generatedCount = await _regenerateIndividualExerciseDoses(
+            programId: programId,
+            unit: unit,
+            exercise: exercise,
+            objectivesByAthlete: selected,
+          );
+        }
         if (mounted) setState(_load);
         _message(selected.isEmpty
             ? 'تم إلغاء التخصيص الفردي وإعادة التدريب إلى نطاق الوحدة المشترك.'
-            : 'تم حفظ التخصيص الفردي وربطه بأهداف المصارعين المختارين.');
+            : generatedCount == selected.length
+                ? 'تم حفظ التخصيص وتوليد مقترحات جرعات جديدة لـ $generatedCount مصارع. راجعها واعتمدها قبل التنفيذ.'
+                : 'تم حفظ التخصيص. تولدت مقترحات لـ $generatedCount من ${selected.length} مصارع؛ راجع بيانات الزمن والفئة والجرعات الناقصة قبل التنفيذ.');
       } catch (e) {
         _message('تعذر حفظ التخصيص الفردي: $e');
       }

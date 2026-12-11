@@ -1161,4 +1161,3 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
     ]),
   );
 }
-}

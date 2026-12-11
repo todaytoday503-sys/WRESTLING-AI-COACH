@@ -134,6 +134,47 @@ void main() {
     expect(result['excluded_records'], hasLength(4));
   });
 
+  test('normalizes explicit freestyle and Greco-Roman style synonyms', () {
+    final freestyle = ExerciseDoseEvidenceMatcher.assess(
+      athlete: athlete,
+      exerciseId: 22,
+      records: [evidence(style: 'المصارعة الحرة')],
+      referenceDate: DateTime(2026, 12, 11),
+    );
+    expect(freestyle['eligible_records'], hasLength(1));
+
+    final grecoAthlete = Athlete(
+      id: 13, name: 'روماني', birthDate: '2010-06-15',
+      trainingExperienceYears: 4, createdAt: '2026-01-01',
+      wrestlingStyle: 'رومانية', trainingLevel: 'متقدم', sex: 'ذكر',
+    );
+    final greco = ExerciseDoseEvidenceMatcher.assess(
+      athlete: grecoAthlete,
+      exerciseId: 22,
+      records: [evidence(style: 'المصارعة الرومانية', sex: 'ذكور')],
+      referenceDate: DateTime(2026, 12, 11),
+    );
+    expect(greco['eligible_records'], hasLength(1));
+  });
+
+  test('allows an explicitly both-styles protocol but not an unknown style', () {
+    final both = ExerciseDoseEvidenceMatcher.assess(
+      athlete: athlete,
+      exerciseId: 22,
+      records: [evidence(style: 'كلاهما')],
+      referenceDate: DateTime(2026, 12, 11),
+    );
+    expect(both['eligible_records'], hasLength(1));
+
+    final unknown = ExerciseDoseEvidenceMatcher.assess(
+      athlete: athlete,
+      exerciseId: 22,
+      records: [evidence(style: 'غير محدد')],
+      referenceDate: DateTime(2026, 12, 11),
+    );
+    expect(unknown['eligible_records'], isEmpty);
+  });
+
   test('does not match when athlete birth date is missing', () {
     final result = ExerciseDoseEvidenceMatcher.assess(
       athlete: Athlete(

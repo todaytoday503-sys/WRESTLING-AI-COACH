@@ -79,6 +79,29 @@ void main() {
     expect(mismatching['excluded_records'], hasLength(1));
   });
 
+  test('normalizes Arabic plural sex labels used in study populations', () {
+    final male = Athlete(
+      id: 10, name: 'لاعب', birthDate: '2010-06-15',
+      trainingExperienceYears: 4, createdAt: '2026-01-01',
+      wrestlingStyle: 'حرة', trainingLevel: 'متقدم', sex: 'ذكر',
+    );
+    final female = Athlete(
+      id: 11, name: 'لاعبة', birthDate: '2010-06-15',
+      trainingExperienceYears: 4, createdAt: '2026-01-01',
+      wrestlingStyle: 'حرة', trainingLevel: 'متقدم', sex: 'أنثى',
+    );
+    final maleResult = ExerciseDoseEvidenceMatcher.assess(
+      athlete: male, exerciseId: 22, records: [evidence(sex: 'ذكور')],
+      referenceDate: DateTime(2026, 12, 11),
+    );
+    final femaleResult = ExerciseDoseEvidenceMatcher.assess(
+      athlete: female, exerciseId: 22, records: [evidence(sex: 'إناث')],
+      referenceDate: DateTime(2026, 12, 11),
+    );
+    expect(maleResult['eligible_records'], hasLength(1));
+    expect(femaleResult['eligible_records'], hasLength(1));
+  });
+
   test('blocks unapproved, inferred, wrong-style and age-mismatched records', () {
     final result = ExerciseDoseEvidenceMatcher.assess(
       athlete: athlete,

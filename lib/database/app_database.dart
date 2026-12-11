@@ -2786,24 +2786,27 @@ class AppDatabase {
       // only detach the unsupported dose-to-exercise association.
       const uncertainWrestlingPlusMatches = <String, String>{
         'WAC-EX-221':
-            'The source figure contains three one-leg balance variants; Level 1 is a squat/extension task, while Levels 2–3 add side rotation/Bosu. The 30-second-per-leg protocol cannot be assigned as an exact dose to this single catalog movement.',
+            'تضم الدراسة ثلاثة مستويات مختلفة للتوازن على ساق واحدة؛ المستوى الأول قرفصاء/مد، والمستويان التاليان يضيفان الدوران وBosu. لا تطابق جرعة 30 ثانية لكل ساق هذا المدخل بصيغته الحالية.',
         'WAC-EX-223':
-            'Figure 4 has the partner hold the athlete feet aloft during push-ups; the catalog description instead defines partner assistance to regulate/reduce resistance. The partner role differs, so the 45-second source duration is not an exact dose for this entry.',
+            'يمسك الشريك قدمي اللاعب ويرفعهما أثناء الضغط في الدراسة، بينما يصف المدخل مساعدة الشريك لتنظيم/تقليل المقاومة؛ دور الشريك مختلف، لذلك لا تنسب مدة 45 ثانية لهذا المدخل.',
         'WAC-EX-225':
-            'The one-minute source slot is a composite standing-wrestling activity including Pummeling, fakes, and hand fighting. It is not an isolated Pummeling dose.',
+            'الدقيقة المنشورة تخص نشاطًا مركبًا للمصارعة في الوقوف يتضمن Pummeling والخداع والمناوشة باليدين، ولا تمثل جرعة Pummeling منفردًا.',
         'WAC-EX-226':
-            'The source specifies pushing from behind while the partner maintains stance; the catalog entry does not specify the behind-the-partner position. Keep as a candidate until exact execution is confirmed.',
+            'يحدد المصدر الدفع من خلف الشريك مع الحفاظ على الوقفة، بينما لا يحدد المدخل موضع الدفع من الخلف؛ يظل مرشحًا حتى تتأكد مطابقة التنفيذ.',
       };
       for (final entry in uncertainWrestlingPlusMatches.entries) {
         await txn.update(
           'exercise_library',
           {
+            'evidence_class': 'coach_adaptation',
+            'evidence_note': entry.value,
+            'dosage_notes': 'لا توجد جرعة مباشرة مطابقة لهذا المدخل. ' + entry.value,
             'dose_basis': 'not_reported',
             'dose_evidence_class': 'not_established',
             'dose_evidence_note': entry.value,
           },
-          where: 'catalog_key = ?',
-          whereArgs: [entry.key],
+          where: 'catalog_key = ? AND review_status = ?',
+          whereArgs: [entry.key, 'needs_review'],
         );
         await txn.update(
           'exercise_dose_evidence',
@@ -2813,7 +2816,7 @@ class AppDatabase {
             'limitations': entry.value,
             'updated_at': now,
           },
-          where: 'evidence_key = ?',
+          where: "evidence_key = ? AND review_status = 'pending_scientific_review' AND coach_approval_status = 'pending_coach_review'",
           whereArgs: ['wrestling_plus_2025:${entry.key}'],
         );
       }
@@ -3237,7 +3240,7 @@ class AppDatabase {
               'The source sample is Greco-Roman, whereas WAC-EX-065 is catalogued as Freestyle. The movement label is similar, but no cross-style transfer is assumed; keep the source protocol unlinked pending a coach/scientific style-applicability review. Sex, intensity, rest and exercise-specific progression are not reported.',
           'updated_at': now,
         },
-        where: 'evidence_key = ?',
+        where: "evidence_key = ? AND review_status = 'pending_scientific_review' AND coach_approval_status = 'pending_coach_review'",
         whereArgs: ['vasilescu_2025:WAC-EX-065'],
       );
 
@@ -3253,7 +3256,7 @@ class AppDatabase {
           'limitations': 'Table 3 reports lateral medicine-ball throws (3×8/side), but does not specify the starting position. No exact match is confirmed to WAC-EX-051, which requires a standing start; retain this as an unlinked source candidate. Ball mass, intensity, rest and exercise-specific progression are not reported.',
           'updated_at': now,
         },
-        where: 'evidence_key = ?',
+        where: "evidence_key = ? AND review_status = 'pending_scientific_review' AND coach_approval_status = 'pending_coach_review'",
         whereArgs: ['vasilescu_2025:WAC-EX-051'],
       );
     });

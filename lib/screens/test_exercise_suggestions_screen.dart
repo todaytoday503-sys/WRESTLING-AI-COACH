@@ -14,6 +14,18 @@ class _TestExerciseSuggestionsScreenState extends State<TestExerciseSuggestionsS
   String _age = 'الكل';
   String _status = 'الكل';
   String _style = 'الكل';
+  String _testName = 'الكل';
+
+  static const List<String> _testNames = [
+    'الكل',
+    'الوثب العريض من الثبات', 'الوثب العمودي', 'رمي الكرة الطبية من الجلوس',
+    'قوة القبضة - اليد اليمنى', 'قوة القبضة - اليد اليسرى', 'اختبار الضغط',
+    'الثبات الأمامي Plank', 'الثبات الجانبي - يمين', 'الثبات الجانبي - يسار',
+    'عدو 10 أمتار', 'عدو 20 مترًا', 'عدو 30 مترًا',
+    'الجري الترددي 4 × 10 أمتار', 'الوقوف على قدم واحدة', 'سرعة الاختراق',
+    'تكرار الاختراق الصحيح', 'التحرك في وضع المصارعة - مسار محدد',
+    'رمي الدمية خلال 30 ثانية',
+  ];
 
   @override
   void initState() {
@@ -25,6 +37,7 @@ class _TestExerciseSuggestionsScreenState extends State<TestExerciseSuggestionsS
     setState(() => _loading = true);
     try {
       final rows = await AppDatabase.instance.getTestExerciseSuggestions(
+        sourceTestName: _testName == 'الكل' ? null : _testName,
         ageGroup: _age == 'الكل' ? null : _age,
         reviewStatus: _statusCode(_status),
       );
@@ -164,8 +177,9 @@ class _TestExerciseSuggestionsScreenState extends State<TestExerciseSuggestionsS
             ),
             const SizedBox(height: 12),
             LayoutBuilder(builder: (context, constraints) {
-              final wide = constraints.maxWidth > 620;
+              final wide = constraints.maxWidth > 850;
               final children = [
+                _filter<String>('الاختبار المصدر', _testName, _testNames, (v) { if (v != null) setState(() => _testName = v); _load(); }),
                 _filter<String>('الفئة العمرية', _age, const ['الكل','براعم','ناشئون','براعم وناشئون'], (v) { if (v != null) setState(() => _age = v); _load(); }),
                 _filter<String>('أسلوب المصارعة', _style, const ['الكل','حرة','رومانية','كلاهما'], (v) { if (v != null) setState(() => _style = v); _load(); }),
                 _filter<String>('حالة المراجعة', _status, const ['الكل','مسودة','قيد المراجعة','معتمد الارتباط','مرفوض'], (v) { if (v != null) setState(() => _status = v); _load(); }),

@@ -4282,10 +4282,13 @@ class AppDatabase {
   }
 
   Future<List<Map<String, Object?>>> getExerciseEvidenceSources() async {
-    return (await database).query(
-      'exercise_evidence_sources',
-      orderBy: 'year DESC, title COLLATE NOCASE ASC',
-    );
+    return (await database).rawQuery('''
+      SELECT s.*, COUNT(d.id) AS dose_record_count
+      FROM exercise_evidence_sources s
+      LEFT JOIN exercise_dose_evidence d ON d.source_id = s.source_id
+      GROUP BY s.source_id
+      ORDER BY s.year DESC, s.title COLLATE NOCASE ASC
+    ''');
   }
 
   /// Adds verified Wrestling+ protocol metadata to existing catalog rows without

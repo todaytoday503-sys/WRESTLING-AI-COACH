@@ -3503,14 +3503,37 @@ class AppDatabase {
       whereArgs: [evidenceKey],
       limit: 1,
     );
-    if (existing.isNotEmpty) return 0;
+    if (existing.isNotEmpty) {
+      // "متقدم" is a training-experience level, not an age group. This
+      // adult-only study does not belong to either youth age category.
+      // Correct only records still awaiting both scientific and coach review.
+      await db.update(
+        'exercise_dose_evidence',
+        {
+          'age_group': 'غير محدد',
+          'applicability_json': jsonEncode({
+            'age_group_match': 'عينة بالغة؛ لا تُصنف ضمن براعم أو ناشئين',
+            'sex_match': 'إناث',
+            'style_match': 'غير محدد في الدراسة',
+            'training_level_match': 'نخبة / متقدم',
+            'youth_transfer': 'not validated; do not use as youth prescription',
+            'greco_roman_transfer': 'not established',
+            'freestyle_transfer': 'not established',
+          }),
+          'updated_at': now,
+        },
+        where: "evidence_key = ? AND review_status = 'pending_scientific_review' AND coach_approval_status = 'pending_coach_review'",
+        whereArgs: [evidenceKey],
+      );
+      return 0;
+    }
 
     await db.insert('exercise_dose_evidence', {
       'evidence_key': evidenceKey,
       'candidate_exercise_name': 'قفز هبوطي ارتدادي من صندوق (Drop-jump intervention)',
       'source_id': sourceId,
       'dose_class': 'direct_protocol',
-      'age_group': 'المتقدمين',
+      'age_group': 'غير محدد',
       'sex': 'إناث',
       'wrestling_style': 'غير محدد',
       'training_level': 'متقدم',
@@ -3550,7 +3573,7 @@ class AppDatabase {
       ]),
       'progression_description': 'Five sets per session; repetitions increase by two-week block: 8, 12, 15, then 20. Drop-height groups are 20/40/60/80 cm.',
       'applicability_json': jsonEncode({
-        'age_group_match': 'المتقدمين فقط؛ عينة نخبة بالغة',
+        'age_group_match': 'عينة بالغة؛ لا تُصنف ضمن براعم أو ناشئين',
         'sex_match': 'إناث',
         'style_match': 'غير محدد في الدراسة',
         'training_level_match': 'نخبة',

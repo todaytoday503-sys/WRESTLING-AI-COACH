@@ -56,6 +56,7 @@ class AppDatabase {
     await ensureAdditionalYouthDoseEvidenceRecords();
     await ensureAdultFemaleDropJumpEvidenceRecord();
     await ensureAdditionalPopulationResearchSources();
+    await ensureTestExerciseSuggestionSeeds();
     await ensureAydinGripTrainingEvidenceRecords();
     await ensureAdditionalFullTextWrestlingEvidence();
     await ensureFullTextStrengthAndSkillSources();
@@ -829,6 +830,61 @@ class AppDatabase {
     await db.execute('CREATE INDEX IF NOT EXISTS idx_test_exercise_suggestions_test ON test_exercise_suggestions(source_test_name, age_group, review_status)');
     await db.execute('CREATE INDEX IF NOT EXISTS idx_test_exercise_suggestions_exercise ON test_exercise_suggestions(exercise_id)');
 
+  }
+
+  /// Seeds conservative draft candidates from the built-in youth test battery.
+  /// These are links/suggestions only: no exercise dose is inferred and no
+  /// candidate is made eligible for automatic program generation.
+  Future<int> ensureTestExerciseSuggestionSeeds() async {
+    final candidates = <Map<String, String>>[
+      {'test':'الوثب العريض من الثبات','name':'وثبات أفقية تعليمية مع تثبيت الهبوط','category':'قدرات بدنية عامة','class':'movement_pattern','capacity':'القدرة العضلية / القدرة الانفجارية','why':'يستخدم نمط الوثب الأفقي لتعليم إنتاج القوة الأفقية والتحكم في الهبوط، وليس لتكرار اختبار أقصى مسافة.','safety':'حجم منخفض في البداية؛ أرضية ثابتة؛ إيقاف المجموعة عند فقد التحكم في الهبوط.'},
+      {'test':'الوثب العمودي','name':'وثبات عمودية فنية منخفضة الحجم','category':'قدرات بدنية عامة','class':'movement_pattern','capacity':'القدرة الانفجارية للرجلين','why':'تدريب نمط الدفع الرأسي مع التركيز على جودة الهبوط؛ لا تُنقل محاولات الاختبار إلى جرعة التدريب.','safety':'تعليم الهبوط أولًا؛ لا قفزات قصوى متكررة تلقائيًا.'},
+      {'test':'رمي الكرة الطبية من الجلوس','name':'رميات كرة طبية أمامية من الجلوس','category':'قدرات بدنية عامة','class':'movement_pattern','capacity':'القدرة الانفجارية للجزء العلوي','why':'يستثمر نمط الدفع الانفجاري للذراعين والجذع مع تقليل مساهمة الرجلين.','safety':'اختيار كتلة كرة مناسبة؛ لا تفترض أن كتلة الاختبار هي حمل التدريب.'},
+      {'test':'قوة القبضة - اليد اليمنى','name':'منازعة قبضة مضبوطة باستخدام منشفة','category':'قدرات بدنية خاصة','class':'capacity_target','capacity':'قوة القبضة والتحكم','why':'يستهدف التحكم بالقبضة في سياق قريب من المصارعة بدل تكرار عصر جهاز القياس.','safety':'توازن الجانبين؛ تجنب لي الأصابع أو الألم؛ مقاومة متدرجة.'},
+      {'test':'قوة القبضة - اليد اليسرى','name':'منازعة قبضة مضبوطة باستخدام منشفة','category':'قدرات بدنية خاصة','class':'capacity_target','capacity':'قوة القبضة والتحكم','why':'يستهدف التحكم بالقبضة في سياق قريب من المصارعة بدل تكرار عصر جهاز القياس.','safety':'توازن الجانبين؛ تجنب لي الأصابع أو الألم؛ مقاومة متدرجة.'},
+      {'test':'اختبار الضغط','name':'ضغط فني مضبوط','category':'قدرات بدنية عامة','class':'movement_pattern','capacity':'تحمل قوة عضلات الدفع','why':'تدريب نمط الدفع مع التوقف قبل انهيار الأداء الفني، وليس منافسة على أقصى عدد.','safety':'تدرج في الميل أو الارتكاز؛ إيقاف المجموعة عند فقد استقامة الجذع.'},
+      {'test':'الثبات الأمامي Plank','name':'ثبات جذع أمامي بجودة وضعية','category':'تدريبات وظيفية','class':'movement_pattern','capacity':'تحمل ثبات الجذع','why':'تدريب التحكم في وضع الجذع تحت حمل ثابت؛ لا يستخدم زمن الاختبار كهدف جرعة.','safety':'محاذاة محايدة؛ التوقف عند الألم أو فقد الوضع.'},
+      {'test':'الثبات الجانبي - يمين','name':'ثبات جانبي للجذع','category':'تدريبات وظيفية','class':'movement_pattern','capacity':'تحمل ثبات الجذع الجانبي','why':'تدريب مقاومة الميل الجانبي مع مراعاة العمل المتوازن للجانبين.','safety':'تدرج الرافعة؛ لا تطل الثبات بعد فقد المحاذاة.'},
+      {'test':'الثبات الجانبي - يسار','name':'ثبات جانبي للجذع','category':'تدريبات وظيفية','class':'movement_pattern','capacity':'تحمل ثبات الجذع الجانبي','why':'تدريب مقاومة الميل الجانبي مع مراعاة العمل المتوازن للجانبين.','safety':'تدرج الرافعة؛ لا تطل الثبات بعد فقد المحاذاة.'},
+      {'test':'عدو 10 أمتار','name':'انطلاقات تسارع قصيرة','category':'قدرات بدنية عامة','class':'movement_pattern','capacity':'التسارع','why':'يستخدم نمط الانطلاق والتسارع مع راحة تحافظ على جودة السرعة؛ زمن الاختبار ليس جرعة.','safety':'مسار خالٍ؛ توقف كامل بين المحاولات حسب الاستجابة وجودة الأداء.'},
+      {'test':'عدو 20 مترًا','name':'تسارع تدريجي لمسافة قصيرة','category':'قدرات بدنية عامة','class':'movement_pattern','capacity':'التسارع','why':'تدريب التسارع التدريجي مع عدم افتراض أن مسافة الاختبار هي المسافة التدريبية المناسبة دائمًا.','safety':'تدرج المسافة والسرعة؛ تجنب التكرارات المرهقة.'},
+      {'test':'عدو 30 مترًا','name':'عدو سريع لمسافة محددة','category':'قدرات بدنية عامة','class':'movement_pattern','capacity':'السرعة الانتقالية','why':'تطوير السرعة الانتقالية مع فصل التدريب عن بروتوكول قياس الزمن.','safety':'استشفاء كافٍ بين المحاولات؛ جودة السرعة قبل الحجم.'},
+      {'test':'الجري الترددي 4 × 10 أمتار','name':'تغيير اتجاه مخطط مع توقف واتزان','category':'قدرات بدنية عامة','class':'movement_pattern','capacity':'الرشاقة وتغيير الاتجاه','why':'يستهدف الكبح وتغيير الاتجاه بأداء تدريبي مستقل عن توقيت الاختبار.','safety':'تعليم التباطؤ؛ أرضية غير زلقة؛ زيادة السرعة تدريجيًا.'},
+      {'test':'الوقوف على قدم واحدة','name':'اتزان أحادي الطرف مع تحكم وضعي','category':'تدريبات وظيفية','class':'movement_pattern','capacity':'التوازن والتحكم الحركي','why':'تطوير التحكم في الاتزان مع الحفاظ على شروط تدريبية بسيطة قابلة للتدرج.','safety':'سطح ثابت أولًا؛ إشراف وتأمين؛ لا اضطرابات خارجية في البداية.'},
+      {'test':'سرعة الاختراق','name':'خطوات اختراق فنية إلى هدف ثابت','category':'مهارات فنية','class':'specialized_wrestling','capacity':'سرعة الدخول الهجومي وجودته','why':'تحويل نمط الاختراق إلى ممارسة فنية مع تسجيل صحة الأداء منفصلة عن السرعة.','safety':'بدون مقاومة أولًا؛ هدف آمن؛ إيقاف التكرار عند تدهور المسار الفني.'},
+      {'test':'تكرار الاختراق الصحيح','name':'مجموعات اختراق فني قصيرة','category':'مهارات فنية','class':'specialized_wrestling','capacity':'تحمل الأداء الفني الهجومي','why':'تدريب تكرار الأداء الصحيح في مجموعات منفصلة؛ لا ينسخ زمن الاختبار أو عدد تكراراته.','safety':'إنهاء المجموعة عند تراجع الدقة أو فقد الوضع.'},
+      {'test':'التحرك في وضع المصارعة - مسار محدد','name':'تحرك أمامي وخلفي وجانبي في وضع المصارعة','category':'مهارات فنية','class':'specialized_wrestling','capacity':'سرعة ورشاقة التحرك في الوقفة','why':'ممارسة التحرك النوعي مع الحفاظ على الوقفة، ويمكن لاحقًا إضافة استجابة لإشارة.','safety':'مساحة آمنة؛ جودة الوقفة قبل زيادة السرعة أو التعقيد.'},
+      {'test':'رمي الدمية خلال 30 ثانية','name':'تدريبات رمي دمية فنية منفصلة','category':'قدرات بدنية خاصة','class':'specialized_wrestling','capacity':'تحمل الأداء المهاري الخاص','why':'اشتقاق ممارسة رمي فنية مستقلة؛ مدة الاختبار 30 ثانية ليست وصفة لفترة العمل التدريبية.','safety':'للناشئين فقط بعد التحقق من ملاءمة وزن الدمية والإشراف الفني.'},
+    ];
+    final db = await database;
+    final now = DateTime.now().toIso8601String();
+    var inserted = 0;
+    await db.transaction((txn) async {
+      for (final item in candidates) {
+        final exists = await txn.query('test_exercise_suggestions',
+          columns: ['id'],
+          where: 'source_test_name = ? AND candidate_exercise_name = ?',
+          whereArgs: [item['test'], item['name']], limit: 1);
+        if (exists.isNotEmpty) continue;
+        await txn.insert('test_exercise_suggestions', {
+          'source_test_name': item['test'],
+          'candidate_exercise_name': item['name'],
+          'exercise_category': item['category'],
+          'conversion_class': item['class'],
+          'conversion_rationale': item['why'],
+          'target_capacity': item['capacity'],
+          'age_group': item['test'] == 'رمي الدمية خلال 30 ثانية' ? 'ناشئون' : 'براعم وناشئون',
+          'wrestling_style': 'كلاهما',
+          'safety_controls': item['safety'],
+          'dose_evidence_class': 'not_established',
+          'review_status': 'draft',
+          'created_at': now,
+          'updated_at': now,
+        });
+        inserted++;
+      }
+    });
+    return inserted;
   }
 
   /// Stores an additive link between an existing test and a candidate drill.

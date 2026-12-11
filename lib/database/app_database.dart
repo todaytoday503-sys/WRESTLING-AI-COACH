@@ -2836,7 +2836,7 @@ class AppDatabase {
         'sets': 3,
         'reps': '6 لكل جانب',
         'frequency_per_week': 2,
-        'execution_protocol': 'Lateral jumps over a partner followed by rapid penetration into attack position; listed Day 1 and Day 3 in Table 3.',
+        'execution_protocol': 'Lateral jumps followed by penetration into attack position; listed Day 1 and Day 3 in Table 3. The source does not specify a partner obstacle.',
         'source_page': '7',
         'source_section': 'Weekly training program',
         'table_figure': 'Table 3, Day 1 and Day 3',
@@ -2927,8 +2927,7 @@ class AppDatabase {
       },
       {
         'evidence_key': 'vasilescu_2025:WAC-EX-051',
-        'catalog_key': 'WAC-EX-051',
-        'candidate_exercise_name': 'رمي كرة طبية جانبي من الوقفة',
+        'candidate_exercise_name': 'رمي كرة طبية جانبي (وضع البداية غير محدد)',
         'source_id': 'doi:10.3390/sports13120428',
         'dose_class': 'direct_protocol',
         'age_group': 'براعم',
@@ -3117,6 +3116,22 @@ class AppDatabase {
         );
         inserted++;
       }
+
+      // The source reports lateral medicine-ball throws but does not specify
+      // the starting position. Keep this protocol as an unlinked candidate:
+      // the catalog entry WAC-EX-051 explicitly requires a standing start.
+      // This also repairs databases that imported the earlier, overly broad link.
+      await txn.update(
+        'exercise_dose_evidence',
+        {
+          'exercise_id': null,
+          'candidate_exercise_name': 'رمي كرة طبية جانبي (وضع البداية غير محدد)',
+          'limitations': 'Table 3 reports lateral medicine-ball throws (3×8/side), but does not specify the starting position. No exact match is confirmed to WAC-EX-051, which requires a standing start; retain this as an unlinked source candidate. Ball mass, intensity, rest and exercise-specific progression are not reported.',
+          'updated_at': now,
+        },
+        where: 'evidence_key = ?',
+        whereArgs: ['vasilescu_2025:WAC-EX-051'],
+      );
     });
     return inserted;
   }

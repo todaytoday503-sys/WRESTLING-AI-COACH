@@ -121,7 +121,7 @@ void main() {
     expect(note, contains('اجتاز 1 سجل بروتوكول مباشر'));
     expect(note, contains('المجموعات: 4'));
     expect(note, contains('التكرارات: 10'));
-    expect(note, contains('لم تذكر الدراسة'));
+    expect(note, contains('حقول صُنفت صراحةً على أنها غير مذكورة'));
     expect(note, contains('الراحة بين المجموعات'));
     expect(note, contains('مقترحًا آليًا مستقلًا'));
   });

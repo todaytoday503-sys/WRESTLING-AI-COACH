@@ -624,10 +624,24 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
   }
 
   Widget doseEvidenceHistory(int exerciseId) {
+    double? sampleAgeMin;
+    double? sampleAgeMax;
+    if (evidenceAgeFilter == '10–12 سنة') {
+      sampleAgeMin = 10;
+      sampleAgeMax = 12;
+    } else if (evidenceAgeFilter == '13–17 سنة') {
+      sampleAgeMin = 13;
+      sampleAgeMax = 17;
+    } else if (evidenceAgeFilter == '18 سنة فأكثر') {
+      sampleAgeMin = 18;
+      sampleAgeMax = 120;
+    }
     return FutureBuilder<List<Map<String, Object?>>>(
       future: AppDatabase.instance.getExerciseDoseEvidence(
         exerciseId: exerciseId,
-        ageGroup: evidenceAgeFilter == 'الكل' ? null : evidenceAgeFilter,
+        sampleAgeMin: sampleAgeMin,
+        sampleAgeMax: sampleAgeMax,
+        sampleAgeUnspecified: evidenceAgeFilter == 'غير محدد',
         sex: evidenceSexFilter == 'الكل' ? null : evidenceSexFilter,
         wrestlingStyle: evidenceStyleFilter == 'الكل' ? null : evidenceStyleFilter,
         trainingLevel: evidenceLevelFilter == 'الكل' ? null : evidenceLevelFilter,

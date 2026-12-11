@@ -1164,6 +1164,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
       'أنواع الإعداد داخل الجزء الرئيسي:': 'أنواع الإعداد',
       'المراحل التدريبية:': 'المراحل التدريبية',
       'تصنيفات الإعداد داخل كل مرحلة:': 'داخل كل مرحلة',
+      'مراجعة تموج الأحمال الأسبوعي المرتبطة بجرعات الوحدات:': 'مراجعة تموج الأحمال الأسبوعي',
     };
     final groups = <String, List<String>>{for (final name in headings.values) name: <String>[]};
     final phaseRows = <String, List<String>>{};
@@ -1180,9 +1181,15 @@ class _TrainingScreenState extends State<TrainingScreen> {
         if (normalizedLine.startsWith('•') || normalizedLine.startsWith('-')) {
           if (phase != null) phaseRows.putIfAbsent(phase, () => <String>[]).add(normalizedLine);
         } else if (normalizedLine.isNotEmpty) { phase = normalizedLine; }
-      } else { groups[active]!.add(normalizedLine); }
+      } else {
+        groups[active]!.add(normalizedLine);
+      }
     }
-    final parsedRows = groups.values.any((items) => items.isNotEmpty) || phaseRows.isNotEmpty;
+    final weeklyReviewRows = groups['مراجعة تموج الأحمال الأسبوعي']!;
+    final parsedRows = groups.entries
+        .where((entry) => entry.key != 'مراجعة تموج الأحمال الأسبوعي')
+        .any((entry) => entry.value.isNotEmpty) ||
+        weeklyReviewRows.isNotEmpty || phaseRows.isNotEmpty;
     return Card(margin: const EdgeInsets.symmetric(vertical: 8), child: ExpansionTile(
       initiallyExpanded: true, leading: const Icon(Icons.pie_chart_outline),
       title: const Text('التوزيع الزمني الإجمالي للبرنامج التدريبي'),
@@ -1195,6 +1202,35 @@ class _TrainingScreenState extends State<TrainingScreen> {
           _timeDistributionTable('أنواع الإعداد', groups['أنواع الإعداد']!),
           if (phaseRows.isNotEmpty) const Padding(padding: EdgeInsets.only(top: 8), child: Text('أنواع الإعداد داخل كل مرحلة', style: TextStyle(fontWeight: FontWeight.bold))),
           for (final entry in phaseRows.entries) _timeDistributionTable(entry.key, entry.value),
+          if (weeklyReviewRows.isNotEmpty)
+            Card(
+              margin: const EdgeInsets.only(top: 10),
+              child: ExpansionTile(
+                initiallyExpanded: false,
+                leading: const Icon(Icons.waves),
+                title: const Text('مراجعة تموج الأحمال الأسبوعي'),
+                subtitle: const Text('فحص وصفي لتوزيع الشدة ومدى توافقها مع بيانات جرعات التدريبات'),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final row in weeklyReviewRows)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Text(row, textAlign: TextAlign.start),
+                          ),
+                        const Text(
+                          'تنبيه: هذا الفحص تنظيمي وصفي قائم على أعداد الوحدات والتدريبات المسجلة، وليس قياسًا للحمل الفسيولوجي.',
+                          style: TextStyle(fontSize: 12, color: Colors.blueGrey),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
         ] else
           _timeDistributionTable('بيانات التوزيع الزمني المحفوظة', lines),
       ]))],

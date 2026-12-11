@@ -2691,8 +2691,6 @@ class AppDatabase {
           whereArgs: [evidenceKey],
           limit: 1,
         );
-        if (existingEvidence.isNotEmpty) continue;
-
         final exerciseRows = await txn.query(
           'exercise_library',
           columns: ['id'],
@@ -2700,6 +2698,23 @@ class AppDatabase {
           whereArgs: [catalogKey],
           limit: 1,
         );
+        if (existingEvidence.isNotEmpty) {
+          // Repair an earlier import that created the evidence row before
+          // its catalog exercise was present. Only attach the exact seed key,
+          // and only while both scientific and coach reviews are still pending.
+          if (exerciseRows.isNotEmpty) {
+            await txn.update(
+              'exercise_dose_evidence',
+              {
+                'exercise_id': exerciseRows.first['id'],
+                'updated_at': now,
+              },
+              where: "evidence_key = ? AND exercise_id IS NULL AND review_status = 'pending_scientific_review' AND coach_approval_status = 'pending_coach_review'",
+              whereArgs: [evidenceKey],
+            );
+          }
+          continue;
+        }
         if (exerciseRows.isEmpty) continue;
 
         final protocolNote = entry['dose_evidence_note']?.toString() ?? '';

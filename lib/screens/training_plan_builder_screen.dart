@@ -1311,18 +1311,19 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               ? null
               : knownExperienceValues.reduce((a, b) => a > b ? a : b) -
                   knownExperienceValues.reduce((a, b) => a < b ? a : b);
+          final selectedTrainingLevels = selectedAthletes
+              .map((athlete) => athlete.trainingLevel)
+              .toSet();
           // A group mean must not masquerade as an individual athlete's
           // training age. Use a mean only when every selected athlete has a
-          // recorded and closely comparable training age.
+          // recorded, closely comparable experience and the same experience level.
           final comparableGroupExperience = allExperienceRecorded &&
+              selectedTrainingLevels.length == 1 &&
               experienceRange != null && experienceRange <= 0.5;
           final averageExperienceYears = comparableGroupExperience
               ? knownExperienceValues.reduce((a, b) => a + b) /
                   knownExperienceValues.length
               : null;
-          final selectedTrainingLevels = selectedAthletes
-              .map((athlete) => athlete.trainingLevel)
-              .toSet();
           final trainingLevelContext = selectedTrainingLevels.length == 1
               ? selectedTrainingLevels.single
               : 'مختلط؛ لا يمثل مستوى واحد جميع المصارعين';
@@ -1333,7 +1334,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               : !allExperienceRecorded
                   ? 'مجموعة تضم بيانات خبرة تدريبية ناقصة؛ لم يُستخدم متوسط الخبرة لتجنب تمثيل اللاعبين بمتوسط مضلل.'
                   : !comparableGroupExperience
-                      ? 'خبرات المصارعين متفاوتة بأكثر من نصف سنة؛ لم يُستخدم متوسط المجموعة لتخصيص جرعة موحدة.'
+                      ? 'مستويات الخبرة أو سنواتها متفاوتة؛ لم يُستخدم متوسط المجموعة لتخصيص جرعة موحدة.'
                       : 'خبرات المصارعين المسجلة متقاربة (فارق لا يتجاوز نصف سنة)؛ استُخدم متوسط وصفي للمجموعة، ولا يحل محل التقييم الفردي.';
           for (final target of doseTargets) {
             final exercise = target.key;

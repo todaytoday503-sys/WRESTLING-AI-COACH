@@ -3232,9 +3232,9 @@ class AppDatabase {
         'volume_issue_pages': '16, Article 1492446',
         'doi': '10.3389/fphys.2025.1492446',
         'url': 'https://doi.org/10.3389/fphys.2025.1492446',
-        'source_type': 'peer_reviewed_randomized_controlled_trial',
+        'source_type': 'peer_reviewed_controlled_intervention_study',
         'peer_reviewed': 1,
-        'quality_assessment': 'Full text reviewed. A reproducible device-based inspiratory-muscle protocol is reported for adolescent male freestyle wrestlers. It is retained at program/source level because the intervention requires a specific respiratory loading device and does not match an existing wrestling exercise row. No progression was applied; the authors identify this as a limitation.',
+        'quality_assessment': 'Full text reviewed. Controlled intervention with a comparison group; although the methods describe simple random allocation, the authors acknowledge that a formal randomization procedure was not implemented. Do not label this source as a confirmed randomized controlled trial. A reproducible device-based inspiratory-muscle protocol is reported for adolescent male freestyle wrestlers. It is retained at program/source level because the intervention requires a specific respiratory loading device and does not match an existing wrestling exercise row. No progression was applied; the authors identify this as a limitation.',
         'metadata_json': jsonEncode({
           'population': '26 recruited; 22 completed and analyzed (11 intervention, 11 control); male freestyle wrestlers.',
           'age': 'Eligibility 14–16 years; analyzed sample mean 14.8 ± 0.4 years. Preserve eligibility range separately from mean.',

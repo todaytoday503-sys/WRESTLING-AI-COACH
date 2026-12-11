@@ -100,8 +100,8 @@ class TrainingIntensityPattern {
         final high = higherIntensity == 'عالي' ? 'أقل من الأقصى' : higherIntensity;
         return List<String>.generate(sessionsPerWeek, (index) {
           final position = index % cycleLength;
-          final highBefore = ((position + 1) * highCount ~/ cycleLength);
-          final highThrough = ((position + 2) * highCount ~/ cycleLength);
+          final highBefore = position * highCount ~/ cycleLength;
+          final highThrough = (position + 1) * highCount ~/ cycleLength;
           return highThrough > highBefore ? high : low;
         });
       }

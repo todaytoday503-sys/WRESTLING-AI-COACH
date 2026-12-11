@@ -49,9 +49,23 @@ class IndividualExerciseDosePlanner {
       );
       final eligibleEvidence = evidenceAssessment['eligible_records'] as List;
       final excludedEvidence = evidenceAssessment['excluded_records'] as List;
+      final exclusionReasons = excludedEvidence
+          .expand((item) => item is Map && item['match_reasons'] is List
+              ? (item['match_reasons'] as List).map((reason) => reason.toString())
+              : const <String>[])
+          .toSet()
+          .take(3)
+          .join('؛ ');
+      final matchedSources = eligibleEvidence.take(2).map((item) {
+        if (item is! Map) return 'مصدر مباشر';
+        final title = item['source_title']?.toString() ?? 'مصدر غير مسمى';
+        final year = item['source_year']?.toString();
+        final page = item['source_page']?.toString();
+        return [title, if (year != null) year, if (page != null) 'ص $page'].join(' — ');
+      }).join('؛ ');
       final evidenceNote = eligibleEvidence.isEmpty
-          ? 'لا توجد جرعة منشورة مطابقة ومجازة يمكن الاستناد إليها لهذا اللاعب؛ السجلات المرتبطة: ${evidenceAssessment['linked_record_count']}، المستبعدة لعدم اكتمال المطابقة أو الاعتماد: ${excludedEvidence.length}. لا تُنقل جرعة دراسة تلقائيًا.'
-          : 'يوجد ${eligibleEvidence.length} سجل مباشر اجتاز فحص السياق والمراجعة؛ لا يمثل وصفة جاهزة، ويظل فحص تفاصيل المصدر وحدود التطبيق واعتماد المدرب لازمًا.';
+          ? 'لا توجد جرعة منشورة مطابقة ومجازة يمكن الاستناد إليها لهذا اللاعب. السجلات المرتبطة: ${evidenceAssessment['linked_record_count']}؛ المستبعدة: ${excludedEvidence.length}. أسباب الاستبعاد: ${exclusionReasons.isEmpty ? 'لا توجد سجلات مرتبطة' : exclusionReasons}. لا تُنقل جرعة دراسة تلقائيًا.'
+          : 'اجتاز ${eligibleEvidence.length} سجل مباشر فحص السياق والمراجعة: $matchedSources. هذا لا يجعله وصفة جاهزة؛ يلزم فحص تفاصيل المصدر وحدود التطبيق واعتماد المدرب.';
       final fields = [
         'sets',
         'reps',

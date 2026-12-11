@@ -92,6 +92,17 @@ void main() {
       row['wrestling_style'] == 'حرة' &&
       row['training_level'] == 'متقدم'), isTrue);
 
+    final wrestlingPlusSource = await db.query(
+      'exercise_evidence_sources',
+      where: 'source_id = ?',
+      whereArgs: ['doi:10.1186/s13018-025-05911-z'],
+      limit: 1,
+    );
+    expect(wrestlingPlusSource.single['source_type'],
+        'peer_reviewed_controlled_intervention_study');
+    expect(wrestlingPlusSource.single['quality_assessment'],
+        contains('allocation is described inconsistently'));
+
     final wrestlingPlusProgram = await db.query(
       'exercise_dose_evidence',
       where: 'evidence_key = ?',

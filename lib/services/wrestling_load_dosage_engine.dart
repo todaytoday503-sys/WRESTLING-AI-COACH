@@ -11,6 +11,7 @@ class WrestlingLoadDosageEngine {
     String trainingMethod = 'فتري منخفض الشدة',
     String trainingLevel = 'غير محدد',
     double? averageExperienceYears,
+    String experienceContextNote = 'بيانات الخبرة التدريبية غير متاحة.',
     bool hasAssessmentData = false,
   }) {
     if (timeBudgetSeconds < 8) return null;
@@ -319,6 +320,7 @@ class WrestlingLoadDosageEngine {
                 : _methodNote(trainingMethod),
             'training_level_context': trainingLevel,
             'average_experience_years': averageExperienceYears,
+            'experience_context_note': experienceContextNote,
             'assessment_context': hasAssessmentData
                 ? 'توجد بيانات تقييم مسجلة؛ لم تُستخدم كمعيار رقمي لغياب ربط معياري معتمد مطابق لهذا التدريب.'
                 : 'لا توجد بيانات تقييم كافية لتخصيص الجرعة رقميًا.',

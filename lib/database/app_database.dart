@@ -59,6 +59,7 @@ class AppDatabase {
     await ensureAydinGripTrainingEvidenceRecords();
     await ensureAdditionalFullTextWrestlingEvidence();
     await ensureFullTextStrengthAndSkillSources();
+    await ensureRecentProgramLevelEvidenceSources();
     return _database!;
   }
 
@@ -6153,4 +6154,176 @@ class AppDatabase {
       }, conflictAlgorithm: ConflictAlgorithm.replace);
     });
   }
+  /// Registers recently verified wrestling intervention sources at the source level.
+  /// These studies are deliberately not linked to exercise catalog rows where
+  /// exercise identity or exercise-specific dose is not sufficiently established.
+  /// Additive and idempotent: existing sources, exercise records, and coach doses
+  /// are never overwritten.
+  Future<int> ensureRecentProgramLevelEvidenceSources() async {
+    final db = await database;
+    final now = DateTime.now().toIso8601String();
+    final sources = <Map<String, Object?>>[
+      {
+        'source_id': 'doi:10.3390/ijerph19159325',
+        'title': 'Effect of a Six Week In-Season Training Program on Wrestling-Specific Competitive Performance',
+        'authors': 'Lucciano Francino et al.; T. Herrera-Valenzuela',
+        'year': 2022,
+        'journal': 'International Journal of Environmental Research and Public Health',
+        'doi': '10.3390/ijerph19159325',
+        'url': 'https://doi.org/10.3390/ijerph19159325',
+        'source_type': 'peer_reviewed_intervention_study',
+        'peer_reviewed': 1,
+        'quality_assessment': 'Full text reviewed. Exact conditioning prescriptions are reported, but weekly-volume totals conflict across abstract and tables; wrestling-specific drills are not quantified at exercise level.',
+        'metadata_json': jsonEncode({
+          'population': '13 international-level wrestlers; 7 women; 3 Greco-Roman, 3 Freestyle, 7 Women’s Wrestling.',
+          'age': 'Men 20.0 ± 4.6 years; women 20.6 ± 4.5 years; no individual age range.',
+          'intervention': 'Six-week in-season/pre-championship multi-component program.',
+          'schedule': 'Methods describe morning and afternoon training Monday–Saturday; abstract reports 12 sessions/week and 36 h/week.',
+          'conditioning_protocols': {
+            'maximal_strength': '5 sets × 2 reps at 90% 1RM; 3 min between sets.',
+            'strength_endurance': '4 sets × 12 reps at 60% 1RM; 2 min between sets.',
+            'power_weightlifting': '4 sets × 4 reps at 85% 1RM; 3 min rest.',
+            'HIIT_short': '6 repetitions of 10 s all-out with 1 min rest.',
+            'HIIT_long': '6 repetitions of 1 min at 100% maximal aerobic velocity with 3 min rest.',
+            'sprint_intervals': '4 repetitions of 6 s all-out with 3 min rest.',
+            'endurance_run': '30 min moderate intensity.'
+          },
+          'wrestling_session_structure': '20 min warm-up; 145 min central technical/tactical and high-intensity simulation; 15 min cool-down. No exercise-level sets/reps/work-rest are reported for wrestling drills.',
+          'reporting_conflicts': [
+            'Abstract reports 36 h/week, while Table 1 reports 1,337 min/week in week 1 and 1,227 min/week in week 6.',
+            'Table 2 example week totals 1,113 min and does not reconcile with abstract or Table 1.',
+            'The 30-min endurance run does not reconcile with weekly minutes in Tables 1–2.',
+            'HIIT-long prescribed intervals/rest do not reconcile transparently with the tabled minutes.'
+          ],
+          'unreported': ['morning-session content','exercise names for strength/power movements','exercise-level progression in sets/reps/intensity','detailed technical/tactical drill doses'],
+          'applicability': 'Mixed international-level adult sample; not a youth dose template. Do not infer age-group fit from group mean ages.',
+          'source_locations': 'Abstract PDF p. 1; Methods §§2.1–2.3 PDF pp. 2–4; Tables 1–2 PDF p. 3.'
+        }),
+        'created_at': now,
+        'updated_at': now,
+      },
+      {
+        'source_id': 'doi:10.52082/jssm.2024.455',
+        'title': 'Comparative Analysis of Adaptive Changes in Immunoendocrine and Physiological Responses to High-Intensity Sprint Interval Training with Progressive and Nonprogressive Loads in Young Wrestlers',
+        'authors': 'Kuo Guo, Tianqi Mu',
+        'year': 2024,
+        'journal': 'Journal of Sports Science and Medicine',
+        'volume_issue_pages': '23, 455–464',
+        'doi': '10.52082/jssm.2024.455',
+        'url': 'https://doi.org/10.52082/jssm.2024.455',
+        'source_type': 'peer_reviewed_intervention_study',
+        'peer_reviewed': 1,
+        'quality_assessment': 'Full text reviewed. Sprint interval protocol is reproducible at the program level, but distance, surface, and age eligibility range are not reported.',
+        'metadata_json': jsonEncode({
+          'population': '30 male collegiate national-level freestyle wrestlers; progressive group n=10, non-progressive group n=10, active control n=10.',
+          'group_mean_ages': '19.5 ± 0.8 years (progressive); 19.8 ± 0.9 (non-progressive); 19.9 ± 0.6 (control). These are means, not eligibility age ranges.',
+          'training_background': 'More than 8 years of wrestling/competitive experience; continuous training for at least 4 years; national-level competition at least twice in preceding year.',
+          'protocol': 'Running 5-second all-out efforts; 4 sets; 15 seconds self-paced running/walking after each effort (1:3 work:rest); 3 minutes active rest between sets.',
+          'progressive_group': 'Repetitions per set increase weekly over 7 weeks: 6, 7, 8, 9, 10, 11, 12.',
+          'nonprogressive_group': '4 sets × 9 repetitions each week for 7 weeks.',
+          'frequency': '3 sessions/week, Tuesday/Thursday/Saturday, in addition to wrestling training Monday/Wednesday/Friday.',
+          'session_timing': 'The SSIT program is stated as 30 min/session; a 15-min warm-up and 10-min cool-down are also described, but the total timing is not reconciled with intervals and inter-set rests.',
+          'unreported': ['sprint distance','running surface','quantified recovery pace','individual age range','participant maturation status'],
+          'reporting_conflicts': ['Discussion phrase “36 trials” refers to 4×9 per session; Methods/Table 2 report 756 total trials across the intervention.'],
+          'applicability': 'Collegiate national-level near-adult male freestyle wrestlers; do not use as a youth default or as a 5 m/10 m acceleration prescription.',
+          'source_locations': 'Participants and Table 1 PDF p. 2; training program and Table 2 PDF p. 4; Discussion PDF p. 8.'
+        }),
+        'created_at': now,
+        'updated_at': now,
+      },
+      {
+        'source_id': 'doi:10.1186/s13102-026-01885-5',
+        'title': 'Effects of a 4-week neuromuscular balance training program on knee proprioception, functional performance, and landing errors in national-level female wrestlers: A randomized controlled trial',
+        'authors': 'Ebrar Atak, Erdi Kayabınar, Büşra Kayabınar, Z. Sağ, İ. Şahin',
+        'year': 2026,
+        'journal': 'BMC Sports Science, Medicine and Rehabilitation',
+        'doi': '10.1186/s13102-026-01885-5',
+        'url': 'https://doi.org/10.1186/s13102-026-01885-5',
+        'source_type': 'peer_reviewed_randomized_controlled_trial',
+        'peer_reviewed': 1,
+        'quality_assessment': 'Full text reviewed. Exercise names and a broad dose are reported, but the paper does not map individual doses to named exercises and does not report rest, quantitative intensity, or progression.',
+        'metadata_json': jsonEncode({
+          'population': '32 randomized; 22 completed and analyzed (11 per group); female national-level wrestlers.',
+          'age': 'Eligibility 16–23 years; analyzed-group means 19.81 ± 1.83 (intervention) and 19.18 ± 1.66 (control).',
+          'training_background': 'At least 5 years licensed wrestling experience; competed at national level in preceding two seasons.',
+          'style': 'Not reported.',
+          'exercises': ['single-leg stance','mini squat','dynamic lunge','lateral step movements','wall sit','drop jump','single-leg hop','double-leg broad jump'],
+          'equipment_and_variations': ['balance pad','TheraBand','mini-trampoline','eyes-closed balance tasks','low-level reactive balance'],
+          'program_dose': '2 sets of 5 repetitions or 30–60 seconds per set depending on exercise type; 3 days/week for 4 weeks (12 sessions); approximately 30 min/session.',
+          'unreported': ['exercise-specific allocation of 5 reps versus 30–60 s','rest intervals','quantitative intensity','week-by-week progression','wrestling style','usual wrestling training volume'],
+          'supervision': 'Technique was initially demonstrated and verified under supervision; athletes then completed the program independently with telephone follow-up.',
+          'applicability': 'Female national-level older-adolescent/adult sample; style unspecified. Do not classify all participants into a single youth category or assign the generic dose to every named exercise.',
+          'source_locations': 'Participants PDF pp. 3–4; exercise intervention PDF p. 5; Table 1 PDF p. 6.'
+        }),
+        'created_at': now,
+        'updated_at': now,
+      },
+      {
+        'source_id': 'doi:10.5604/01.3001.0054.6754',
+        'title': 'The effect of Wrestling+ warm-up program on balance and proprioception of adolescent wrestlers',
+        'authors': 'Saleh Esmailnezhad, H. Daneshmandi, Nader Samami, B. Mirzaei',
+        'year': 2024,
+        'journal': 'Journal of Kinesiology and Exercise Sciences',
+        'doi': '10.5604/01.3001.0054.6754',
+        'url': 'https://doi.org/10.5604/01.3001.0054.6754',
+        'source_type': 'peer_reviewed_intervention_study',
+        'peer_reviewed': 1,
+        'quality_assessment': 'Abstract-level evidence only in current retrieval; no PDF available. Store program frequency/duration only; no exercise-level dose is imported.',
+        'metadata_json': jsonEncode({
+          'population': '24 adolescent freestyle wrestlers; experimental n=12, control n=12; mean age 15.8 ± 0.8 years.',
+          'intervention': 'Wrestling+ warm-up compared with routine warm-up.',
+          'program_dose': '3 sessions/week for 8 weeks.',
+          'outcomes': ['static balance','dynamic balance','knee proprioception','ankle proprioception'],
+          'unreported': ['exercise sequence','sets','repetitions','warm-up duration','rest','intensity','progression'],
+          'applicability': 'Adolescent freestyle sample; retain as program-level evidence only until full text is obtained.'
+        }),
+        'created_at': now,
+        'updated_at': now,
+      },
+      {
+        'source_id': 'doi:10.1177/17479541251346725',
+        'title': 'Effects of core stabilization exercises on trunk muscle strength, upper extremity performance, and balance in female wrestlers: A randomized controlled trial',
+        'authors': 'Merve Turgut, E. Atici, Gamze Aydın',
+        'year': 2025,
+        'journal': 'International Journal of Sports Science & Coaching',
+        'doi': '10.1177/17479541251346725',
+        'url': 'https://doi.org/10.1177/17479541251346725',
+        'source_type': 'peer_reviewed_randomized_controlled_trial',
+        'peer_reviewed': 1,
+        'quality_assessment': 'Abstract and prior methods extraction support a progressive core-stabilization program schedule; detailed exercise-level dose remains unavailable in current PDF retrieval.',
+        'metadata_json': jsonEncode({
+          'population': '20 female wrestlers; mean age 17.5 ± 2.16 years; core stabilization group n=10, control n=10.',
+          'style': 'Not reported in available source record.',
+          'intervention': 'Progressive core-stabilization program added to regular wrestling training.',
+          'program_dose': '30 minutes/session; 3 days/week; 6 weeks.',
+          'exercise_dose': 'Specific exercise names, sets/repetitions/holds, rest, and week-by-week progression not verified in accessible full text; do not create exercise-specific dose records.',
+          'outcomes': ['trunk flexion strength','medicine-ball throw','closed kinetic chain upper-extremity test','upper-extremity Y-balance','functional reach'],
+          'limitations': 'Mean age is not an age eligibility range; style and training age are not reported.'
+        }),
+        'created_at': now,
+        'updated_at': now,
+      },
+    ];
+    var inserted = 0;
+    await db.transaction((txn) async {
+      for (final source in sources) {
+        final existing = await txn.query(
+          'exercise_evidence_sources',
+          columns: ['source_id'],
+          where: 'source_id = ?',
+          whereArgs: [source['source_id']],
+          limit: 1,
+        );
+        if (existing.isNotEmpty) continue;
+        await txn.insert(
+          'exercise_evidence_sources',
+          source,
+          conflictAlgorithm: ConflictAlgorithm.ignore,
+        );
+        inserted++;
+      }
+    });
+    return inserted;
+  }
+
 }

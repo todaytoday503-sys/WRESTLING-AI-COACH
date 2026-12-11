@@ -26,7 +26,7 @@ class _TestExerciseSuggestionsScreenState extends State<TestExerciseSuggestionsS
     try {
       final rows = await AppDatabase.instance.getTestExerciseSuggestions(
         ageGroup: _age == 'الكل' ? null : _age,
-        reviewStatus: _status == 'الكل' ? null : _status,
+        reviewStatus: _statusCode(_status),
       );
       if (!mounted) return;
       setState(() {
@@ -42,6 +42,14 @@ class _TestExerciseSuggestionsScreenState extends State<TestExerciseSuggestionsS
   void _message(String value) {
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
   }
+
+  String? _statusCode(String value) => switch (value) {
+    'مسودة' => 'draft',
+    'قيد المراجعة' => 'pending_review',
+    'معتمد الارتباط' => 'approved',
+    'مرفوض' => 'rejected',
+    _ => null,
+  };
 
   String _statusLabel(String value) => switch (value) {
     'draft' => 'مسودة',
@@ -160,7 +168,7 @@ class _TestExerciseSuggestionsScreenState extends State<TestExerciseSuggestionsS
               final children = [
                 _filter<String>('الفئة العمرية', _age, const ['الكل','براعم','ناشئون','براعم وناشئون'], (v) { if (v != null) setState(() => _age = v); _load(); }),
                 _filter<String>('أسلوب المصارعة', _style, const ['الكل','حرة','رومانية','كلاهما'], (v) { if (v != null) setState(() => _style = v); _load(); }),
-                _filter<String>('حالة المراجعة', _status, const ['الكل','draft','pending_review','approved','rejected'], (v) { if (v != null) setState(() => _status = v); _load(); }),
+                _filter<String>('حالة المراجعة', _status, const ['الكل','مسودة','قيد المراجعة','معتمد الارتباط','مرفوض'], (v) { if (v != null) setState(() => _status = v); _load(); }),
               ];
               if (wide) {
                 return Row(children: children.map((child) => Expanded(

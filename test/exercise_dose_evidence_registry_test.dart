@@ -56,6 +56,15 @@ void main() {
           reason: 'Program-level source must not be linked to unverified exercise doses: $sourceId');
     }
 
+    final tosunSource = await db.query(
+      'exercise_evidence_sources',
+      columns: ['source_type'],
+      where: 'source_id = ?',
+      whereArgs: ['doi:10.3389/fphys.2025.1492446'],
+      limit: 1,
+    );
+    expect(tosunSource.single['source_type'], 'peer_reviewed_controlled_intervention_study');
+
 
     final cadetFreestyle = await db.query(
       'exercise_dose_evidence',

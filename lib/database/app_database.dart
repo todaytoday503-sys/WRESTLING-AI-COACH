@@ -21,7 +21,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach_hybrid.db');
     _database = await openDatabase(
       dbPath,
-      version: 43,
+      version: 44,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -800,7 +800,123 @@ class AppDatabase {
       )
     ''');
     await db.execute('CREATE INDEX IF NOT EXISTS idx_test_capacity_mapping_test ON test_capacity_mappings(test_name, age_group, wrestling_style, review_status)');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS test_exercise_suggestions(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        source_test_name TEXT NOT NULL,
+        exercise_id INTEGER,
+        candidate_exercise_name TEXT NOT NULL,
+        exercise_category TEXT NOT NULL,
+        conversion_class TEXT NOT NULL
+          CHECK(conversion_class IN ('movement_pattern','capacity_target','specialized_wrestling','measurement_only')),
+        conversion_rationale TEXT NOT NULL,
+        target_capacity TEXT,
+        age_group TEXT NOT NULL DEFAULT 'براعم وناشئون'
+          CHECK(age_group IN ('براعم','ناشئون','براعم وناشئون')),
+        wrestling_style TEXT NOT NULL DEFAULT 'كلاهما',
+        safety_controls TEXT,
+        dose_evidence_class TEXT NOT NULL DEFAULT 'not_established'
+          CHECK(dose_evidence_class IN ('direct_protocol','scientifically_inferred','experimental_proposed','not_established')),
+        review_status TEXT NOT NULL DEFAULT 'draft'
+          CHECK(review_status IN ('draft','pending_review','approved','rejected')),
+        reviewer_name TEXT,
+        reviewed_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(exercise_id) REFERENCES exercise_library(id) ON DELETE RESTRICT
+      )
+    ''');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_test_exercise_suggestions_test ON test_exercise_suggestions(source_test_name, age_group, review_status)');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_test_exercise_suggestions_exercise ON test_exercise_suggestions(exercise_id)');
 
+  }
+
+  /// Stores an additive link between an existing test and a candidate drill.
+  /// This does not create/replace an exercise-library record or prescribe a dose.
+  Future<int> addTestExerciseSuggestion({
+    required String sourceTestName,
+    int? exerciseId,
+    required String candidateExerciseName,
+    required String exerciseCategory,
+    required String conversionClass,
+    required String conversionRationale,
+    String? targetCapacity,
+    String ageGroup = 'براعم وناشئون',
+    String wrestlingStyle = 'كلاهما',
+    String? safetyControls,
+    String doseEvidenceClass = 'not_established',
+  }) async {
+    const classes = {'movement_pattern','capacity_target','specialized_wrestling','measurement_only'};
+    const doseClasses = {'direct_protocol','scientifically_inferred','experimental_proposed','not_established'};
+    const ages = {'براعم','ناشئون','براعم وناشئون'};
+    if (sourceTestName.trim().isEmpty || candidateExerciseName.trim().isEmpty ||
+        conversionRationale.trim().isEmpty) {
+      throw ArgumentError('اسم الاختبار والتدريب ومبرر الاشتقاق مطلوبة');
+    }
+    if (!classes.contains(conversionClass)) throw ArgumentError('فئة التحويل غير صحيحة');
+    if (!doseClasses.contains(doseEvidenceClass)) throw ArgumentError('تصنيف دليل الجرعة غير صحيح');
+    if (!ages.contains(ageGroup)) throw ArgumentError('الفئة العمرية غير صحيحة');
+    final db = await database;
+    if (exerciseId != null) {
+      final matches = await db.query('exercise_library', columns: ['id'],
+        where: 'id = ?', whereArgs: [exerciseId], limit: 1);
+      if (matches.isEmpty) throw ArgumentError('التدريب المرتبط غير موجود في المكتبة');
+    }
+    final now = DateTime.now().toIso8601String();
+    return db.insert('test_exercise_suggestions', {
+      'source_test_name': sourceTestName.trim(),
+      'exercise_id': exerciseId,
+      'candidate_exercise_name': candidateExerciseName.trim(),
+      'exercise_category': exerciseCategory.trim(),
+      'conversion_class': conversionClass,
+      'conversion_rationale': conversionRationale.trim(),
+      'target_capacity': targetCapacity,
+      'age_group': ageGroup,
+      'wrestling_style': wrestlingStyle,
+      'safety_controls': safetyControls,
+      'dose_evidence_class': doseEvidenceClass,
+      'review_status': 'draft',
+      'created_at': now,
+      'updated_at': now,
+    });
+  }
+
+  Future<List<Map<String, Object?>>> getTestExerciseSuggestions({
+    String? sourceTestName,
+    String? ageGroup,
+    String? reviewStatus,
+  }) async {
+    final where = <String>[];
+    final args = <Object?>[];
+    if (sourceTestName != null && sourceTestName.trim().isNotEmpty) {
+      where.add('source_test_name = ?');
+      args.add(sourceTestName.trim());
+    }
+    if (ageGroup != null) { where.add('age_group = ?'); args.add(ageGroup); }
+    if (reviewStatus != null) { where.add('review_status = ?'); args.add(reviewStatus); }
+    return (await database).query('test_exercise_suggestions',
+      where: where.isEmpty ? null : where.join(' AND '),
+      whereArgs: args.isEmpty ? null : args,
+      orderBy: 'source_test_name COLLATE NOCASE, candidate_exercise_name COLLATE NOCASE');
+  }
+
+  /// Reviews only the test-to-drill relationship; it never approves the
+  /// exercise itself for program generation.
+  Future<void> reviewTestExerciseSuggestion({
+    required int id,
+    required String reviewStatus,
+    required String reviewerName,
+  }) async {
+    const statuses = {'pending_review','approved','rejected'};
+    if (!statuses.contains(reviewStatus)) throw ArgumentError('حالة المراجعة غير صحيحة');
+    if (reviewerName.trim().isEmpty) throw ArgumentError('اسم المراجع مطلوب');
+    final count = await (await database).update('test_exercise_suggestions', {
+      'review_status': reviewStatus,
+      'reviewer_name': reviewerName.trim(),
+      'reviewed_at': DateTime.now().toIso8601String(),
+      'updated_at': DateTime.now().toIso8601String(),
+    }, where: 'id = ?', whereArgs: [id]);
+    if (count == 0) throw ArgumentError('اقتراح الربط غير موجود');
   }
 
   Future<void> _ensureAthleteColumns(DatabaseExecutor db) async {

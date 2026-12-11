@@ -866,6 +866,12 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       // Missing situation/focus metadata is surfaced to the coach rather than
       // silently excluding the exercise and leaving the unit empty.
       final suitableExercises = exercises;
+      // Only coach-approved, source-verified library entries may enter a
+      // generated unit. Unreviewed entries remain visible in the library and
+      // are counted for the coach, but are not silently scheduled.
+      final eligibleExercises = suitableExercises.where((exercise) =>
+        exercise['review_status'] == 'coach_approved').toList();
+      final awaitingCoachReviewCount = suitableExercises.length - eligibleExercises.length;
       final rules = await db.getKnowledgeRules(
         reviewStatus: 'approved',
         ageGroup: _ageGroup,
@@ -1170,7 +1176,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             'مد ساق واحدة مع تلامس باطني القدمين',
           ];
           List<Map<String, Object?>> namedPhaseExercises(List<String> names) {
-            final found = suitableExercises.where((exercise) =>
+            final found = eligibleExercises.where((exercise) =>
               names.contains(exercise['exercise_name']?.toString())).toList();
             found.sort((a, b) => names.indexOf(a['exercise_name'].toString())
                 .compareTo(names.indexOf(b['exercise_name'].toString())));
@@ -1196,14 +1202,14 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             final block = unitBlocks[blockIndex];
             final category = block['category']!;
             final purpose = block['purpose'] ?? '';
-            final categoryCandidates = suitableExercises.where((e) =>
+            final categoryCandidates = eligibleExercises.where((e) =>
               e['category'] == category && !reservedPhaseIds.contains(e['id'])).toList();
             // Select a small, rotating group of distinct library exercises for each block.
             // Target matches are preferred; category fallback prevents an empty unit when
             // the coach-selected target has no exact library tag.
             final candidates = categoryCandidates.isNotEmpty
                 ? categoryCandidates
-                : suitableExercises.where((e) => !reservedPhaseIds.contains(e['id'])).toList();
+                : eligibleExercises.where((e) => !reservedPhaseIds.contains(e['id'])).toList();
             final priorityCandidates = candidates.where((exercise) =>
               _exerciseMatchesTargets(exercise, selectedDevelopmentTargets)).toList();
             final rawPool = priorityCandidates.isNotEmpty ? priorityCandidates : candidates;
@@ -1227,13 +1233,13 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           }
           final individualPlans = IndividualExerciseAssignmentPlanner.plan(
             targetsByAthlete: individualDevelopmentTargets,
-            approvedExercises: suitableExercises,
+            approvedExercises: eligibleExercises,
             allowedCategories: unitBlocks.map((block) => block['category']!).toList(),
             excludedExerciseIds: chosen.map((exercise) => exercise['id'] as int).toSet(),
             rotationOffset: sessionNumber,
           );
           for (final plan in individualPlans.entries) {
-            final matches = suitableExercises.where((exercise) => exercise['id'] == plan.key);
+            final matches = eligibleExercises.where((exercise) => exercise['id'] == plan.key);
             if (matches.isEmpty) continue;
             final exercise = matches.first;
             final matchingBlocks = unitBlocks.where((block) => block['category'] == exercise['category']);

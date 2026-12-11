@@ -24,7 +24,7 @@ void main() {
     final evidenceCount = sqflite.Sqflite.firstIntValue(
       await db.rawQuery('SELECT COUNT(*) FROM exercise_dose_evidence'),
     );
-    expect(evidenceCount, 44); // Prior 37 records + seven unlinked Vasilescu strength candidates.
+    expect(evidenceCount, 41); // 9 exact Wrestling+ exercise links + 1 program-level record; uncertain matches stay unlinked.
 
     final sourceCount = sqflite.Sqflite.firstIntValue(
       await db.rawQuery('SELECT COUNT(*) FROM exercise_evidence_sources'),
@@ -71,7 +71,19 @@ void main() {
       where: 'source_id = ?',
       whereArgs: ['doi:10.1186/s13018-025-05911-z'],
     );
-    expect(cadetFreestyle, hasLength(13));
+    expect(cadetFreestyle, hasLength(9));
+    expect(cadetFreestyle.every((row) => row['exercise_id'] != null), isTrue);
+    expect(cadetFreestyle.map((row) => row['evidence_key']).toSet(), {
+      'wrestling_plus_2025:WAC-EX-213',
+      'wrestling_plus_2025:WAC-EX-214',
+      'wrestling_plus_2025:WAC-EX-215',
+      'wrestling_plus_2025:WAC-EX-216',
+      'wrestling_plus_2025:WAC-EX-217',
+      'wrestling_plus_2025:WAC-EX-218',
+      'wrestling_plus_2025:WAC-EX-220',
+      'wrestling_plus_2025:WAC-EX-222',
+      'wrestling_plus_2025:WAC-EX-224',
+    });
     expect(cadetFreestyle.every((row) =>
       row['age_group'] == 'ناشئين' &&
       row['age_min'] == 16 &&
@@ -79,6 +91,39 @@ void main() {
       row['sex'] == 'ذكور' &&
       row['wrestling_style'] == 'حرة' &&
       row['training_level'] == 'متقدم'), isTrue);
+
+    final wrestlingPlusProgram = await db.query(
+      'exercise_dose_evidence',
+      where: 'evidence_key = ?',
+      whereArgs: ['wrestling_plus_2025:program-level'],
+      limit: 1,
+    );
+    expect(wrestlingPlusProgram, hasLength(1));
+    expect(wrestlingPlusProgram.single['exercise_id'], isNull);
+    expect(wrestlingPlusProgram.single['dose_class'], 'program_level_only');
+    expect(wrestlingPlusProgram.single['session_duration_seconds'], 1200);
+    expect(wrestlingPlusProgram.single['frequency_per_week'], 3);
+    expect(wrestlingPlusProgram.single['intervention_weeks'], 24);
+
+    for (final key in ['WAC-EX-221', 'WAC-EX-223', 'WAC-EX-225', 'WAC-EX-226']) {
+      final exercise = await db.query(
+        'exercise_library',
+        columns: ['dose_basis', 'dose_evidence_class', 'recommended_sets', 'recommended_reps'],
+        where: 'catalog_key = ?',
+        whereArgs: [key],
+        limit: 1,
+      );
+      expect(exercise, hasLength(1));
+      expect(exercise.single['dose_basis'], 'candidate_only');
+      expect(exercise.single['dose_evidence_class'], 'candidate_only');
+      expect(exercise.single['recommended_sets'], isNull);
+      expect(exercise.single['recommended_reps'], isNull);
+      expect(await db.query(
+        'exercise_dose_evidence',
+        where: 'evidence_key = ?',
+        whereArgs: ['wrestling_plus_2025:$key'],
+      ), isEmpty);
+    }
 
     final cubGreco = await db.query(
       'exercise_dose_evidence',

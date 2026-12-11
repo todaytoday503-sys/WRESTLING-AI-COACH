@@ -1336,7 +1336,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                   : !comparableGroupExperience
                       ? 'مستويات الخبرة أو سنواتها متفاوتة؛ لم يُستخدم متوسط المجموعة لتخصيص جرعة موحدة.'
                       : 'خبرات المصارعين المسجلة متقاربة (فارق لا يتجاوز نصف سنة)؛ استُخدم متوسط وصفي للمجموعة، ولا يحل محل التقييم الفردي.';
-          for (final target of doseTargets) {
+          for (final target in doseTargets) {
             final exercise = target.key;
             final exerciseId = exercise['id'];
             if (exerciseId is! int) continue;
@@ -1352,7 +1352,9 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               experienceContextNote: experienceContextNote,
               hasAssessmentData: assessmentLines.isNotEmpty,
             );
-
+            if (proposal != null) {
+              generatedDoses[exerciseId] = proposal;
+            }
           }
           bool phaseDoseMatchesExactly(List<Map<String, Object?>> exercises) {
             if (exercises.isEmpty) return false;

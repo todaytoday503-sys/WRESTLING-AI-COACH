@@ -12,8 +12,8 @@ void main() {
     expect(entries.every((entry) => (entry['evidence_class']?.toString().isNotEmpty ?? false)), isTrue);
     final directProtocols = entries.where((entry) =>
       entry['dose_evidence_class'] == 'direct_protocol').toList();
-    expect(entries.where((entry) => entry['evidence_class'] == 'source_extracted').length, 13);
-    expect(directProtocols.length, 13);
+    expect(entries.where((entry) => entry['evidence_class'] == 'source_extracted').length, 9);
+    expect(directProtocols.length, 9);
     expect(directProtocols.every((entry) =>
       entry['dose_source_title'] != null &&
       entry['dose_source_author'] != null &&
@@ -31,6 +31,14 @@ void main() {
       entry['recommended_work_seconds'] == null &&
       entry['recommended_rest_seconds'] == null &&
       entry['recommended_intensity'] == null), isTrue);
+    for (final key in ['WAC-EX-221', 'WAC-EX-223', 'WAC-EX-225', 'WAC-EX-226']) {
+      final candidate = entries.firstWhere((entry) => entry['catalog_key'] == key);
+      expect(candidate['evidence_class'], 'coach_adaptation');
+      expect(candidate['dose_evidence_class'], 'not_established');
+      expect(candidate['dose_basis'], 'not_reported');
+      expect(candidate['recommended_sets'], isNull);
+      expect(candidate['recommended_reps'], isNull);
+    }
     final retainedAdaptation = entries.firstWhere((entry) =>
       entry['catalog_key'] == 'WAC-EX-219');
     expect(retainedAdaptation['evidence_class'], 'coach_adaptation');

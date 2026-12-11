@@ -21,7 +21,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach_hybrid.db');
     _database = await openDatabase(
       dbPath,
-      version: 41,
+      version: 42,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -497,6 +497,26 @@ class AppDatabase {
     await db.execute('''
       CREATE INDEX IF NOT EXISTS idx_session_exercise_athlete_assignments
       ON session_exercise_athlete_assignments(session_id, athlete_id)
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS session_exercise_athlete_doses(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_exercise_id INTEGER NOT NULL,
+        athlete_id INTEGER NOT NULL,
+        objective_name TEXT NOT NULL,
+        dose_json TEXT NOT NULL,
+        comparison_to_shared TEXT NOT NULL DEFAULT 'not_compared',
+        context_note TEXT,
+        created_at TEXT NOT NULL,
+        UNIQUE(session_exercise_id, athlete_id),
+        FOREIGN KEY(session_exercise_id) REFERENCES session_exercises(id) ON DELETE CASCADE,
+        FOREIGN KEY(athlete_id) REFERENCES athletes(id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_session_exercise_athlete_doses
+      ON session_exercise_athlete_doses(session_exercise_id, athlete_id)
     ''');
     await db.execute('''
       CREATE TRIGGER IF NOT EXISTS trg_session_exercise_athlete_assignment_insert
@@ -4829,6 +4849,73 @@ class AppDatabase {
       await _invalidateSessionReview(txn, sessionId);
     });
   }
+
+  /// Saves per-athlete dose proposals for athletes already assigned to this exercise.
+  /// Existing shared session_exercises dose fields remain unchanged.
+  Future<void> setSessionExerciseAthleteDoses(
+    int sessionExerciseId,
+    Map<int, Map<String, Object?>> dosesByAthlete,
+  ) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      final linked = await txn.rawQuery(
+        'SELECT session_id FROM session_exercises WHERE id = ? LIMIT 1',
+        [sessionExerciseId],
+      );
+      if (linked.isEmpty) throw StateError('التدريب المرتبط بالوحدة غير موجود');
+      final sessionId = linked.first['session_id'] as int;
+      for (final entry in dosesByAthlete.entries) {
+        final dose = entry.value;
+        final objective = dose['_objective_name']?.toString().trim() ?? '';
+        if (objective.isEmpty) {
+          throw ArgumentError('لا يمكن حفظ جرعة فردية دون هدف اللاعب');
+        }
+        final assigned = await txn.query(
+          'session_exercise_athlete_assignments',
+          columns: ['id'],
+          where: 'session_exercise_id = ? AND athlete_id = ?',
+          whereArgs: [sessionExerciseId, entry.key],
+          limit: 1,
+        );
+        if (assigned.isEmpty) {
+          throw StateError('لا يمكن حفظ جرعة للاعب غير مسند لهذا التدريب');
+        }
+      }
+      await txn.delete(
+        'session_exercise_athlete_doses',
+        where: 'session_exercise_id = ?',
+        whereArgs: [sessionExerciseId],
+      );
+      final now = DateTime.now().toIso8601String();
+      for (final entry in dosesByAthlete.entries) {
+        final proposal = Map<String, Object?>.from(entry.value);
+        final objective = proposal.remove('_objective_name')?.toString() ?? '';
+        final comparison = proposal.remove('_comparison_to_shared')?.toString() ?? 'not_compared';
+        final context = proposal.remove('_individualization_note')?.toString();
+        await txn.insert('session_exercise_athlete_doses', {
+          'session_exercise_id': sessionExerciseId,
+          'athlete_id': entry.key,
+          'objective_name': objective,
+          'dose_json': jsonEncode(proposal),
+          'comparison_to_shared': comparison,
+          'context_note': context,
+          'created_at': now,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      await _invalidateSessionReview(txn, sessionId);
+    });
+  }
+
+  Future<List<Map<String, Object?>>> getSessionExerciseAthleteDoses(
+    int sessionExerciseId,
+  ) async =>
+      (await database).rawQuery('''
+        SELECT d.*, a.name AS athlete_name
+        FROM session_exercise_athlete_doses d
+        JOIN athletes a ON a.id = d.athlete_id
+        WHERE d.session_exercise_id = ?
+        ORDER BY a.name COLLATE NOCASE
+      ''', [sessionExerciseId]);
 
   Future<List<Map<String, Object?>>> getSessionExerciseAthleteAssignments(
     int sessionExerciseId,

@@ -2768,6 +2768,103 @@ class AppDatabase {
         }, conflictAlgorithm: ConflictAlgorithm.ignore);
         inserted++;
       }
+
+      // Reclassify four earlier Wrestling+ links whose source movement is
+      // composite or variant-specific rather than an exact match to the
+      // current catalog exercise. Keep the exercise rows and source metadata;
+      // only detach the unsupported dose-to-exercise association.
+      const uncertainWrestlingPlusMatches = <String, String>{
+        'WAC-EX-221':
+            'The source figure contains three one-leg balance variants; Level 1 is a squat/extension task, while Levels 2–3 add side rotation/Bosu. The 30-second-per-leg protocol cannot be assigned as an exact dose to this single catalog movement.',
+        'WAC-EX-223':
+            'Figure 4 has the partner hold the athlete feet aloft during push-ups; the catalog description instead defines partner assistance to regulate/reduce resistance. The partner role differs, so the 45-second source duration is not an exact dose for this entry.',
+        'WAC-EX-225':
+            'The one-minute source slot is a composite standing-wrestling activity including Pummeling, fakes, and hand fighting. It is not an isolated Pummeling dose.',
+        'WAC-EX-226':
+            'The source specifies pushing from behind while the partner maintains stance; the catalog entry does not specify the behind-the-partner position. Keep as a candidate until exact execution is confirmed.',
+      };
+      for (final entry in uncertainWrestlingPlusMatches.entries) {
+        await txn.update(
+          'exercise_library',
+          {
+            'dose_basis': 'candidate_only',
+            'dose_evidence_class': 'candidate_only',
+            'dose_evidence_note': entry.value,
+          },
+          where: 'catalog_key = ?',
+          whereArgs: [entry.key],
+        );
+        await txn.update(
+          'exercise_dose_evidence',
+          {
+            'exercise_id': null,
+            'dose_class': 'candidate_only',
+            'limitations': entry.value,
+            'updated_at': now,
+          },
+          where: 'evidence_key = ?',
+          whereArgs: ['wrestling_plus_2025:${entry.key}'],
+        );
+      }
+
+      // Preserve the whole Wrestling+ schedule as a program-level record,
+      // separately from the exact exercise-level links above.
+      const programLevelKey = 'wrestling_plus_2025:program-level';
+      final existingProgramRecord = await txn.query(
+        'exercise_dose_evidence',
+        columns: ['id'],
+        where: 'evidence_key = ?',
+        whereArgs: [programLevelKey],
+        limit: 1,
+      );
+      if (existingProgramRecord.isEmpty) {
+        await txn.insert('exercise_dose_evidence', {
+          'evidence_key': programLevelKey,
+          'candidate_exercise_name': 'Wrestling+ — برنامج إحماء وقائي من 14 بندًا',
+          'source_id': sourceId,
+          'dose_class': 'program_level_only',
+          'age_group': 'ناشئين',
+          'age_min': 16,
+          'age_max': 17,
+          'sex': 'ذكور',
+          'wrestling_style': 'حرة',
+          'training_level': 'متقدم',
+          'training_age_years_min': 2,
+          'sample_size': 80,
+          'sample_description':
+              '80 male cadet freestyle wrestlers aged 16–17 years; at least 2 years of experience; Tier 3/highly trained.',
+          'goal': 'Injury-prevention warm-up program',
+          'frequency_per_week': 3,
+          'intervention_weeks': 24,
+          'session_duration_seconds': 1200,
+          'progression_description':
+              'Three levels of 8 weeks each; progression based on performance at the preceding level.',
+          'execution_protocol':
+              'Program-level record only: 14 numbered exercise slots in Figure 4 (six in Part 1, five level-based slots in Part 2, and three in Part 3); 20 minutes per session, three times weekly for 24 weeks. This is not a dose for any single exercise.',
+          'source_page': '3–7',
+          'source_section': 'Methods—Participants and Intervention',
+          'table_figure': 'Figure 4',
+          'reported_fields_json': jsonEncode([
+            'age_min','age_max','sex','wrestling_style',
+            'training_age_years_min','sample_size','frequency_per_week',
+            'intervention_weeks','session_duration_seconds',
+            'exercise_slot_count','three_level_progression'
+          ]),
+          'unreported_fields_json': jsonEncode([
+            'individual_exercise_rest','quantified_intensity',
+            'external_load','objective_level_advancement_criteria',
+            'exercise_specific_progression_details'
+          ]),
+          'limitations':
+              'Direct population is male freestyle cadet wrestlers aged 16–17 with at least 2 years of experience. Do not transfer this program schedule to younger children, girls, or Greco-Roman wrestlers. Individual movements are linked only where an exact catalog match is supported.',
+          'safety_constraints':
+              'Neck and partner-resisted movements require qualified supervision and exercise-specific risk review.',
+          'review_status': 'pending_scientific_review',
+          'coach_approval_status': 'pending_coach_review',
+          'created_at': now,
+          'updated_at': now,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      }
     });
     return inserted;
   }

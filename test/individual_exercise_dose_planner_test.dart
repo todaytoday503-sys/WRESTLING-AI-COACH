@@ -65,6 +65,67 @@ void main() {
     expect(WrestlingLoadDosageEngine.totalSeconds(shared!), budget);
   });
 
+  test('explains which dose components a directly matched study did not report', () {
+    final now = DateTime.now();
+    final birthDate = DateTime(now.year - 16, now.month, now.day)
+        .toIso8601String();
+    final matchedAthlete = Athlete(
+      id: 21,
+      name: 'لاعب مطابق للسياق',
+      birthDate: birthDate,
+      sex: 'ذكر',
+      wrestlingStyle: 'حرة',
+      trainingLevel: 'متقدم',
+      trainingExperienceYears: 4,
+      createdAt: '2026-01-01T00:00:00.000',
+    );
+    final proposals = IndividualExerciseDosePlanner.generate(
+      exercise: {
+        'id': 901,
+        'category': 'قدرات بدنية خاصة',
+        'target_capacities': 'قوة عضلية',
+      },
+      athletes: [matchedAthlete],
+      objectivesByAthlete: {21: 'القوة العضلية'},
+      ageGroup: 'ناشئين',
+      unitIntensity: 'متوسطة',
+      section: 'الجزء الرئيسي',
+      timeBudgetSeconds: 150,
+      trainingMethod: 'فتري منخفض الشدة',
+      sharedDose: null,
+      doseEvidenceRecords: [
+        {
+          'exercise_id': 901,
+          'dose_class': 'direct_protocol',
+          'review_status': 'approved',
+          'coach_approval_status': 'approved',
+          'age_min': 16,
+          'age_max': 16,
+          'sex': 'ذكور',
+          'wrestling_style': 'حرة',
+          'training_level': 'متقدم',
+          'training_age_years_min': 2,
+          'training_age_years_max': 6,
+          'sets': 4,
+          'reps': '10',
+          'frequency_per_week': 3,
+          'source_title': 'بروتوكول بحثي تجريبي',
+          'source_year': 2025,
+          'source_page': '12',
+          'limitations': 'العينة محدودة ولا تثبت ملاءمة الجرعة لكل لاعب.',
+        },
+      ],
+    );
+
+    final note = proposals[21]!['_individualization_note'] as String;
+    expect(note, contains('اجتاز 1 سجل بروتوكول مباشر'));
+    expect(note, contains('المجموعات: 4'));
+    expect(note, contains('التكرارات: 10'));
+    expect(note, contains('لم تذكر الدراسة'));
+    expect(note, contains('الراحة بين المجموعات'));
+    expect(note, contains('مقترحًا آليًا مستقلًا'));
+  });
+
   test('does not generate proposals for unassigned athletes or missing athlete records', () {
     final proposals = IndividualExerciseDosePlanner.generate(
       exercise: {'category': 'مهارات فنية', 'target_capacities': 'تنفيذ مهارة'},

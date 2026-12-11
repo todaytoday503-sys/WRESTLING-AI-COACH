@@ -7084,7 +7084,7 @@ class AppDatabase {
           'unreported_fields_json': jsonEncode(['dose_for_this_exact_WAC_exercise','wrestling_specific_effect_size','individual_maturation_based_dose','exact_resistance_for_bodyweight_or_band_variants']),
           'applicability_json': jsonEncode({
             'age_groups': ['براعم','ناشئون'],
-            'training_levels': ['مبتدئ','متوسط','متقدم'],
+            'training_levels': ['مبتدئ'],
             'conditions': 'هذه نقطة بدء تحفظية للمبتدئ فقط؛ المتوسط والمتقدم لا يحصلان تلقائيًا على هذه الجرعة، بل تحتاج الجرعة إلى معايرة منفصلة وفق التقنية والخبرة والنضج والاستجابة.',
             'style': ['حرة','رومانية'],
             'sex': 'جميع الجنسين مع فردنة المقاومة؛ المصدر لا يحدد جرعة خاصة بالمصارعة أو الجنس.',

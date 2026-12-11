@@ -41,10 +41,12 @@ class ExerciseDoseEvidenceMatcher {
         reasons.add('نطاق العمر المنشور غير مكتمل؛ لا يمكن إثبات المطابقة العمرية.');
       }
 
-      final sourceSex = _normal(record['sex']);
-      if (sourceSex.isNotEmpty && sourceSex != 'غير محدد' &&
-          sourceSex != 'غير مذكور') {
+      final sourceSex = _sexKey(record['sex']);
+      final athleteSex = _sexKey(athlete.sex);
+      if (sourceSex != null && athleteSex == null) {
         reasons.add('جنس العينة محدد، بينما جنس اللاعب غير مسجل في ملفه.');
+      } else if (sourceSex != null && athleteSex != null && sourceSex != athleteSex) {
+        reasons.add('جنس عينة الدراسة لا يطابق جنس اللاعب.');
       }
 
       final sourceStyle = _normal(record['wrestling_style']);
@@ -95,12 +97,20 @@ class ExerciseDoseEvidenceMatcher {
       'excluded_records': excluded,
       'linked_record_count': linked.length,
       'athlete_age_years': age,
-      'sex_match_available': false,
+      'sex_match_available': athlete.sex != null && athlete.sex!.trim().isNotEmpty,
       'note': 'المطابقة السياقية لا تعني اعتماد الجرعة أو نقلها تلقائيًا؛ يلزم فحص المصدر وحدود التطبيق واعتماد المدرب.',
     };
   }
 
   static String _normal(Object? value) => value?.toString().trim() ?? '';
+
+  static String? _sexKey(Object? value) {
+    final normalized = _normal(value).toLowerCase();
+    if (normalized.isEmpty || normalized == 'غير محدد' || normalized == 'غير مذكور' || normalized == 'not reported' || normalized == 'unspecified') return null;
+    if (normalized == 'ذكر' || normalized == 'male' || normalized == 'm') return 'male';
+    if (normalized == 'أنثى' || normalized == 'انثى' || normalized == 'female' || normalized == 'f') return 'female';
+    return 'unknown:$normalized';
+  }
 
   static double? _ageOn(String? birthDate, DateTime date) {
     if (birthDate == null || birthDate.trim().isEmpty) return null;

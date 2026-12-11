@@ -446,6 +446,13 @@ class _TrainingScreenState extends State<TrainingScreen> {
           }
         : null;
 
+    // Re-fetch the exercise's linked evidence at regeneration time so the
+    // interactive coach workflow uses the same conservative evidence matcher
+    // as the initial program builder. No evidence record becomes a prescription.
+    final doseEvidenceRecords = await AppDatabase.instance.getExerciseDoseEvidence(
+      exerciseId: (exercise['exercise_id'] as num?)?.toInt() ??
+          (exercise['id'] as num?)?.toInt() ?? -1,
+    );
     final proposals = IndividualExerciseDosePlanner.generate(
       exercise: exercise,
       athletes: assignedAthletes,
@@ -456,6 +463,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
       timeBudgetSeconds: allocatedSeconds,
       trainingMethod: trainingMethod,
       sharedDose: sharedDose,
+      doseEvidenceRecords: doseEvidenceRecords,
     );
     if (proposals.isNotEmpty) {
       await AppDatabase.instance.setSessionExerciseAthleteDoses(

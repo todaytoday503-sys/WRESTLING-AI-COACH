@@ -7,6 +7,7 @@ import '../services/development_target_evidence.dart';
 import '../services/individual_exercise_assignment_planner.dart';
 import '../services/wrestling_exercise_selection_engine.dart';
 import '../services/wrestling_load_dosage_engine.dart';
+import '../services/individual_exercise_dose_planner.dart';
 import '../services/training_section_time_allocator.dart';
 import '../services/training_intensity_pattern.dart';
 import '../services/training_unit_load_analyzer.dart';
@@ -1528,6 +1529,23 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                   sessionExerciseId,
                   assignments,
                 );
+                final individualDoses = IndividualExerciseDosePlanner.generate(
+                  exercise: exercise,
+                  athletes: selectedAthletes,
+                  objectivesByAthlete: assignments,
+                  ageGroup: _ageGroup,
+                  unitIntensity: unitIntensity,
+                  section: 'الجزء الرئيسي',
+                  timeBudgetSeconds: (exercise['allocated_seconds'] as int?) ?? 0,
+                  trainingMethod: _trainingMethod,
+                  sharedDose: generatedDoses[exercise['id']],
+                );
+                if (individualDoses.isNotEmpty) {
+                  await db.setSessionExerciseAthleteDoses(
+                    sessionExerciseId,
+                    individualDoses,
+                  );
+                }
               }
             }
             attachedExercises++;

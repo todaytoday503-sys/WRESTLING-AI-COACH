@@ -65,6 +65,7 @@ class IndividualExerciseDosePlanner {
           fields.every((key) => proposal[key]?.toString() == sharedDose[key]?.toString());
       result[entry.key] = {
         ...proposal,
+        '_dose_evidence_assessment': evidenceAssessment,
         '_objective_name': entry.value,
         '_comparison_to_shared': sharedDose == null
             ? 'no_shared_proposal'

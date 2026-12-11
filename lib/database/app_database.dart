@@ -963,7 +963,7 @@ class AppDatabase {
     required String reviewStatus,
     required String reviewerName,
   }) async {
-    const statuses = {'pending_review','approved','rejected'};
+    const statuses = {'draft','pending_review','approved','rejected'};
     if (!statuses.contains(reviewStatus)) throw ArgumentError('حالة المراجعة غير صحيحة');
     if (reviewerName.trim().isEmpty) throw ArgumentError('اسم المراجع مطلوب');
     final count = await (await database).update('test_exercise_suggestions', {

@@ -1105,7 +1105,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
                       '${e['category']} • ${e['wrestling_style']} • ${evidenceText(e['evidence_class']?.toString())} • ${statusText(e['review_status'] as String?)}',
                       if ((e['target_capacities'] as String?)?.trim().isNotEmpty == true)
                         'المستهدف: ${(e['target_capacities'] as String).trim()}',
-                    ].join('\\n'),
+                    ].join('\n'),
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                   ),

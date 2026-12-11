@@ -55,6 +55,13 @@ class ExerciseDoseEvidenceMatcher {
         reasons.add('أسلوب المصارعة في الدراسة لا يطابق أسلوب اللاعب.');
       }
 
+      final sourceLevel = _normal(record['training_level']);
+      if (sourceLevel.isNotEmpty && sourceLevel != 'غير محدد' &&
+          sourceLevel != 'غير مذكور' &&
+          sourceLevel != athlete.trainingLevel) {
+        reasons.add('تصنيف مستوى العينة لا يطابق تصنيف مستوى اللاعب؛ لا تتم ترجمة التصنيفات تلقائيًا.');
+      }
+
       final minExperience =
           (record['training_age_years_min'] as num?)?.toDouble();
       final maxExperience =

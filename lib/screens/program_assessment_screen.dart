@@ -69,8 +69,17 @@ class _ProgramAssessmentScreenState extends State<ProgramAssessmentScreen> {
       final program = programs.firstWhere((p) => p['id'] == widget.programId);
       final athletes = await AppDatabase.instance.getTrainingProgramAthletes(widget.programId);
       final records = await AppDatabase.instance.getProgramTestRecords(widget.programId);
+      final sessions = await AppDatabase.instance.getTrainingSessions(widget.programId);
+      for (final session in sessions) {
+        final exercises = await AppDatabase.instance.getSessionExercises(session['id'] as int);
+        for (final exercise in exercises) {
+          exercise['individual_doses'] =
+              await AppDatabase.instance.getSessionExerciseAthleteDoses(exercise['id'] as int);
+        }
+        session['exercises'] = exercises;
+      }
       final bytes = await ProgramAssessmentPdf.build(
-        program: program, athletes: athletes, records: records,
+        program: program, athletes: athletes, records: records, sessions: sessions,
       );
       await Printing.sharePdf(
         bytes: bytes,

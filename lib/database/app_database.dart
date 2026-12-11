@@ -2787,8 +2787,8 @@ class AppDatabase {
         await txn.update(
           'exercise_library',
           {
-            'dose_basis': 'candidate_only',
-            'dose_evidence_class': 'candidate_only',
+            'dose_basis': 'not_reported',
+            'dose_evidence_class': 'not_established',
             'dose_evidence_note': entry.value,
           },
           where: 'catalog_key = ?',

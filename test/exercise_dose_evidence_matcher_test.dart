@@ -79,6 +79,22 @@ void main() {
     expect(mismatching['excluded_records'], hasLength(1));
   });
 
+  test('accepts the review labels already used by the evidence library', () {
+    final male = Athlete(
+      id: 12, name: 'لاعب', birthDate: '2010-06-15',
+      trainingExperienceYears: 4, createdAt: '2026-01-01',
+      wrestlingStyle: 'حرة', trainingLevel: 'متقدم', sex: 'ذكر',
+    );
+    final record = evidence(sex: 'ذكور')
+      ..['review_status'] = 'scientifically_reviewed'
+      ..['coach_approval_status'] = 'coach_approved';
+    final result = ExerciseDoseEvidenceMatcher.assess(
+      athlete: male, exerciseId: 22, records: [record],
+      referenceDate: DateTime(2026, 12, 11),
+    );
+    expect(result['eligible_records'], hasLength(1));
+  });
+
   test('normalizes Arabic plural sex labels used in study populations', () {
     final male = Athlete(
       id: 10, name: 'لاعب', birthDate: '2010-06-15',

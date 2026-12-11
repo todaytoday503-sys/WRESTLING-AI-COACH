@@ -4505,6 +4505,9 @@ class AppDatabase {
   Future<List<Map<String, Object?>>> getExerciseDoseEvidence({
     int? exerciseId,
     String? ageGroup,
+    double? sampleAgeMin,
+    double? sampleAgeMax,
+    bool sampleAgeUnspecified = false,
     String? sex,
     String? wrestlingStyle,
     String? trainingLevel,
@@ -4520,6 +4523,13 @@ class AppDatabase {
     }
     addFilter('d.exercise_id', exerciseId);
     addFilter('d.age_group', ageGroup);
+    if (sampleAgeUnspecified) {
+      clauses.add('d.age_min IS NULL AND d.age_max IS NULL');
+    } else if (sampleAgeMin != null && sampleAgeMax != null) {
+      clauses.add('COALESCE(d.age_min, d.age_max) <= ? AND COALESCE(d.age_max, d.age_min) >= ?');
+      args.add(sampleAgeMax);
+      args.add(sampleAgeMin);
+    }
     addFilter('d.sex', sex);
     addFilter('d.wrestling_style', wrestlingStyle);
     addFilter('d.training_level', trainingLevel);

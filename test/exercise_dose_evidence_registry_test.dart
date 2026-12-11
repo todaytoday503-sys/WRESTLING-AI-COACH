@@ -29,7 +29,32 @@ void main() {
     final sourceCount = sqflite.Sqflite.firstIntValue(
       await db.rawQuery('SELECT COUNT(*) FROM exercise_evidence_sources'),
     );
-    expect(sourceCount, 22); // Prior 15 sources + seven full-text strength, coordination and skill studies.
+    expect(sourceCount, 26); // Prior 22 sources + four newly registered program-level records.
+
+    // Program-level sources are preserved without inventing exercise-level dose links.
+    const programLevelSources = [
+      'doi:10.3390/ijerph19159325',
+      'doi:10.52082/jssm.2024.455',
+      'doi:10.1186/s13102-026-01885-5',
+      'doi:10.5604/01.3001.0054.6754',
+    ];
+    for (final sourceId in programLevelSources) {
+      final sourceRows = await db.query(
+        'exercise_evidence_sources',
+        where: 'source_id = ?',
+        whereArgs: [sourceId],
+        limit: 1,
+      );
+      expect(sourceRows, hasLength(1), reason: 'Missing program-level source: $sourceId');
+      final linkedDoseRows = await db.query(
+        'exercise_dose_evidence',
+        where: 'source_id = ?',
+        whereArgs: [sourceId],
+      );
+      expect(linkedDoseRows, isEmpty,
+          reason: 'Program-level source must not be linked to unverified exercise doses: $sourceId');
+    }
+
 
     final cadetFreestyle = await db.query(
       'exercise_dose_evidence',

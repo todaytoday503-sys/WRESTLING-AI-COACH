@@ -51,6 +51,7 @@ class AppDatabase {
     await ensureReferenceCatalogEntries();
     await ensureLoadRegulationReferenceEntries();
     await ensureWrestlingExerciseSeed();
+    await ensureYouthResistanceInferenceBatchV1();
     await ensureWrestlingPlusDoseEvidenceEnrichment();
     await ensureWrestlingPlusDoseEvidenceRecords();
     await ensureAdditionalYouthDoseEvidenceRecords();
@@ -436,6 +437,30 @@ class AppDatabase {
       ON exercise_dose_evidence(exercise_id, review_status)
     ''');
 
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS exercise_population_suitability(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        suitability_key TEXT NOT NULL UNIQUE,
+        exercise_id INTEGER NOT NULL,
+        age_group TEXT NOT NULL CHECK(age_group IN ('براعم','ناشئين')),
+        suitability_status TEXT NOT NULL CHECK(suitability_status IN ('مناسب','مناسب بشروط','غير موصى به حاليًا')),
+        training_level_guidance TEXT NOT NULL,
+        prerequisites TEXT NOT NULL,
+        regression_guidance TEXT NOT NULL,
+        progression_guidance TEXT NOT NULL,
+        rationale TEXT NOT NULL,
+        evidence_basis TEXT NOT NULL DEFAULT 'scientific_principles_inference',
+        review_status TEXT NOT NULL DEFAULT 'pending_scientific_review',
+        coach_approval_status TEXT NOT NULL DEFAULT 'pending_coach_review',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(exercise_id) REFERENCES exercise_library(id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_exercise_population_suitability
+      ON exercise_population_suitability(exercise_id, age_group, review_status)
+    ''');
     await db.execute('''
       CREATE TABLE IF NOT EXISTS exercise_review_history(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -6870,5 +6895,184 @@ class AppDatabase {
     });
     return inserted;
   }
+
+  /// Adds first-pass age suitability and scientifically inferred resistance doses
+  /// for the first 16 general-strength catalog movements. This is additive:
+  /// no exercise row, coach dose, or existing evidence record is overwritten.
+  Future<int> ensureYouthResistanceInferenceBatchV1() async {
+    final db = await database;
+    final now = DateTime.now().toIso8601String();
+    const sourceId = 'doi:10.1542/peds.2020-1011';
+    await db.insert('exercise_evidence_sources', {
+      'source_id': sourceId,
+      'title': 'Resistance Training for Children and Adolescents',
+      'authors': 'Stricker, P. R., Faigenbaum, A. D., McCambridge, T. M., et al.',
+      'year': 2020,
+      'journal': 'Pediatrics',
+      'volume_issue_pages': '145(6), e20201011',
+      'doi': '10.1542/peds.2020-1011',
+      'url': 'https://doi.org/10.1542/peds.2020-1011',
+      'source_type': 'clinical_report_and_evidence_review',
+      'peer_reviewed': 1,
+      'quality_assessment': 'AAP clinical report. Supports youth resistance-training principles and broad novice progressions; it does not prescribe the exact WAC catalog exercises. All linked doses are therefore scientifically_inferred, not direct protocols.',
+      'metadata_json': jsonEncode({
+        'population': 'Children and adolescents; guidance is individualized by training experience, technical competence, maturity, and supervision.',
+        'reported_guidance': {
+          'novice': '1–2 sets × 8–12 repetitions with low resistance (approximately ≤60% 1RM), emphasizing technique.',
+          'progression': 'Increase resistance gradually, commonly 5–10%, only after technique is competent.',
+          'more_experienced': '2–4 sets × 6–12 repetitions may be appropriate with demonstrated technical competence and qualified supervision.',
+          'rest': 'Approximately 1 minute for beginners; 2–3 minutes for higher-intensity or demanding multi-joint work.'
+        },
+        'not_reported': ['exercise-specific WAC movement prescriptions','individual biological maturation thresholds','universal age cutoffs for each movement'],
+        'applicability_limit': 'General youth resistance-training guidance only. Does not establish wrestling-specific dose or prove an identical dose for every movement.'
+      }),
+      'created_at': now,
+      'updated_at': now,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+
+    const movementKeys = <String>[
+      'WAC-EX-001','WAC-EX-002','WAC-EX-003','WAC-EX-004',
+      'WAC-EX-005','WAC-EX-006','WAC-EX-007','WAC-EX-008',
+      'WAC-EX-009','WAC-EX-010','WAC-EX-011','WAC-EX-012',
+      'WAC-EX-013','WAC-EX-014','WAC-EX-015','WAC-EX-016'
+    ];
+    const names = <String>[
+      'قرفصاء الكأس','قرفصاء انقسامية ثابتة','اندفاع خلفي متبادل','اندفاع جانبي مضبوط',
+      'صعود صندوق منخفض','مفصل الورك بالدمبل','رفعة رومانية أحادية الرجل','رفع الحوض الأرضي',
+      'رفع الحوض برجل واحدة','رفع السمانة واقفًا','ضغط أرضي','ضغط مائل على صندوق',
+      'سحب أفقي بالجسم','سحب مطاطي للظهر','سحب الوجه بالمطاط','دوران خارجي للكتف'
+    ];
+    const suitability = <Map<String, String>>[
+      {'key':'WAC-EX-001','age':'براعم','status':'مناسب بشروط','levels':'مبتدئ ومتوسط؛ المتقدم بعد إتقان الحركة','pre':'تعليم نمط القرفصاء دون حمل أولًا؛ حمل خفيف قابل للتحكم وإشراف مباشر.','reg':'قرفصاء وزن الجسم إلى صندوق ثابت ومدى مريح.','prog':'زيادة طفيفة في المقاومة فقط مع ثبات الجذع والركبتين.','why':'حركة متعددة المفاصل؛ ملائمة مبدئيًا مع خفض الحمل وتعليم التقنية.'},
+      {'key':'WAC-EX-001','age':'ناشئين','status':'مناسب','levels':'جميع المستويات مع معايرة المقاومة والخبرة','pre':'إتقان القرفصاء والتحكم في الجذع والركبة.','reg':'قرفصاء وزن الجسم أو حمل أخف.','prog':'زيادة المقاومة تدريجيًا بعد تحقق التقنية.','why':'نمط مقاومة أساسي قابل للتدرج وفق الكفاءة والنضج.'},
+      {'key':'WAC-EX-002','age':'براعم','status':'مناسب بشروط','levels':'مبتدئ ومتوسط؛ المتقدم عند ثبات الاتزان','pre':'اتزان أساسي ومحاذاة الركبة والحوض؛ دون حمل خارجي أولًا.','reg':'تقليل مدى الحركة أو الاستناد لدعم ثابت.','prog':'زيادة المدى قبل إضافة مقاومة.','why':'تحدي أحادي/متدرج؛ الأولوية للاتزان والمحاذاة.'},
+      {'key':'WAC-EX-002','age':'ناشئين','status':'مناسب','levels':'جميع المستويات؛ الحمل الخارجي بعد إتقان وزن الجسم','pre':'تحكم في الركبة والحوض والقدم.','reg':'مدى أقصر أو دعم ثابت.','prog':'مقاومة خفيفة ثم زيادة تدريجية.','why':'نمط قوة للطرف السفلي يمكن تدرجه دون افتراض عمر بيولوجي.'},
+      {'key':'WAC-EX-003','age':'براعم','status':'مناسب بشروط','levels':'مبتدئ ومتوسط؛ المتقدم مع اتزان جيد','pre':'خطوة خلفية متحكم بها ومحاذاة سليمة.','reg':'اندفاع قصير المدى أو دعم ثابت.','prog':'زيادة المدى ثم التكرارات قبل المقاومة.','why':'مهمة ديناميكية تتطلب تنسيقًا واتزانًا؛ يبدأ بوزن الجسم.'},
+      {'key':'WAC-EX-003','age':'ناشئين','status':'مناسب','levels':'جميع المستويات وفق جودة الأداء','pre':'ثبات الجذع ومحاذاة الركبة.','reg':'تقليل المدى والسرعة.','prog':'زيادة المدى أو مقاومة خفيفة تدريجيًا.','why':'حركة أساسية للطرف السفلي قابلة للتدرج.'},
+      {'key':'WAC-EX-004','age':'براعم','status':'مناسب بشروط','levels':'مبتدئ ومتوسط؛ المتقدم مع تحكم جانبي','pre':'مدى جانبي صغير مع ثبات القدم والركبة.','reg':'نقل وزن جانبي محدود دون ثني عميق.','prog':'زيادة المدى تدريجيًا مع ثبات الركبة.','why':'الحركة الجانبية تتطلب تحكمًا؛ لا تفرض مدى عميقًا.'},
+      {'key':'WAC-EX-004','age':'ناشئين','status':'مناسب','levels':'جميع المستويات حسب الحركة وجودة المحاذاة','pre':'القدرة على التحكم في نقل الوزن جانبيًا.','reg':'مدى أقصر ووزن الجسم.','prog':'زيادة المدى ثم مقاومة خفيفة.','why':'نمط قوة جانبي يمكن تعديله حسب الكفاءة.'},
+      {'key':'WAC-EX-005','age':'براعم','status':'مناسب بشروط','levels':'مبتدئ ومتوسط؛ المتقدم بعد إتقان الصعود والنزول','pre':'منصة منخفضة ثابتة ومساحة آمنة وإشراف.','reg':'درجة أقل أو صعود دون منصة.','prog':'زيادة ارتفاع المنصة بحذر فقط عند ثبات الهبوط والنزول.','why':'الارتفاع والاتزان يحددان الملاءمة أكثر من اسم الفئة العمرية.'},
+      {'key':'WAC-EX-005','age':'ناشئين','status':'مناسب','levels':'جميع المستويات مع ارتفاع منخفض أولًا','pre':'تحكم كامل في الصعود والنزول.','reg':'منصة أقل ارتفاعًا.','prog':'زيادة الحمل أو الارتفاع تدريجيًا دون فقد السيطرة.','why':'حركة وظيفية قابلة للتدرج مع ضبط ارتفاع المنصة.'},
+      {'key':'WAC-EX-006','age':'براعم','status':'مناسب بشروط','levels':'مبتدئ ومتوسط؛ دون حمل أو حمل تعليمي خفيف','pre':'إتقان مفصل الورك بظهر محايد قبل استخدام الدمبل.','reg':'تعليم مفصل الورك بعصا/دون حمل.','prog':'حمل خفيف فقط بعد ثبات النمط.','why':'مفصل الورك يحتاج تعليمًا فنيًا؛ لا يبدأ بحمل مرتفع.'},
+      {'key':'WAC-EX-006','age':'ناشئين','status':'مناسب بشروط','levels':'متوسط ومتقدم بعد الكفاءة الفنية؛ المبتدئ دون حمل','pre':'إتقان مفصل الورك والتحكم في العمود الفقري.','reg':'مفصل الورك دون حمل أو بحمل تعليمي خفيف.','prog':'زيادة المقاومة تدريجيًا بعد ثبات التقنية.','why':'مناسب عند كفاءة الحركة؛ لا يستند الحكم إلى العمر وحده.'},
+      {'key':'WAC-EX-007','age':'براعم','status':'مناسب بشروط','levels':'متوسط ومتقدم فقط بعد اتزان أحادي جيد؛ وإلا يستخدم التراجع','pre':'اتزان أحادي الطرف وتحكم بالحوض؛ لا حمل خارجي أولًا.','reg':'مفصل الورك ثنائي الطرف أو لمس دعم ثابت.','prog':'مدى أكبر ثم حمل خفيف جدًا عند الإتقان.','why':'التحدي الأساسي هو الاتزان والتحكم؛ لا يقدم كخيار مبتدئ افتراضي.'},
+      {'key':'WAC-EX-007','age':'ناشئين','status':'مناسب بشروط','levels':'متوسط ومتقدم بعد إتقان النمط؛ المبتدئ يستخدم التراجع','pre':'اتزان أحادي وتحكم بالحوض والظهر.','reg':'مفصل الورك ثنائي الطرف.','prog':'زيادة مدى الحركة ثم مقاومة خفيفة.','why':'يتطلب تحكمًا أحاديًا؛ مستوى الخبرة شرط أساسي.'},
+      {'key':'WAC-EX-008','age':'براعم','status':'مناسب','levels':'جميع المستويات','pre':'أداء على بساط مع مدى مريح وتنفس طبيعي.','reg':'مدى أقصر.','prog':'زيادة زمن الثبات أو التكرارات دون ألم.','why':'حركة أرضية منخفضة التعقيد نسبيًا.'},
+      {'key':'WAC-EX-008','age':'ناشئين','status':'مناسب','levels':'جميع المستويات','pre':'تحكم في الحوض والجذع.','reg':'مدى أقصر.','prog':'تدرج في التكرارات أو مقاومة بسيطة بعد الإتقان.','why':'حركة أساسية قابلة للتدرج.'},
+      {'key':'WAC-EX-009','age':'براعم','status':'مناسب بشروط','levels':'متوسط ومتقدم بعد ثبات الحوض؛ المبتدئ يستخدم النسخة الثنائية','pre':'تحكم بالحوض وعدم الدوران؛ دون حمل.','reg':'رفع الحوض بالرجلين.','prog':'زيادة التكرارات بعد ثبات الحوض.','why':'النسخة الأحادية أصعب اتزانيًا من النسخة الثنائية.'},
+      {'key':'WAC-EX-009','age':'ناشئين','status':'مناسب بشروط','levels':'متوسط ومتقدم بعد إتقان النسخة الثنائية','pre':'ثبات الحوض والجذع خلال الحركة.','reg':'رفع الحوض بالرجلين.','prog':'زيادة التكرارات أو زمن التحكم تدريجيًا.','why':'يتطلب تحكمًا أحاديًا ولا يناسب المبتدئ تلقائيًا.'},
+      {'key':'WAC-EX-010','age':'براعم','status':'مناسب','levels':'جميع المستويات؛ وزن الجسم أولًا','pre':'مدى مريح وتوازن ثابت.','reg':'رفع الكعبين على أرض مستوية مع دعم.','prog':'زيادة التكرارات أو المدى تدريجيًا.','why':'حركة بسيطة نسبيًا ويمكن ضبطها بوزن الجسم.'},
+      {'key':'WAC-EX-010','age':'ناشئين','status':'مناسب','levels':'جميع المستويات؛ المقاومة الخارجية عند الحاجة','pre':'تحكم كامل في الصعود والنزول.','reg':'أرض مستوية ودعم ثابت.','prog':'إضافة مقاومة خفيفة بعد الإتقان.','why':'حركة أساسية منخفضة التعقيد نسبيًا.'},
+      {'key':'WAC-EX-011','age':'براعم','status':'مناسب بشروط','levels':'حسب القدرة؛ المبتدئ يبدأ بضغط مائل','pre':'ثبات الجذع والكتف دون ألم.','reg':'ضغط مائل على سطح ثابت أو ضغط على الركبتين عند الحاجة.','prog':'خفض ارتفاع السطح ثم الضغط الأرضي الكامل.','why':'القدرة النسبية لوزن الجسم تختلف بين اللاعبين؛ يجب تعديل الرافعة.'},
+      {'key':'WAC-EX-011','age':'ناشئين','status':'مناسب','levels':'جميع المستويات وفق القدرة؛ المبتدئ يبدأ بنسخة مائلة','pre':'محاذاة الجذع والكتف دون ألم.','reg':'ضغط مائل.','prog':'الضغط الكامل ثم تدرج محدود عند إتقان التقنية.','why':'يمكن معايرة الصعوبة بتغيير زاوية الجسم.'},
+      {'key':'WAC-EX-012','age':'براعم','status':'مناسب','levels':'جميع المستويات؛ ارتفاع السطح يضبط الصعوبة','pre':'سطح ثابت غير قابل للانزلاق.','reg':'رفع السطح لتقليل الحمل النسبي.','prog':'خفض السطح تدريجيًا مع ثبات الجذع.','why':'نسخة قابلة للمعايرة ومناسبة لتعلم الضغط.'},
+      {'key':'WAC-EX-012','age':'ناشئين','status':'مناسب','levels':'جميع المستويات؛ خفض الارتفاع تدريجيًا','pre':'التحكم في الجذع والكتف.','reg':'زيادة ارتفاع السطح.','prog':'خفض الارتفاع ثم الانتقال للضغط الأرضي.','why':'تسمح بتدرج الحمل النسبي عبر زاوية الجسم.'},
+      {'key':'WAC-EX-013','age':'براعم','status':'مناسب بشروط','levels':'متوسط ومتقدم مع إشراف؛ المبتدئ يبدأ بسحب مطاطي','pre':'عارضة مثبتة وآمنة وقدرة على التحكم في وزن الجسم.','reg':'سحب مطاطي أو وضع جسم أكثر عمودية.','prog':'تغيير زاوية الجسم تدريجيًا.','why':'القدرة على سحب وزن الجسم قد تكون محدِّدًا كبيرًا.'},
+      {'key':'WAC-EX-013','age':'ناشئين','status':'مناسب بشروط','levels':'متوسط ومتقدم بعد إتقان السحب؛ المبتدئ يستخدم المطاط','pre':'عارضة ثابتة وفحص سلامة نقطة التثبيت.','reg':'سحب مطاطي أو زاوية أكثر عمودية.','prog':'زيادة الميل تدريجيًا دون فقد السيطرة.','why':'يتطلب قوة نسبية وتجهيزًا آمنًا.'},
+      {'key':'WAC-EX-014','age':'براعم','status':'مناسب','levels':'جميع المستويات بمقاومة مطاطية خفيفة','pre':'مطاط سليم ومثبت بإحكام؛ مقاومة خفيفة.','reg':'تقليل شد المطاط أو مدى الحركة.','prog':'زيادة الشد تدريجيًا مع ثبات الكتف.','why':'مقاومة قابلة للضبط ومناسبة للتعلم الحركي.'},
+      {'key':'WAC-EX-014','age':'ناشئين','status':'مناسب','levels':'جميع المستويات؛ مقاومة متدرجة','pre':'تحكم في لوحي الكتف دون ألم.','reg':'مطاط أخف.','prog':'زيادة الشد تدريجيًا.','why':'حركة سحب بسيطة نسبيًا مع إمكانية ضبط المقاومة.'},
+      {'key':'WAC-EX-015','age':'براعم','status':'مناسب بشروط','levels':'جميع المستويات بمطاط خفيف ومدى غير مؤلم','pre':'تجنب شد المطاط باتجاه العينين؛ تثبيت آمن وإشراف.','reg':'سحب مطاطي منخفض باتجاه أعلى الصدر.','prog':'زيادة الشد قليلًا فقط مع بقاء الكتف مرتاحًا.','why':'قرب مسار المطاط من الوجه يتطلب ضبطًا خاصًا للسلامة.'},
+      {'key':'WAC-EX-015','age':'ناشئين','status':'مناسب بشروط','levels':'جميع المستويات بمقاومة خفيفة وإشراف','pre':'تثبيت المطاط بعيدًا عن مسار العينين.','reg':'سحب مطاطي منخفض.','prog':'زيادة المقاومة تدريجيًا دون ألم.','why':'يقبل مع احتياطات تثبيت ومسار المطاط.'},
+      {'key':'WAC-EX-016','age':'براعم','status':'مناسب بشروط','levels':'جميع المستويات بمقاومة خفيفة جدًا ومدى مريح','pre':'المرفق بجانب الجسم؛ لا ألم أو تعويض بالجذع.','reg':'مدى أقصر ومقاومة أقل.','prog':'زيادة الشد تدريجيًا مع ثبات المرفق.','why':'تمرين موضعي منخفض الحمل؛ يتوقف عند ألم الكتف.'},
+      {'key':'WAC-EX-016','age':'ناشئين','status':'مناسب','levels':'جميع المستويات بمقاومة خفيفة مضبوطة','pre':'التحكم في المرفق والكتف.','reg':'تقليل المقاومة والمدى.','prog':'زيادة الشد تدريجيًا دون تعويض.','why':'مناسب للتقوية الموضعية عند غياب الألم.'}
+    ];
+
+    var insertedSuitability = 0;
+    var insertedDoses = 0;
+    await db.transaction((txn) async {
+      for (final item in suitability) {
+        final exerciseRows = await txn.query('exercise_library',
+          columns: ['id'], where: 'catalog_key = ?', whereArgs: [item['key']], limit: 1);
+        if (exerciseRows.isEmpty) continue;
+        final exerciseId = exerciseRows.first['id'] as int;
+        final key = '${item['key']}:${item['age']}:suitability:v1';
+        final existing = await txn.query('exercise_population_suitability',
+          columns: ['id'], where: 'suitability_key = ?', whereArgs: [key], limit: 1);
+        if (existing.isNotEmpty) continue;
+        await txn.insert('exercise_population_suitability', {
+          'suitability_key': key,
+          'exercise_id': exerciseId,
+          'age_group': item['age'],
+          'suitability_status': item['status'],
+          'training_level_guidance': item['levels'],
+          'prerequisites': item['pre'],
+          'regression_guidance': item['reg'],
+          'progression_guidance': item['prog'],
+          'rationale': item['why'],
+          'evidence_basis': 'scientific_principles_inference',
+          'review_status': 'pending_scientific_review',
+          'coach_approval_status': 'pending_coach_review',
+          'created_at': now,
+          'updated_at': now,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+        insertedSuitability++;
+      }
+
+      for (var i = 0; i < movementKeys.length; i++) {
+        final key = movementKeys[i];
+        final exerciseRows = await txn.query('exercise_library',
+          columns: ['id','exercise_name','recommended_sets','recommended_reps',
+            'recommended_work_seconds','recommended_rest_seconds','recommended_intensity','dose_basis'],
+          where: 'catalog_key = ?', whereArgs: [key], limit: 1);
+        if (exerciseRows.isEmpty) continue;
+        final exercise = exerciseRows.first;
+        final alreadyHasDose = exercise['recommended_sets'] != null ||
+          exercise['recommended_reps'] != null || exercise['recommended_work_seconds'] != null ||
+          exercise['recommended_rest_seconds'] != null || exercise['recommended_intensity'] != null ||
+          (exercise['dose_basis'] != null && exercise['dose_basis'] != 'not_reported');
+        if (alreadyHasDose) continue;
+        final evidenceKey = 'youth_resistance_inferred_v1:$key';
+        final existing = await txn.query('exercise_dose_evidence',
+          columns: ['id'], where: 'evidence_key = ?', whereArgs: [evidenceKey], limit: 1);
+        if (existing.isNotEmpty) continue;
+        final singleLeg = key == 'WAC-EX-002' || key == 'WAC-EX-003' ||
+          key == 'WAC-EX-004' || key == 'WAC-EX-007';
+        await txn.insert('exercise_dose_evidence', {
+          'evidence_key': evidenceKey,
+          'exercise_id': exercise['id'],
+          'candidate_exercise_name': names[i],
+          'source_id': sourceId,
+          'dose_class': 'scientifically_inferred',
+          'age_group': 'براعم وناشئون',
+          'sex': 'غير محدد',
+          'wrestling_style': 'كلاهما',
+          'training_level': 'مبتدئ',
+          'goal': 'تنمية القوة العضلية العامة مع أولوية إتقان الأداء',
+          'sets': 1,
+          'reps': singleLeg ? '8–10 لكل جانب' : '8–12',
+          'rest_between_sets_seconds': 60,
+          'rest_protocol_text': 'راحة أولية تقارب 60 ثانية؛ ترفع إلى 2–3 دقائق عند الحاجة لاستعادة الأداء الفني أو مع الجهد الأعلى.',
+          'sets_protocol_text': 'مجموعة إلى مجموعتين؛ يبدأ المبتدئ بمجموعة واحدة وتضاف الثانية فقط مع جودة الأداء والتعافي.',
+          'intensity_method': 'مقاومة منخفضة/دون قصوى؛ يوقف التكرار قبل الفشل مع بقاء التقنية سليمة. نسبة 1RM لا تُفترض للتدريبات التي لا يمكن قياس مقاومتها.',
+          'frequency_per_week': 2,
+          'progression_description': 'لا تزد المقاومة إلا بعد أداء جميع التكرارات بجودة ثابتة في مناسبتين تدريبيتين على الأقل؛ تكون الزيادة صغيرة وتحت إشراف. يمكن إبقاء الجرعة عند مجموعة واحدة إذا لم تتحقق الكفاءة.',
+          'execution_protocol': 'تُطبق الجرعة على التدريب المحدد فقط بعد التأكد من مطابقة هوية الحركة. تُضبط المقاومة والمدى وفق اللاعب، ولا تُنقل أرقام الاختبار إلى الجرعة.',
+          'source_page': 'PDF pp. 7–8',
+          'source_section': 'Resistance training prescription and progression',
+          'reported_fields_json': jsonEncode(['general_youth_resistance_training_principles','novice_sets_reps','approximate_rest_guidance','gradual_progression']),
+          'derived_fields_json': jsonEncode(['exercise_specific_sets','exercise_specific_repetitions','initial_frequency','technical_intensity_rule','unilateral_repetition_format']),
+          'unreported_fields_json': jsonEncode(['dose_for_this_exact_WAC_exercise','wrestling_specific_effect_size','individual_maturation_based_dose','exact_resistance_for_bodyweight_or_band_variants']),
+          'applicability_json': jsonEncode({
+            'age_groups': ['براعم','ناشئون'],
+            'training_levels': ['مبتدئ','متوسط','متقدم'],
+            'conditions': 'هذه نقطة بدء تحفظية للمبتدئ فقط؛ المتوسط والمتقدم لا يحصلان تلقائيًا على هذه الجرعة، بل تحتاج الجرعة إلى معايرة منفصلة وفق التقنية والخبرة والنضج والاستجابة.',
+            'style': ['حرة','رومانية'],
+            'sex': 'جميع الجنسين مع فردنة المقاومة؛ المصدر لا يحدد جرعة خاصة بالمصارعة أو الجنس.',
+            'restrictions': 'لا تُطبق إذا كان اللاعب لا يتقن الحركة أو لديه ألم/إصابة أو غياب إشراف مناسب.'
+          }),
+          'limitations': 'جرعة مستنبطة من تقرير عام لتدريب المقاومة لدى الأطفال والمراهقين؛ ليست جرعة منشورة لهذا التمرين بعينه ولا بروتوكولًا خاصًا بالمصارعة. لا تُستخدم كجرعة موحدة لكل الأعمار أو مستويات الخبرة.',
+          'safety_constraints': 'إشراف مؤهل، إحماء مناسب، مقاومة منخفضة، إتقان التقنية، عدم التدريب حتى الفشل، وإيقاف الأداء عند الألم أو الدوار أو فقد السيطرة.',
+          'inference_rationale': 'استُخدمت مبادئ AAP العامة للمبتدئين (1–2 مجموعة، 8–12 تكرارًا، مقاومة منخفضة، راحة تقارب دقيقة، وتدرج تدريجي) كأساس. اختير الحد الأدنى كبداية، ثم صيغت التكرارات بما يلائم نمط الحركة؛ هذا استدلال تطبيقي وليس نقلًا حرفيًا لجرعة دراسة على هذا التمرين.',
+          'review_status': 'pending_scientific_review',
+          'coach_approval_status': 'pending_coach_review',
+          'created_at': now,
+          'updated_at': now,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+        insertedDoses++;
+      }
+    });
+    return insertedSuitability + insertedDoses;
+  }
+
 
 }

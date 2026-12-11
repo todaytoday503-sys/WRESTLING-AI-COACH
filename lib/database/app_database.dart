@@ -2928,8 +2928,7 @@ class AppDatabase {
     final records = <Map<String, Object?>>[
       {
         'evidence_key': 'vasilescu_2025:WAC-EX-065',
-        'catalog_key': 'WAC-EX-065',
-        'candidate_exercise_name': 'قفز جانبي يتبعه اختراق',
+        'candidate_exercise_name': 'قفز جانبي يتبعه اختراق (دراسة رومانية؛ مرشح غير مرتبط)',
         'source_id': 'doi:10.3390/sports13120428',
         'dose_class': 'direct_protocol',
         'age_group': 'براعم',
@@ -3224,6 +3223,23 @@ class AppDatabase {
         );
         inserted++;
       }
+
+      // The source is Greco-Roman, while WAC-EX-065 is explicitly Freestyle.
+      // Keep the published dose as an unlinked candidate; do not transfer it
+      // across styles merely because the movement label is similar.
+      await txn.update(
+        'exercise_dose_evidence',
+        {
+          'exercise_id': null,
+          'candidate_exercise_name':
+              'قفز جانبي يتبعه اختراق (دراسة رومانية؛ مرشح غير مرتبط)',
+          'limitations':
+              'The source sample is Greco-Roman, whereas WAC-EX-065 is catalogued as Freestyle. The movement label is similar, but no cross-style transfer is assumed; keep the source protocol unlinked pending a coach/scientific style-applicability review. Sex, intensity, rest and exercise-specific progression are not reported.',
+          'updated_at': now,
+        },
+        where: 'evidence_key = ?',
+        whereArgs: ['vasilescu_2025:WAC-EX-065'],
+      );
 
       // The source reports lateral medicine-ball throws but does not specify
       // the starting position. Keep this protocol as an unlinked candidate:

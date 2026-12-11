@@ -162,13 +162,15 @@ class _TestExerciseSuggestionsScreenState extends State<TestExerciseSuggestionsS
                 _filter<String>('أسلوب المصارعة', _style, const ['الكل','حرة','رومانية','كلاهما'], (v) { if (v != null) setState(() => _style = v); _load(); }),
                 _filter<String>('حالة المراجعة', _status, const ['الكل','draft','pending_review','approved','rejected'], (v) { if (v != null) setState(() => _status = v); _load(); }),
               ];
-              return Flex(
-                direction: wide ? Axis.horizontal : Axis.vertical,
-                children: children.map((child) => Expanded(
-                  flex: wide ? 1 : 0,
-                  child: Padding(padding: const EdgeInsets.only(bottom: 9, right: 5, left: 5), child: child),
-                )).toList(),
-              );
+              if (wide) {
+                return Row(children: children.map((child) => Expanded(
+                  child: Padding(padding: const EdgeInsets.symmetric(horizontal: 5), child: child),
+                )).toList());
+              }
+              return Column(children: children.map((child) => Padding(
+                padding: const EdgeInsets.only(bottom: 9),
+                child: child,
+              )).toList());
             }),
             const SizedBox(height: 4),
             Text('عدد الاقتراحات المعروضة: ${_rows.length}', style: const TextStyle(color: Color(0xFF64748B), fontWeight: FontWeight.w700)),

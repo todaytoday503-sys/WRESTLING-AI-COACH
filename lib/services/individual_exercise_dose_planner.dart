@@ -1,5 +1,6 @@
 import '../models/athlete.dart';
 import 'wrestling_load_dosage_engine.dart';
+import 'exercise_dose_evidence_matcher.dart';
 
 /// Creates transparent, per-athlete proposals only for athletes assigned
 /// to a given exercise. Each proposal receives that athlete's own experience
@@ -15,6 +16,7 @@ class IndividualExerciseDosePlanner {
     required int timeBudgetSeconds,
     required String trainingMethod,
     required Map<String, Object?>? sharedDose,
+    List<Map<String, Object?>> doseEvidenceRecords = const <Map<String, Object?>>[],
   }) {
     final result = <int, Map<String, Object?>>{};
     for (final entry in objectivesByAthlete.entries) {
@@ -40,6 +42,16 @@ class IndividualExerciseDosePlanner {
           WrestlingLoadDosageEngine.totalSeconds(proposal) != timeBudgetSeconds) {
         continue;
       }
+      final evidenceAssessment = ExerciseDoseEvidenceMatcher.assess(
+        athlete: athlete,
+        exerciseId: (exercise['id'] as num?)?.toInt() ?? -1,
+        records: doseEvidenceRecords,
+      );
+      final eligibleEvidence = evidenceAssessment['eligible_records'] as List;
+      final excludedEvidence = evidenceAssessment['excluded_records'] as List;
+      final evidenceNote = eligibleEvidence.isEmpty
+          ? 'لا توجد جرعة منشورة مطابقة ومجازة يمكن الاستناد إليها لهذا اللاعب؛ السجلات المرتبطة: ${evidenceAssessment['linked_record_count']}، المستبعدة لعدم اكتمال المطابقة أو الاعتماد: ${excludedEvidence.length}. لا تُنقل جرعة دراسة تلقائيًا.'
+          : 'يوجد ${eligibleEvidence.length} سجل مباشر اجتاز فحص السياق والمراجعة؛ لا يمثل وصفة جاهزة، ويظل فحص تفاصيل المصدر وحدود التطبيق واعتماد المدرب لازمًا.';
       final fields = [
         'sets',
         'reps',
@@ -61,6 +73,7 @@ class IndividualExerciseDosePlanner {
                 : 'differs_from_shared',
         '_individualization_note': [
           'مقترح آلي فردي قائم على قواعد تصنيفية، وليس جرعة منشورة أو مثبتة علميًا.',
+          evidenceNote,
           'المستوى: ${athlete.trainingLevel}.',
           athlete.trainingExperienceYears == null
               ? 'الخبرة التدريبية غير مسجلة.'

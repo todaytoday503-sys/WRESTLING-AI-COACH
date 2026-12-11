@@ -1,21 +1,18 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:wrestling_ai_coach/database/app_database.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUpAll(() async {
+  setUpAll(() {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
-    final dbPath = p.join(
-      await databaseFactory.getDatabasesPath(),
-      'wrestling_ai_coach_hybrid.db',
-    );
-    await databaseFactory.deleteDatabase(dbPath);
+    // Reuse the app's seeded test database without deleting the shared file.
+    // Other database suites run concurrently; deleting this path here can
+    // race their fixtures and make evidence links disappear mid-test.
   });
 
   test('individual doses follow the current athlete assignment without changing shared dose', () async {

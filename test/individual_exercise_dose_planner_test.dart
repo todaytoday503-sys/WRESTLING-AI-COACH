@@ -126,6 +126,62 @@ void main() {
     expect(note, contains('مقترحًا آليًا مستقلًا'));
   });
 
+  test('uses explicit source field inventory and protocol text before labeling omissions', () {
+    final now = DateTime.now();
+    final athlete = Athlete(
+      id: 31,
+      name: 'لاعب عينة',
+      birthDate: DateTime(now.year - 16, now.month, now.day)
+          .toIso8601String(),
+      sex: 'ذكر',
+      wrestlingStyle: 'حرة',
+      trainingLevel: 'متقدم',
+      trainingExperienceYears: 4,
+      createdAt: '2026-01-01T00:00:00.000',
+    );
+    final proposals = IndividualExerciseDosePlanner.generate(
+      exercise: {'id': 902, 'category': 'قدرات بدنية خاصة'},
+      athletes: [athlete],
+      objectivesByAthlete: {31: 'القوة العضلية'},
+      ageGroup: 'ناشئين',
+      unitIntensity: 'متوسطة',
+      section: 'الجزء الرئيسي',
+      timeBudgetSeconds: 150,
+      trainingMethod: 'فتري منخفض الشدة',
+      sharedDose: null,
+      doseEvidenceRecords: [
+        {
+          'exercise_id': 902,
+          'dose_class': 'direct_protocol',
+          'review_status': 'approved',
+          'coach_approval_status': 'approved',
+          'age_min': 16,
+          'age_max': 16,
+          'sex': 'ذكور',
+          'wrestling_style': 'حرة',
+          'training_level': 'متقدم',
+          'training_age_years_min': 2,
+          'sets': null,
+          'reps': null,
+          'sets_protocol_text': 'ثلاث مجموعات؛ عشر تكرارات في كل مجموعة.',
+          'reported_fields_json': '["sets_protocol_text","reps_protocol_text"]',
+          'unreported_fields_json': '["rest_between_sets_seconds","intensity_value"]',
+          'execution_protocol': 'أداء الحركة من وضع المصارعة مع ضبط فني.',
+          'source_section': 'برنامج التدريبات',
+          'table_figure': 'الجدول 2',
+          'source_page': '7',
+        },
+      ],
+    );
+    final note = proposals[31]!['_individualization_note'] as String;
+    expect(note, contains('وصف المجموعات/التكرارات'));
+    expect(note, contains('ثلاث مجموعات؛ عشر تكرارات'));
+    expect(note, contains('الراحة بين المجموعات'));
+    expect(note, contains('قيمة الشدة'));
+    expect(note, isNot(contains('لم تذكر الدراسة: المجموعات')));
+    expect(note, contains('موضع التوثيق: برنامج التدريبات'));
+  });
+
   test('does not generate proposals for unassigned athletes or missing athlete records', () {
     final proposals = IndividualExerciseDosePlanner.generate(
       exercise: {'category': 'مهارات فنية', 'target_capacities': 'تنفيذ مهارة'},

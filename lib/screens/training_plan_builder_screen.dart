@@ -1745,6 +1745,10 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               value: _guidedPattern,
               decoration: const InputDecoration(labelText: 'النمط الإرشادي'),
               items: const [
+                DropdownMenuItem(value: '1:1', child: Text('1:1 — وحدة أقل مقابل وحدة مرتفعة')),
+                DropdownMenuItem(value: '1:2', child: Text('1:2 — وحدة أقل مقابل وحدتين مرتفعتين')),
+                DropdownMenuItem(value: '1:3', child: Text('1:3 — وحدة أقل مقابل ثلاث وحدات مرتفعة')),
+                DropdownMenuItem(value: '2:1', child: Text('2:1 — وحدتان أقل مقابل وحدة مرتفعة')),
                 DropdownMenuItem(value: 'تموج تلقائي', child: Text('تموج متدرج مع استشفاء')),
                 DropdownMenuItem(value: 'مرتفعان منفصلان', child: Text('وحدتان مرتفعتا الحمل يفصل بينهما حمل أقل (عند 5 وحدات فأكثر)')),
               ],

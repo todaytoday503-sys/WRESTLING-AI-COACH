@@ -3207,14 +3207,6 @@ class AppDatabase {
       }
       for (final record in records) {
         final key = record['evidence_key']!.toString();
-        final exists = await txn.query(
-          'exercise_dose_evidence',
-          columns: ['id'],
-          where: 'evidence_key = ?',
-          whereArgs: [key],
-          limit: 1,
-        );
-        if (exists.isNotEmpty) continue;
         final catalogKey = record['catalog_key']?.toString();
         int? exerciseId;
         if (catalogKey != null) {
@@ -3226,6 +3218,27 @@ class AppDatabase {
             limit: 1,
           );
           if (matches.isNotEmpty) exerciseId = matches.first['id'] as int;
+        }
+        final exists = await txn.query(
+          'exercise_dose_evidence',
+          columns: ['id'],
+          where: 'evidence_key = ?',
+          whereArgs: [key],
+          limit: 1,
+        );
+        if (exists.isNotEmpty) {
+          // Repair an earlier unlinked import only when the exact catalog key
+          // is now present and the evidence has not been scientifically or
+          // coach-approved. Candidate-only records have no catalog_key.
+          if (exerciseId != null) {
+            await txn.update(
+              'exercise_dose_evidence',
+              {'exercise_id': exerciseId, 'updated_at': now},
+              where: "evidence_key = ? AND exercise_id IS NULL AND review_status = 'pending_scientific_review' AND coach_approval_status = 'pending_coach_review'",
+              whereArgs: [key],
+            );
+          }
+          continue;
         }
         final row = Map<String, Object?>.from(record)
           ..remove('catalog_key')

@@ -1303,12 +1303,39 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           ];
           final experienceValues = selectedAthletes
               .map((athlete) => athlete.trainingExperienceYears)
-              .whereType<double>()
               .toList();
-          final averageExperienceYears = experienceValues.isEmpty
+          final allExperienceRecorded = experienceValues.isNotEmpty &&
+              experienceValues.every((value) => value != null);
+          final knownExperienceValues = experienceValues.whereType<double>().toList();
+          final experienceRange = knownExperienceValues.isEmpty
               ? null
-              : experienceValues.reduce((a, b) => a + b) / experienceValues.length;
-          for (final target in doseTargets) {
+              : knownExperienceValues.reduce((a, b) => a > b ? a : b) -
+                  knownExperienceValues.reduce((a, b) => a < b ? a : b);
+          // A group mean must not masquerade as an individual athlete's
+          // training age. Use a mean only when every selected athlete has a
+          // recorded and closely comparable training age.
+          final comparableGroupExperience = allExperienceRecorded &&
+              experienceRange != null && experienceRange <= 0.5;
+          final averageExperienceYears = comparableGroupExperience
+              ? knownExperienceValues.reduce((a, b) => a + b) /
+                  knownExperienceValues.length
+              : null;
+          final selectedTrainingLevels = selectedAthletes
+              .map((athlete) => athlete.trainingLevel)
+              .toSet();
+          final trainingLevelContext = selectedTrainingLevels.length == 1
+              ? selectedTrainingLevels.single
+              : 'مختلط؛ لا يمثل مستوى واحد جميع المصارعين';
+          final experienceContextNote = selectedAthletes.length == 1
+              ? (allExperienceRecorded
+                  ? 'خبرة تدريبية مسجلة للاعب الفردي.'
+                  : 'سنوات الخبرة التدريبية غير مسجلة لهذا اللاعب؛ لم تُستخدم في تخصيص الجرعة.')
+              : !allExperienceRecorded
+                  ? 'مجموعة تضم بيانات خبرة تدريبية ناقصة؛ لم يُستخدم متوسط الخبرة لتجنب تمثيل اللاعبين بمتوسط مضلل.'
+                  : !comparableGroupExperience
+                      ? 'خبرات المصارعين متفاوتة بأكثر من نصف سنة؛ لم يُستخدم متوسط المجموعة لتخصيص جرعة موحدة.'
+                      : 'خبرات المصارعين المسجلة متقاربة (فارق لا يتجاوز نصف سنة)؛ استُخدم متوسط وصفي للمجموعة، ولا يحل محل التقييم الفردي.';
+          for (final target of doseTargets) {
             final exercise = target.key;
             final exerciseId = exercise['id'];
             if (exerciseId is! int) continue;
@@ -1319,14 +1346,12 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               section: target.value,
               timeBudgetSeconds: (exercise['allocated_seconds'] as int?) ?? 0,
               trainingMethod: _trainingMethod,
-              trainingLevel: selectedAthletes.isNotEmpty &&
-                      selectedAthletes.every((athlete) => athlete.trainingLevel == 'متقدم')
-                  ? 'متقدم'
-                  : 'مختلط أو غير متقدم؛ يراجع المدرب الفروق الفردية',
+              trainingLevel: trainingLevelContext,
               averageExperienceYears: averageExperienceYears,
+              experienceContextNote: experienceContextNote,
               hasAssessmentData: assessmentLines.isNotEmpty,
             );
-            if (proposal != null) generatedDoses[exerciseId] = proposal;
+
           }
           bool phaseDoseMatchesExactly(List<Map<String, Object?>> exercises) {
             if (exercises.isEmpty) return false;

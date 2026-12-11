@@ -1100,7 +1100,15 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
                 return Card(child: ExpansionTile(
                   leading: const Icon(Icons.fitness_center),
                   title: Text(e['exercise_name'] as String, style: const TextStyle(fontWeight: FontWeight.bold)),
-                  subtitle: Text('${e['category']} • ${e['wrestling_style']} • ${evidenceText(e['evidence_class']?.toString())} • ${statusText(e['review_status'] as String?)}'),
+                  subtitle: Text(
+                    [
+                      '${e['category']} • ${e['wrestling_style']} • ${evidenceText(e['evidence_class']?.toString())} • ${statusText(e['review_status'] as String?)}',
+                      if ((e['target_capacities'] as String?)?.trim().isNotEmpty == true)
+                        'المستهدف: ${(e['target_capacities'] as String).trim()}',
+                    ].join('\\n'),
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                   childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
                   children: [
                     if ((e['description'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text(e['description'] as String)),

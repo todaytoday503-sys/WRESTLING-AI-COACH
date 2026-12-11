@@ -68,7 +68,7 @@ void main() {
 
     final cadetFreestyle = await db.query(
       'exercise_dose_evidence',
-      where: 'source_id = ?',
+      where: 'source_id = ? AND exercise_id IS NOT NULL',
       whereArgs: ['doi:10.1186/s13018-025-05911-z'],
     );
     expect(cadetFreestyle, hasLength(9));

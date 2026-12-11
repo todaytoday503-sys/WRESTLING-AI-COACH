@@ -72,7 +72,7 @@ class ExerciseDoseEvidenceMatcher {
       final result = <String, Object?>{
         ...record,
         'athlete_age_years': age,
-        'match_status': reasons.isEmpty ? 'eligible_for_coach_review' : 'not_matched',
+        'match_status': reasons.isEmpty ? 'eligible_context_only' : 'not_matched',
         'match_reasons': reasons,
         'dose_is_prescription': false,
       };

@@ -2,6 +2,7 @@ import 'dart:convert';
 import '../models/athlete.dart';
 import 'wrestling_load_dosage_engine.dart';
 import 'exercise_dose_evidence_matcher.dart';
+import 'training_textbook_load_principles.dart';
 
 /// Creates transparent, per-athlete proposals only for athletes assigned
 /// to a given exercise. Each proposal receives that athlete's own experience
@@ -174,6 +175,18 @@ class IndividualExerciseDosePlanner {
             'اعتبارات السلامة: ${item['safety_constraints']}.',
         ].join(' ');
       }).where((value) => value.isNotEmpty).join(' ');
+      final textbookReview = TrainingTextbookLoadPrinciples.review(
+        objective: entry.value,
+        category: exercise['category']?.toString() ?? '',
+        intensity: proposal['intensity']?.toString() ?? '',
+        sets: (proposal['sets'] as num?)?.toInt() ?? 0,
+        workSeconds: (proposal['work_seconds'] as num?)?.toInt() ?? 0,
+        restSeconds: (proposal['rest_between_sets_seconds'] as num?)?.toInt() ??
+            (proposal['rest_seconds'] as num?)?.toInt() ?? 0,
+        allocatedSeconds: timeBudgetSeconds,
+        section: section,
+      );
+      final textbookReviewNote = (textbookReview['notes'] as List).join(' ');
       final evidenceNote = eligibleEvidence.isEmpty
           ? 'لا توجد جرعة منشورة مباشرة اجتازت مراجعة المصدر واعتماد المدرب ومطابقة السياق لهذا اللاعب. السجلات المرتبطة: ${evidenceAssessment['linked_record_count']}؛ المستبعدة: ${excludedEvidence.length}. أسباب الاستبعاد: ${exclusionReasons.isEmpty ? 'لا توجد سجلات مرتبطة' : exclusionReasons}. الجرعة أدناه مقترح آلي تصنيفي، وليست جرعة مثبتة أو منقولة من دراسة.'
           : 'اجتاز ${eligibleEvidence.length} سجل بروتوكول مباشر فحص السياق والمراجعة: $matchedSources. المطابقة لا تعني أن الدراسة ذكرت جميع عناصر الجرعة ولا تجعل البروتوكول وصفة جاهزة. $directProtocolDetails وتظل الجرعة المعروضة أدناه مقترحًا آليًا مستقلًا؛ لا تُنقل جرعة الدراسة تلقائيًا، ويُراجع المدرب مدى ملاءمتها.';
@@ -190,6 +203,8 @@ class IndividualExerciseDosePlanner {
           fields.every((key) => proposal[key]?.toString() == sharedDose[key]?.toString());
       result[entry.key] = {
         ...proposal,
+        'textbook_load_review': textbookReview,
+        '_textbook_load_review_note': textbookReviewNote,
         '_dose_evidence_assessment': evidenceAssessment,
         '_objective_name': entry.value,
         '_comparison_to_shared': sharedDose == null
@@ -199,6 +214,7 @@ class IndividualExerciseDosePlanner {
                 : 'differs_from_shared',
         '_individualization_note': [
           'مقترح آلي فردي قائم على قواعد تصنيفية، وليس جرعة منشورة أو مثبتة علميًا.',
+          'مراجعة مبادئ الكتاب: ${textbookReview['principle']}. $textbookReviewNote',
           evidenceNote,
           'المستوى: ${athlete.trainingLevel}.',
           athlete.trainingExperienceYears == null

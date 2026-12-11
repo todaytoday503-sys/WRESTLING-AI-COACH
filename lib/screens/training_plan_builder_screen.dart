@@ -12,6 +12,7 @@ import '../services/training_section_time_allocator.dart';
 import '../services/training_intensity_pattern.dart';
 import '../services/training_unit_load_analyzer.dart';
 import '../services/training_unit_load_compatibility.dart';
+import '../services/training_weekly_load_analyzer.dart';
 
 /// Creates an editable draft schedule from coach-selected constraints.
 /// The full age/style-matched library is searched; evidence and unknown dose fields are preserved.
@@ -1144,6 +1145,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       final weeklyUnitCounts = <int, int>{};
       final weeklyEmptyUnitCounts = <int, int>{};
       final weeklyMissingBlocks = <int, int>{};
+      final weeklyLoadRecords = <int, List<Map<String, Object?>>>{};
       for (var week = 0; week < totalWeeks; week++) {
         final phase = _phaseForWeek(week, phaseWeeks);
         final weekFocus = weeklyFocus.isEmpty ? '' : weeklyFocus[week % weeklyFocus.length];
@@ -1393,6 +1395,11 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             doses: generatedDoses,
           );
           final unitCompatibilityText = TrainingUnitLoadCompatibility.format(unitCompatibility);
+          weeklyLoadRecords.putIfAbsent(week, () => <Map<String, Object?>>[]).add({
+            'intensity': unitIntensity,
+            'profile': unitLoadProfile,
+            'compatibility': unitCompatibility,
+          });
           String phaseDoseSummary(List<Map<String, Object?>> exercises, String section) {
             return exercises.map((exercise) {
               final dose = generatedDoses[exercise['id']];
@@ -1590,6 +1597,12 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
         final focus = weeklyFocus.isEmpty ? 'تركيز الأسبوع يحدده المدرب' : weeklyFocus[index % weeklyFocus.length];
         return 'الأسبوع $number — $focus: وحدات ${weeklyUnitCounts[number] ?? 0}، وحدات بلا تدريبات ${weeklyEmptyUnitCounts[number] ?? 0}، أجزاء بلا تدريب مطابق ${weeklyMissingBlocks[number] ?? 0}';
           }).join('\\n');
+      final weeklyLoadReviewLines = weeklyLoadRecords.entries.toList()
+        ..sort((a, b) => a.key.compareTo(b.key));
+      final weeklyLoadReview = weeklyLoadReviewLines.map((entry) {
+        final review = TrainingWeeklyLoadAnalyzer.analyze(units: entry.value);
+        return 'الأسبوع ${entry.key + 1}: ${TrainingWeeklyLoadAnalyzer.format(review)}';
+      }).join('\\n');
       final totalEmptyUnits = weeklyEmptyUnitCounts.values.fold<int>(0, (sum, value) => sum + value);
       final totalMissingBlocks = weeklyMissingBlocks.values.fold<int>(0, (sum, value) => sum + value);
       final totalSeconds = sectionSeconds.values.fold<int>(0, (sum, value) => sum + value);
@@ -1612,7 +1625,8 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           '\\nأجزاء الوحدات:\\n$sectionReport'
           '\\nأنواع الإعداد داخل الجزء الرئيسي:\\n$preparationReport'
           '\\nالمراحل التدريبية:\\n$phaseReport'
-          '\\nتصنيفات الإعداد داخل كل مرحلة:\\n$phaseTypeReport';
+          '\\nتصنيفات الإعداد داخل كل مرحلة:\\n$phaseTypeReport'
+          '\\n\\nمراجعة تموج الأحمال الأسبوعي المرتبطة بجرعات الوحدات:\\n$weeklyLoadReview';
       await db.updateTrainingProgram(programId,
         name: _name.text.trim(),
         season: 'خطة ${_months.text} شهر - $_ageGroup - $_style',

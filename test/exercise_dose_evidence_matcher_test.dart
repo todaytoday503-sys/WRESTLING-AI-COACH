@@ -59,6 +59,26 @@ void main() {
     expect(result['excluded_records'], hasLength(1));
   });
 
+  test('matches explicitly reported sex only when athlete sex agrees', () {
+    final male = Athlete(
+      id: 9, name: 'لاعب', birthDate: '2010-06-15',
+      trainingExperienceYears: 4, createdAt: '2026-01-01',
+      wrestlingStyle: 'حرة', trainingLevel: 'متقدم', sex: 'ذكر',
+    );
+    final matching = ExerciseDoseEvidenceMatcher.assess(
+      athlete: male, exerciseId: 22, records: [evidence(sex: 'male')],
+      referenceDate: DateTime(2026, 12, 11),
+    );
+    expect(matching['eligible_records'], hasLength(1));
+
+    final mismatching = ExerciseDoseEvidenceMatcher.assess(
+      athlete: male, exerciseId: 22, records: [evidence(sex: 'female')],
+      referenceDate: DateTime(2026, 12, 11),
+    );
+    expect(mismatching['eligible_records'], isEmpty);
+    expect(mismatching['excluded_records'], hasLength(1));
+  });
+
   test('blocks unapproved, inferred, wrong-style and age-mismatched records', () {
     final result = ExerciseDoseEvidenceMatcher.assess(
       athlete: athlete,

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:pdf/pdf.dart';
@@ -11,10 +12,88 @@ class ProgramAssessmentPdf {
     required Map<String, Object?> program,
     required List<Map<String, Object?>> athletes,
     required List<Map<String, Object?>> records,
+    List<Map<String, Object?>> sessions = const [],
   }) async {
     final font = await ArabicPdfText.loadFont();
     try {
       final pdf = pw.Document();
+      final sessionSections = <pw.Widget>[];
+      for (var i = 0; i < sessions.length; i++) {
+        final session = sessions[i];
+        final sessionDate = session['session_date']?.toString() ?? 'تاريخ غير محدد';
+        sessionSections.addAll([
+          pw.SizedBox(height: 9),
+          ArabicPdfText.text(
+            'الوحدة ${i + 1} — $sessionDate',
+            font,
+            size: 12,
+          ),
+          ArabicPdfText.text(
+            'المرحلة: ${session['phase'] ?? '-'} • الشدة المخططة: ${session['intensity'] ?? '-'} • الزمن: ${session['duration_minutes'] ?? '-'} دقيقة',
+            font,
+            size: 9,
+          ),
+          ArabicPdfText.text(
+            'الهدف: ${session['objective'] ?? 'غير محدد'}',
+            font,
+            size: 9,
+          ),
+        ]);
+        final exercises = (session['exercises'] as List? ?? const [])
+            .whereType<Map>()
+            .map((row) => Map<String, Object?>.from(row))
+            .toList();
+        if (exercises.isEmpty) {
+          sessionSections.add(ArabicPdfText.text(
+            'لا توجد تدريبات مرتبطة بهذه الوحدة.',
+            font,
+            size: 9,
+          ));
+        }
+        for (final exercise in exercises) {
+          final individual = (exercise['individual_doses'] as List? ?? const [])
+              .whereType<Map>()
+              .map((row) => Map<String, Object?>.from(row))
+              .toList();
+          final sharedDose = [
+            if (exercise['sets'] != null) '${exercise['sets']} مجموعات',
+            if (exercise['reps'] != null) 'التكرارات: ${exercise['reps']}',
+            if (exercise['work_seconds'] != null) 'العمل: ${exercise['work_seconds']} ث',
+            if (exercise['rest_seconds'] != null) 'الراحة: ${exercise['rest_seconds']} ث',
+            if (exercise['intensity'] != null) 'الشدة: ${exercise['intensity']}',
+          ].join(' • ');
+          sessionSections.addAll([
+            pw.SizedBox(height: 5),
+            ArabicPdfText.text(
+              '• ${exercise['exercise_name'] ?? 'تدريب بدون اسم'} — ${exercise['section'] ?? '-'} — الزمن المخصص: ${exercise['allocated_seconds'] ?? '-'} ث',
+              font,
+              size: 9,
+            ),
+            if (sharedDose.isNotEmpty)
+              ArabicPdfText.text('الجرعة المشتركة: $sharedDose', font, size: 8),
+            ...individual.map((dose) {
+              final proposal = <String, dynamic>{};
+              try {
+                final decoded = dose['dose_json'];
+                if (decoded is String) {
+                  final parsed = jsonDecode(decoded);
+                  if (parsed is Map) proposal.addAll(Map<String, dynamic>.from(parsed));
+                } else if (decoded is Map) {
+                  proposal.addAll(Map<String, dynamic>.from(decoded));
+                }
+              } catch (_) {}
+              return ArabicPdfText.text(
+                'مقترح فردي — ${dose['athlete_name'] ?? 'مصارع'} (الهدف: ${dose['objective_name'] ?? '-' }): '
+                '${proposal['sets'] ?? '-'} مجموعات، ${proposal['reps'] ?? '-'}، عمل ${proposal['work_seconds'] ?? '-'} ث، '
+                'راحة ${proposal['rest_seconds'] ?? '-'} ث، شدة ${proposal['intensity'] ?? '-'}؛ '
+                '${dose['context_note'] ?? 'يحتاج مراجعة المدرب.'}',
+                font,
+                size: 8,
+              );
+            }),
+          ]);
+        }
+      }
       final athleteSections = <pw.Widget>[];
       for (final athlete in athletes) {
         final athleteId = athlete['id'];
@@ -89,6 +168,13 @@ class ProgramAssessmentPdf {
           ArabicPdfText.text('اسم البرنامج: ${program['name'] ?? '-'}', font, size: 12),
           ArabicPdfText.text('الهدف: ${program['objective'] ?? 'غير محدد'}', font, size: 9),
           ArabicPdfText.text('تاريخ التقرير: ${DateTime.now().toIso8601String().split('T').first}', font, size: 8),
+          pw.SizedBox(height: 12),
+          ArabicPdfText.text('عدد الوحدات التدريبية: ${sessions.length}', font, size: 10),
+          ArabicPdfText.text('تفاصيل الوحدات والتدريبات والجرعات الفردية', font, size: 14),
+          if (sessions.isEmpty)
+            ArabicPdfText.text('لا توجد وحدات تدريبية مسجلة في هذا البرنامج.', font, size: 9)
+          else
+            ...sessionSections,
           pw.SizedBox(height: 12),
           ArabicPdfText.text('عدد المصارعين المرتبطين: ${athletes.length}', font, size: 10),
           ...athleteSections,

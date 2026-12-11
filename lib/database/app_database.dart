@@ -2664,6 +2664,17 @@ class AppDatabase {
         'created_at': now,
         'updated_at': now,
       }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      await txn.update(
+        'exercise_evidence_sources',
+        {
+          'source_type': 'peer_reviewed_controlled_intervention_study',
+          'quality_assessment':
+              'Full text reviewed. The study compares a controlled two-arm intervention, but allocation is described inconsistently (cluster randomization versus participant-level matching/allocation). Do not overstate the randomization method. Figure 4 gives a 14-slot warm-up; only exact catalog movement matches are linked.',
+          'updated_at': now,
+        },
+        where: 'source_id = ?',
+        whereArgs: [sourceId],
+      );
 
       for (final entry in WrestlingExerciseSeed.entries) {
         if (entry['dose_evidence_class'] != 'direct_protocol' ||

@@ -416,7 +416,10 @@ class _TrainingScreenState extends State<TrainingScreen> {
     final methodStart = notes.indexOf(methodMarker);
     final methodTail = methodStart < 0 ? '' : notes.substring(methodStart + methodMarker.length).trimLeft();
     final matchingMethods = methods.where((value) => methodTail.startsWith(value)).toList();
-    final trainingMethod = matchingMethods.isEmpty ? 'فتري منخفض الشدة' : matchingMethods.first;
+    if (matchingMethods.length != 1) {
+      throw StateError('طريقة التدريب غير محفوظة بوضوح في الوحدة؛ لم يُفترض أسلوب بديل لتوليد الجرعة.');
+    }
+    final trainingMethod = matchingMethods.single;
 
     final roster = await AppDatabase.instance.getTrainingProgramAthletes(programId);
     final athletes = roster

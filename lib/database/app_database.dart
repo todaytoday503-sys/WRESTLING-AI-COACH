@@ -21,7 +21,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach_hybrid.db');
     _database = await openDatabase(
       dbPath,
-      version: 44,
+      version: 45,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },

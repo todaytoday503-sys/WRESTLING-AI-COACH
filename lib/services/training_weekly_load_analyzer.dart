@@ -77,7 +77,8 @@ class TrainingWeeklyLoadAnalyzer {
               ((distribution[key] as num?)?.toInt() ?? 0);
         }
       }
-      if ((compatibility['mismatched_exercises'] as num?)?.toInt() case final mismatch? when mismatch > 0) {
+      final unitMismatches = (compatibility['mismatched_exercises'] as num?)?.toInt() ?? 0;
+      if (unitMismatches > 0) {
         warnings.add('الوحدة ${i + 1}: توجد تدريبات بدنية لا تطابق تصنيف الشدة المستهدف.');
       }
       if (independent == 0) {

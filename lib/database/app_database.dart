@@ -3680,7 +3680,7 @@ class AppDatabase {
           'candidate_exercise_name': entry['candidate_exercise_name'],
           'source_id': sourceId,
           'dose_class': 'direct_protocol',
-          'age_group': 'ناشئين',
+          'age_group': 'غير محدد',
           'age_min': 13,
           'age_max': 17,
           'sex': 'ذكور',
@@ -3689,7 +3689,7 @@ class AppDatabase {
           'training_age_years_min': 4,
           'training_age_years_max': 8,
           'sample_size': 40,
-          'sample_description': '40 male wrestlers aged 13–17; experimental n=20, control n=20; mean sport experience 6.03 ± 1.61 years, range 4–8 years. Style and competitive level not reported.',
+          'sample_description': '40 male wrestlers aged 13–17; experimental n=20, control n=20; mean sport experience 6.03 ± 1.61 years, range 4–8 years. Style and competitive level not reported. The 13–17 age range is not assigned to one WAC age category because it may span categories.',
           'goal': 'Grip strength',
           'sets': entry['sets'],
           'reps': entry['reps'],
@@ -3710,7 +3710,7 @@ class AppDatabase {
             'resistance_load','tempo','unilateral_or_bilateral','session_duration_seconds'
           ]),
           'applicability_json': jsonEncode({
-            'wac_age_group_mapping': 'ناشئين',
+            'wac_age_group_mapping': 'غير محدد؛ age range 13–17 may span more than one WAC age category',
             'exact_source_age_range': '13–17 years',
             'sex_match': 'ذكور',
             'style_match': 'غير محدد',
@@ -3727,6 +3727,28 @@ class AppDatabase {
         inserted++;
       }
     });
+
+    // Ayd23 spans ages 13–17; do not force the whole sample into one
+    // local age category. Repair only records still awaiting both reviews.
+    await db.update(
+      'exercise_dose_evidence',
+      {
+        'age_group': 'غير محدد',
+        'applicability_json': jsonEncode({
+          'wac_age_group_mapping':
+              'غير محدد؛ age range 13–17 may span more than one WAC age category',
+          'exact_source_age_range': '13–17 years',
+          'sex_match': 'ذكور',
+          'style_match': 'غير محدد',
+          'training_age_match': '4–8 years; mean 6.03 ± 1.61',
+          'coach_use':
+              'Pending scientific review and coach approval; do not infer missing load/rest/progression.'
+        }),
+        'updated_at': now,
+      },
+      where: "source_id = ? AND review_status = 'pending_scientific_review' AND coach_approval_status = 'pending_coach_review'",
+      whereArgs: [sourceId],
+    );
 
     // Resolve the exact catalog link after all idempotent inserts as well.
     // This covers databases where the dose row existed before the catalog row.

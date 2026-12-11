@@ -68,6 +68,7 @@ void main() {
       expect(dose['dose_evidence_class'], 'experimental_proposed');
       expect(dose['dose_has_direct_source_protocol'], isFalse);
       expect(dose['dose_label'].toString(), contains('تجريبية'));
+      expect(dose['experience_context_note'], 'بيانات الخبرة التدريبية غير متاحة.');
     });
 
     test('coach-selected methods change the main-section structure and preserve exact time', () {

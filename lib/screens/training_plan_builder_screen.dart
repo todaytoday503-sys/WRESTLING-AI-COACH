@@ -870,6 +870,9 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       // are counted for the coach, but are not silently scheduled.
       final eligibleExercises = suitableExercises.where((exercise) =>
         exercise['review_status'] == 'coach_approved').toList();
+      if (eligibleExercises.isEmpty) {
+        throw StateError('لا توجد تدريبات اجتازت التحقق من المصدر واعتماد المدرب للفئة والأسلوب المحددين. التدريبات غير المعتمدة محفوظة في المكتبة؛ راجعها ثم أعد التوليد.');
+      }
       final awaitingCoachReviewCount = suitableExercises.length - eligibleExercises.length;
       final rules = await db.getKnowledgeRules(
         reviewStatus: 'approved',
@@ -1625,8 +1628,8 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           content: Text(
             'تم إنشاء البرنامج «${_name.text.trim()}» مع $createdUnits وحدة تدريبية.\n'
             'التدريبات المرتبطة من مكتبة المصارعة: $attachedExercises.\n'
-            'التدريبات المعتمدة من المدرب والمتاحة للتوليد: ${eligibleExercises.length}.\\n'
-            'تدريبات مكتبية بانتظار استكمال الاعتماد: $awaitingCoachReviewCount (تبقى محفوظة ولا تُحذف).\\n'
+            'التدريبات المعتمدة من المدرب والمتاحة للتوليد: ${eligibleExercises.length}.\n'
+            'تدريبات مكتبية بانتظار استكمال الاعتماد: $awaitingCoachReviewCount (تبقى محفوظة ولا تُحذف).\n'
             'القواعد العلمية المعتمدة المتاحة: ${rules.length}.\\n'
             'عناصر التطوير النشطة المطابقة للفئة والأسلوب: ${applicableCapacities.length}.\\n'
             '$methodologyNote\n$weeklyMethodologyNote\n$timingNote\n$unitMethodologyNote\n\n'

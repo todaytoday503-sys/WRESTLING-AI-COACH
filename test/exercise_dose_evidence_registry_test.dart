@@ -157,6 +157,24 @@ void main() {
       contains('ارتداد فوري'));
     expect(candidateDropJump['review_status'], 'pending_scientific_review');
 
+    final grecoLateralPenetration = cubGreco.singleWhere(
+      (row) => row['evidence_key'] == 'vasilescu_2025:WAC-EX-065',
+    );
+    expect(grecoLateralPenetration['exercise_id'], isNull);
+    expect(grecoLateralPenetration['limitations'], contains('no cross-style transfer'));
+    final grecoGuardJump = cubGreco.singleWhere(
+      (row) => row['evidence_key'] == 'vasilescu_2025:WAC-EX-066',
+    );
+    expect(grecoGuardJump['exercise_id'], isNotNull);
+    final grecoVerticalMedicineBall = cubGreco.singleWhere(
+      (row) => row['evidence_key'] == 'vasilescu_2025:WAC-EX-026',
+    );
+    expect(grecoVerticalMedicineBall['exercise_id'], isNotNull);
+    final grecoLateralMedicineBall = cubGreco.singleWhere(
+      (row) => row['evidence_key'] == 'vasilescu_2025:WAC-EX-051',
+    );
+    expect(grecoLateralMedicineBall['exercise_id'], isNull);
+
     final circuitRows = await db.query(
       'exercise_dose_evidence',
       where: 'evidence_key = ?',

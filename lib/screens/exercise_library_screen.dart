@@ -828,141 +828,291 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
     );
   }
 
+  bool get _hasActiveFilters =>
+      category != null ||
+      style != 'كلاهما' ||
+      ageGroup != 'كل الفئات' ||
+      reviewStatus != 'الكل' ||
+      doseEvidenceFilter != 'الكل' ||
+      evidenceAgeFilter != 'الكل' ||
+      evidenceSexFilter != 'الكل' ||
+      evidenceStyleFilter != 'الكل' ||
+      evidenceLevelFilter != 'الكل';
+
+  void _clearFilters() {
+    setState(() {
+      category = null;
+      style = 'كلاهما';
+      ageGroup = 'كل الفئات';
+      reviewStatus = 'الكل';
+      doseEvidenceFilter = 'الكل';
+      evidenceAgeFilter = 'الكل';
+      evidenceSexFilter = 'الكل';
+      evidenceStyleFilter = 'الكل';
+      evidenceLevelFilter = 'الكل';
+      search = '';
+      load();
+    });
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('مكتبة التدريبات')),
-    floatingActionButton: FloatingActionButton.extended(onPressed: addEntry, icon: const Icon(Icons.add), label: const Text('إضافة تدريب')),
+    appBar: AppBar(
+      title: const Text('مكتبة التدريبات'),
+      actions: [
+        IconButton(
+          tooltip: 'مسح البحث والتصفية',
+          onPressed: _hasActiveFilters || search.isNotEmpty ? _clearFilters : null,
+          icon: const Icon(Icons.filter_alt_off_outlined),
+        ),
+      ],
+    ),
+    floatingActionButton: FloatingActionButton.extended(
+      onPressed: addEntry,
+      icon: const Icon(Icons.add),
+      label: const Text('إضافة تدريب'),
+    ),
     body: Column(children: [
-      Padding(padding: const EdgeInsets.all(12), child: Column(children: [
-        TextField(decoration: const InputDecoration(prefixIcon: Icon(Icons.search), labelText: 'بحث في المكتبة'), onChanged: (v) => setState(() { search = v; load(); })),
-        const SizedBox(height: 8),
-        Row(children: [
-          Expanded(child: DropdownButtonFormField<String?>(value: category, isExpanded: true, decoration: const InputDecoration(labelText: 'التصنيف'), items: [const DropdownMenuItem<String?>(value: null, child: Text('كل التصنيفات')), ...categories.map((v) => DropdownMenuItem<String?>(value: v, child: Text(v)))], onChanged: (v) => setState(() { category = v; load(); }))),
-          const SizedBox(width: 8),
-          Expanded(child: DropdownButtonFormField<String>(value: style, decoration: const InputDecoration(labelText: 'الأسلوب'), items: const ['كلاهما','حرة','رومانية'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(), onChanged: (v) => setState(() { style = v ?? 'كلاهما'; load(); }))),
-        ]),
-        const SizedBox(height: 8),
-        Row(children: [
-          Expanded(child: DropdownButtonFormField<String>(value: ageGroup, isExpanded: true, decoration: const InputDecoration(labelText: 'الفئة العمرية'), items: const ['كل الفئات','براعم وناشئون','براعم','ناشئون','المتقدمين'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(), onChanged: (v) => setState(() { ageGroup = v ?? 'كل الفئات'; load(); }))),
-          const SizedBox(width: 8),
-          Expanded(child: DropdownButtonFormField<String>(value: reviewStatus, isExpanded: true, decoration: const InputDecoration(labelText: 'حالة الاعتماد'), items: const ['الكل','يحتاج إلى مراجعة','تم التحقق من المصدر','اعتماد المدرب'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(), onChanged: (v) => setState(() { reviewStatus = v ?? 'الكل'; load(); }))),
-        ]),
-        const SizedBox(height: 8),
-        DropdownButtonFormField<String>(
-          value: doseEvidenceFilter,
-          isExpanded: true,
-          decoration: const InputDecoration(labelText: 'تصنيف دليل الجرعة'),
-          items: const [
-            DropdownMenuItem(value: 'الكل', child: Text('كل تصنيفات الجرعة')),
-            DropdownMenuItem(value: 'direct_protocol', child: Text('موثق مباشرة')),
-            DropdownMenuItem(value: 'scientifically_inferred', child: Text('مستنبط علميًا')),
-            DropdownMenuItem(value: 'experimental_proposed', child: Text('تجريبي مقترح')),
-            DropdownMenuItem(value: 'not_established', child: Text('غير مثبت')),
-          ],
-          onChanged: (v) => setState(() { doseEvidenceFilter = v ?? 'الكل'; load(); }),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+        child: TextField(
+          decoration: InputDecoration(
+            prefixIcon: const Icon(Icons.search),
+            labelText: 'ابحث عن تدريب',
+            hintText: 'اكتب اسم التدريب أو جزءًا منه',
+            border: const OutlineInputBorder(),
+            suffixIcon: search.isEmpty ? null : IconButton(
+              tooltip: 'مسح البحث',
+              icon: const Icon(Icons.close),
+              onPressed: () => setState(() { search = ''; load(); }),
+            ),
+          ),
+          onChanged: (v) => setState(() { search = v; load(); }),
         ),
-        ExpansionTile(
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: ExpansionTile(
           tilePadding: EdgeInsets.zero,
-          title: const Text('تصفية الأدلة حسب العينة البحثية'),
+          initiallyExpanded: false,
+          leading: const Icon(Icons.tune),
+          title: const Text('تصفية وبحث متقدم'),
+          subtitle: Text(_hasActiveFilters ? 'توجد معايير تصفية مفعّلة' : 'اختياري — اعرض التدريبات حسب احتياجك'),
           children: [
+            DropdownButtonFormField<String?>(
+              value: category,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'مجال التدريب'),
+              items: [
+                const DropdownMenuItem<String?>(value: null, child: Text('كل المجالات')),
+                ...categories.map((v) => DropdownMenuItem<String?>(value: v, child: Text(v))),
+              ],
+              onChanged: (v) => setState(() { category = v; load(); }),
+            ),
+            const SizedBox(height: 8),
             Row(children: [
               Expanded(child: DropdownButtonFormField<String>(
-                value: evidenceAgeFilter,
+                value: style,
                 isExpanded: true,
-                decoration: const InputDecoration(labelText: 'فئة العينة'),
-                items: const ['الكل','براعم','ناشئين','المتقدمين','غير محدد'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
-                onChanged: (v) => setState(() => evidenceAgeFilter = v ?? 'الكل'),
+                decoration: const InputDecoration(labelText: 'أسلوب المصارعة'),
+                items: const ['كلاهما','حرة','رومانية'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+                onChanged: (v) => setState(() { style = v ?? 'كلاهما'; load(); }),
               )),
               const SizedBox(width: 8),
               Expanded(child: DropdownButtonFormField<String>(
-                value: evidenceSexFilter,
+                value: ageGroup,
                 isExpanded: true,
-                decoration: const InputDecoration(labelText: 'الجنس'),
-                items: const ['الكل','ذكور','إناث','مختلط','غير محدد'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
-                onChanged: (v) => setState(() => evidenceSexFilter = v ?? 'الكل'),
+                decoration: const InputDecoration(labelText: 'الفئة'),
+                items: const ['كل الفئات','براعم وناشئون','براعم','ناشئون','المتقدمين'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+                onChanged: (v) => setState(() { ageGroup = v ?? 'كل الفئات'; load(); }),
               )),
             ]),
+            const SizedBox(height: 8),
             Row(children: [
               Expanded(child: DropdownButtonFormField<String>(
-                value: evidenceStyleFilter,
+                value: reviewStatus,
                 isExpanded: true,
-                decoration: const InputDecoration(labelText: 'أسلوب العينة'),
-                items: const ['الكل','حرة','رومانية','كلاهما','غير محدد'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
-                onChanged: (v) => setState(() => evidenceStyleFilter = v ?? 'الكل'),
+                decoration: const InputDecoration(labelText: 'حالة المراجعة'),
+                items: const ['الكل','يحتاج إلى مراجعة','تم التحقق من المصدر','اعتماد المدرب'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+                onChanged: (v) => setState(() { reviewStatus = v ?? 'الكل'; load(); }),
               )),
               const SizedBox(width: 8),
               Expanded(child: DropdownButtonFormField<String>(
-                value: evidenceLevelFilter,
+                value: doseEvidenceFilter,
                 isExpanded: true,
-                decoration: const InputDecoration(labelText: 'مستوى العينة'),
-                items: const ['الكل','مبتدئ','متوسط','متقدم','غير محدد'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
-                onChanged: (v) => setState(() => evidenceLevelFilter = v ?? 'الكل'),
+                decoration: const InputDecoration(labelText: 'دليل الجرعة'),
+                items: const [
+                  DropdownMenuItem(value: 'الكل', child: Text('كل الحالات')),
+                  DropdownMenuItem(value: 'direct_protocol', child: Text('موثق مباشرة')),
+                  DropdownMenuItem(value: 'scientifically_inferred', child: Text('مستنبط علميًا')),
+                  DropdownMenuItem(value: 'experimental_proposed', child: Text('تجريبي مقترح')),
+                  DropdownMenuItem(value: 'not_established', child: Text('غير مثبت')),
+                ],
+                onChanged: (v) => setState(() { doseEvidenceFilter = v ?? 'الكل'; load(); }),
               )),
             ]),
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: const Text('تخصيص مطابقة العينة البحثية'),
+              subtitle: const Text('العمر والجنس والأسلوب والمستوى'),
+              children: [
+                Row(children: [
+                  Expanded(child: DropdownButtonFormField<String>(
+                    value: evidenceAgeFilter,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'عمر العينة'),
+                    items: const ['الكل','براعم','ناشئين','المتقدمين','غير محدد'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+                    onChanged: (v) => setState(() => evidenceAgeFilter = v ?? 'الكل'),
+                  )),
+                  const SizedBox(width: 8),
+                  Expanded(child: DropdownButtonFormField<String>(
+                    value: evidenceSexFilter,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'الجنس'),
+                    items: const ['الكل','ذكور','إناث','مختلط','غير محدد'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+                    onChanged: (v) => setState(() => evidenceSexFilter = v ?? 'الكل'),
+                  )),
+                ]),
+                Row(children: [
+                  Expanded(child: DropdownButtonFormField<String>(
+                    value: evidenceStyleFilter,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'أسلوب العينة'),
+                    items: const ['الكل','حرة','رومانية','كلاهما','غير محدد'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+                    onChanged: (v) => setState(() => evidenceStyleFilter = v ?? 'الكل'),
+                  )),
+                  const SizedBox(width: 8),
+                  Expanded(child: DropdownButtonFormField<String>(
+                    value: evidenceLevelFilter,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'مستوى العينة'),
+                    items: const ['الكل','مبتدئ','متوسط','متقدم','غير محدد'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+                    onChanged: (v) => setState(() => evidenceLevelFilter = v ?? 'الكل'),
+                  )),
+                ]),
+              ],
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: _clearFilters,
+                icon: const Icon(Icons.restart_alt),
+                label: const Text('إعادة ضبط جميع عوامل التصفية'),
+              ),
+            ),
           ],
         ),
-      ])),
-      const Padding(padding: EdgeInsets.symmetric(horizontal: 14, vertical: 4), child: Text('تضم المكتبة بروتوكولات مستخرجة من دراسات وتكييفات تدريبية موضحة بمستوى دليلها. الجرعة غير المنشورة لا تُنسب إلى المرجع، ويحدد المدرب ملاءمتها.', style: TextStyle(color: Colors.blueGrey))),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(14, 2, 14, 6),
+        child: Row(children: [
+          const Icon(Icons.info_outline, size: 16, color: Colors.blueGrey),
+          const SizedBox(width: 6),
+          const Expanded(child: Text(
+            'افتح بطاقة التدريب لعرض طريقة الأداء والجرعة والمراجع وحدود الدليل.',
+            style: TextStyle(color: Colors.blueGrey, fontSize: 12),
+          )),
+        ]),
+      ),
       researchSourceRegister(),
       unlinkedDoseCandidates(),
-      Expanded(child: FutureBuilder<List<Map<String, Object?>>>(future: entries, builder: (context, snap) {
-        if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
-        if (snap.hasError) return Center(child: Text('تعذر تحميل المكتبة: ' + snap.error.toString()));
-        final rows = snap.data ?? [];
-        if (rows.isEmpty) return const Center(child: Text('المكتبة فارغة حاليًا. ستضاف التدريبات بعد التحقق من مصادرها.'));
-        return ListView.builder(padding: const EdgeInsets.fromLTRB(12,4,12,90), itemCount: rows.length, itemBuilder: (context, i) {
-          final e = rows[i];
-          return Card(child: ExpansionTile(
-            leading: const Icon(Icons.fitness_center),
-            title: Text(e['exercise_name'] as String, style: const TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: Text((e['category'] as String) + ' • ' + (e['wrestling_style'] as String) + ' • ' + evidenceText(e['evidence_class']?.toString()) + ' • ' + statusText(e['review_status'] as String?)),
-            childrenPadding: const EdgeInsets.fromLTRB(14,0,14,12),
-            children: [
-              if ((e['description'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text(e['description'] as String)),
-              if ((e['evidence_note'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('حدود الدليل: ' + (e['evidence_note'] as String))),
-              if ((e['dosage_notes'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('الجرعة: ' + (e['dosage_notes'] as String))),
-              Align(alignment: Alignment.centerRight, child: Text('دليل الجرعة: ' + doseEvidenceText(e['dose_evidence_class']?.toString()))),
-              if ((e['dose_evidence_note'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('أساس الجرعة وحدودها: ' + e['dose_evidence_note'].toString())),
-              if ((e['recommended_sets'] != null || e['recommended_reps'] != null || e['recommended_work_seconds'] != null || e['recommended_rest_seconds'] != null || e['recommended_intensity'] != null))
-                Align(alignment: Alignment.centerRight, child: Text('جرعة مسجلة: مجموعات ${e['recommended_sets'] ?? '—'} • تكرارات ${e['recommended_reps'] ?? '—'} • عمل ${e['recommended_work_seconds'] ?? '—'} ث • راحة بين المجموعات ${e['recommended_rest_seconds'] ?? '—'} ث • شدة ${e['recommended_intensity'] ?? '—'}')),
-              if ((e['dose_source_title'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('مرجع الجرعة: ${e['dose_source_title']} — ${e['dose_source_author'] ?? ''} (${e['dose_source_year'] ?? 'د.ت'}) • ص/موضع: ${e['dose_source_page'] ?? 'غير محدد'}')),
-              if ((e['dose_protocol_population'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('عينة البروتوكول: ${e['dose_protocol_population']}')),
-              if ((e['dose_protocol_context'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('سياق البروتوكول: ${e['dose_protocol_context']}')),
-              if ((e['target_capacities'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('المستهدف: ' + (e['target_capacities'] as String))),
-              if ((e['wrestling_situation'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('الموقف المصارعي: ' + (e['wrestling_situation'] as String))),
-              if ((e['technical_focus'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('التركيز الفني: ' + (e['technical_focus'] as String))),
-              if ((e['common_errors'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('الأخطاء الشائعة: ' + (e['common_errors'] as String))),
-              if ((e['progression'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('التدرج: ' + (e['progression'] as String))),
-              if ((e['regression'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('التبسيط: ' + (e['regression'] as String))),
-              if ((e['contraindications'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('القيود: ' + (e['contraindications'] as String))),
-              if ((e['equipment'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('الأدوات: ' + (e['equipment'] as String))),
-              if ((e['safety_notes'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('السلامة: ' + (e['safety_notes'] as String))),
-              if ((e['source_title'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('المصدر: ' + (e['source_title'] as String) + ' ' + (e['source_author'] ?? '').toString() + ' ' + (e['source_year'] ?? '').toString())),
-              doseEvidenceHistory(e['id'] as int),
-              reviewHistory(e),
-              knowledgeLinks(e),
-              Row(children: [
-                TextButton.icon(onPressed: () => editEntry(e), icon: const Icon(Icons.edit_outlined), label: const Text('تعديل')),
-                TextButton.icon(onPressed: () => review(e), icon: const Icon(Icons.fact_check), label: const Text('مراجعة / اعتماد')),
-                const Spacer(),
-                IconButton(onPressed: () async {
-                  final yes = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(title: const Text('حذف التدريب'), content: const Text('هل تريد حذف هذا المدخل؟'), actions: [
-                    TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-                    FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف')),
-                  ]));
-                  if (yes == true) {
-                    try {
-                      await AppDatabase.instance.deleteExerciseLibraryEntry(e['id'] as int);
-                      if (mounted) setState(load);
-                      message('تم حذف التدريب');
-                    } catch (err) { message(err.toString().replaceFirst('Bad state: ', '')); }
-                  }
-                }, icon: const Icon(Icons.delete_outline, color: Colors.red)),
+      Expanded(child: FutureBuilder<List<Map<String, Object?>>>(
+        future: entries,
+        builder: (context, snap) {
+          if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+          if (snap.hasError) return Center(child: Text('تعذر تحميل المكتبة: ' + snap.error.toString()));
+          final rows = snap.data ?? [];
+          if (rows.isEmpty) {
+            return Center(child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.search_off, size: 42, color: Colors.blueGrey),
+                const SizedBox(height: 10),
+                Text(search.isNotEmpty || _hasActiveFilters
+                    ? 'لا توجد تدريبات تطابق البحث أو عوامل التصفية.'
+                    : 'لا توجد تدريبات ظاهرة حاليًا.'),
+                if (search.isNotEmpty || _hasActiveFilters)
+                  TextButton.icon(onPressed: _clearFilters, icon: const Icon(Icons.clear_all), label: const Text('عرض جميع التدريبات')),
               ]),
-            ],
-          ));
-        });
-      })),
+            ));
+          }
+          return Column(children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+              child: Row(children: [
+                Text('التدريبات المعروضة: ${rows.length}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                const Spacer(),
+                if (_hasActiveFilters || search.isNotEmpty)
+                  TextButton(onPressed: _clearFilters, child: const Text('مسح التصفية')),
+              ]),
+            ),
+            Expanded(child: ListView.builder(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 90),
+              itemCount: rows.length,
+              itemBuilder: (context, i) {
+                final e = rows[i];
+                return Card(child: ExpansionTile(
+                  leading: const Icon(Icons.fitness_center),
+                  title: Text(e['exercise_name'] as String, style: const TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: Text('${e['category']} • ${e['wrestling_style']} • ${evidenceText(e['evidence_class']?.toString())} • ${statusText(e['review_status'] as String?)}'),
+                  childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+                  children: [
+                    if ((e['description'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text(e['description'] as String)),
+                    if ((e['evidence_note'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('حدود الدليل: ' + (e['evidence_note'] as String))),
+                    if ((e['dosage_notes'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('ملاحظات الجرعة: ' + (e['dosage_notes'] as String))),
+                    Align(alignment: Alignment.centerRight, child: Text('دليل الجرعة: ' + doseEvidenceText(e['dose_evidence_class']?.toString()))),
+                    if ((e['dose_evidence_note'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('أساس الجرعة وحدودها: ' + e['dose_evidence_note'].toString())),
+                    if ((e['recommended_sets'] != null || e['recommended_reps'] != null || e['recommended_work_seconds'] != null || e['recommended_rest_seconds'] != null || e['recommended_intensity'] != null))
+                      Align(alignment: Alignment.centerRight, child: Text('جرعة مسجلة: مجموعات ${e['recommended_sets'] ?? '—'} • تكرارات ${e['recommended_reps'] ?? '—'} • عمل ${e['recommended_work_seconds'] ?? '—'} ث • راحة بين المجموعات ${e['recommended_rest_seconds'] ?? '—'} ث • شدة ${e['recommended_intensity'] ?? '—'}')),
+                    if ((e['dose_source_title'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('مرجع الجرعة: ${e['dose_source_title']} — ${e['dose_source_author'] ?? ''} (${e['dose_source_year'] ?? 'د.ت'}) • ص/موضع: ${e['dose_source_page'] ?? 'غير محدد'}')),
+                    if ((e['dose_protocol_population'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('عينة البروتوكول: ${e['dose_protocol_population']}')),
+                    if ((e['dose_protocol_context'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('سياق البروتوكول: ${e['dose_protocol_context']}')),
+                    if ((e['target_capacities'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('المستهدف: ' + (e['target_capacities'] as String))),
+                    if ((e['wrestling_situation'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('الموقف المصارعي: ' + (e['wrestling_situation'] as String))),
+                    if ((e['technical_focus'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('التركيز الفني: ' + (e['technical_focus'] as String))),
+                    if ((e['common_errors'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('الأخطاء الشائعة: ' + (e['common_errors'] as String))),
+                    if ((e['progression'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('التدرج: ' + (e['progression'] as String))),
+                    if ((e['regression'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('التبسيط: ' + (e['regression'] as String))),
+                    if ((e['contraindications'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('القيود: ' + (e['contraindications'] as String))),
+                    if ((e['equipment'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('الأدوات: ' + (e['equipment'] as String))),
+                    if ((e['safety_notes'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('السلامة: ' + (e['safety_notes'] as String))),
+                    if ((e['source_title'] as String?)?.isNotEmpty == true) Align(alignment: Alignment.centerRight, child: Text('المصدر: ' + (e['source_title'] as String) + ' ' + (e['source_author'] ?? '').toString() + ' ' + (e['source_year'] ?? '').toString())),
+                    doseEvidenceHistory(e['id'] as int),
+                    reviewHistory(e),
+                    knowledgeLinks(e),
+                    Wrap(alignment: WrapAlignment.end, spacing: 4, children: [
+                      TextButton.icon(onPressed: () => editEntry(e), icon: const Icon(Icons.edit_outlined), label: const Text('تعديل')),
+                      TextButton.icon(onPressed: () => review(e), icon: const Icon(Icons.fact_check), label: const Text('مراجعة / اعتماد')),
+                      IconButton(
+                        tooltip: 'حذف التدريب',
+                        onPressed: () async {
+                          final yes = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+                            title: const Text('حذف التدريب'),
+                            content: const Text('هل تريد حذف هذا المدخل؟'),
+                            actions: [
+                              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+                              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف')),
+                            ],
+                          ));
+                          if (yes == true) {
+                            try {
+                              await AppDatabase.instance.deleteExerciseLibraryEntry(e['id'] as int);
+                              if (mounted) setState(load);
+                              message('تم حذف التدريب');
+                            } catch (err) { message(err.toString().replaceFirst('Bad state: ', '')); }
+                          }
+                        },
+                        icon: const Icon(Icons.delete_outline, color: Colors.red),
+                      ),
+                    ]),
+                  ],
+                ));
+              },
+            )),
+          ]);
+        },
+      )),
     ]),
   );
+}
 }

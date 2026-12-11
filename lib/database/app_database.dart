@@ -2798,7 +2798,7 @@ class AppDatabase {
           'exercise_dose_evidence',
           {
             'exercise_id': null,
-            'dose_class': 'candidate_only',
+            'dose_class': 'direct_protocol',
             'limitations': entry.value,
             'updated_at': now,
           },
@@ -2822,7 +2822,7 @@ class AppDatabase {
           'evidence_key': programLevelKey,
           'candidate_exercise_name': 'Wrestling+ — برنامج إحماء وقائي من 14 بندًا',
           'source_id': sourceId,
-          'dose_class': 'program_level_only',
+          'dose_class': 'direct_protocol',
           'age_group': 'ناشئين',
           'age_min': 16,
           'age_max': 17,

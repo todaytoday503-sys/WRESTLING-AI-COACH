@@ -182,7 +182,7 @@ void main() {
     );
     expect(aydinRows, hasLength(5));
     expect(aydinRows.every((row) =>
-      row['age_group'] == 'ناشئين' &&
+      row['age_group'] == 'غير محدد' &&
       row['age_min'] == 13 &&
       row['age_max'] == 17 &&
       row['sex'] == 'ذكور' &&

@@ -18,8 +18,9 @@ class IndividualExerciseDosePlanner {
   }) {
     final result = <int, Map<String, Object?>>{};
     for (final entry in objectivesByAthlete.entries) {
-      final athlete = athletes.where((item) => item.id == entry.key).firstOrNull;
-      if (athlete == null || timeBudgetSeconds < 8) continue;
+      final matchingAthletes = athletes.where((item) => item.id == entry.key).toList();
+      if (matchingAthletes.isEmpty || timeBudgetSeconds < 8) continue;
+      final athlete = matchingAthletes.first;
       final experienceNote = athlete.trainingExperienceYears == null
           ? 'لا توجد سنوات خبرة مسجلة لهذا اللاعب؛ لم تُفترض قيمة بديلة.'
           : 'استخدمت سنوات الخبرة المسجلة لهذا اللاعب بصورة فردية.';

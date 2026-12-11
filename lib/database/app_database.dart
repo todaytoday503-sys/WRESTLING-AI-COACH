@@ -1911,6 +1911,13 @@ class AppDatabase {
   /// Seeds metadata-only entries for the user's uploaded source files.
   /// File bytes and extracted page text are deliberately not fabricated or assumed.
   static const List<Map<String, String?>> _userReferenceCatalog = [
+    {
+      'title': 'USA Wrestling Core Curriculum: Level 2 Greco-Roman — Practice Plans',
+      'authors': 'USA Wrestling',
+      'topic': 'منهج تدريبي فني للمصارعة الرومانية',
+      'type': 'دليل/معيار رسمي',
+      'qualityNotes': 'دليل خطط وحدات من ستة أسابيع (ثلاث وحدات أسبوعياً). تمت مراجعة ملف PDF المقدم في المحادثة. سنة النشر والفئة العمرية المحلية غير محددتين في النسخة المتاحة. هذا دليل منهج تدريبي وليس دراسة محكمة أو مصدراً لجرعات فسيولوجية مفردة. سجل المرجع في التطبيق وصفي فقط؛ ملف PDF الكامل غير مضمن داخل APK ويجب استيراده من الجهاز لعرضه داخل المكتبة.',
+    },
     {'fileName':'Assessing the Feasibility of the Virtual Reality Training Protoco.pdf','topic':'الواقع الافتراضي والتدريب','type':'مصدر إلكتروني'},
     {'fileName':'Complete Guide to TRX SUSPENSION TRAINING.pdf','topic':'التدريب بالمقاومة المعلقة TRX','type':'كتاب'},
     {'fileName':'Conditioning Young Athletes.pdf','topic':'إعداد الناشئين','type':'كتاب'},

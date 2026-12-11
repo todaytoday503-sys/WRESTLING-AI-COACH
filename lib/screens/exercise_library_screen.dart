@@ -944,7 +944,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
                 items: const [
                   DropdownMenuItem(value: 'الكل', child: Text('كل الحالات')),
                   DropdownMenuItem(value: 'direct_protocol', child: Text('موثق مباشرة')),
-                  DropdownMenuItem(value: 'scientifically_inferred', child: Text('مستنبط علميًا')),
+                  DropdownMenuItem(value: 'evidence_inferred', child: Text('مستنبط علميًا')),
                   DropdownMenuItem(value: 'experimental_proposed', child: Text('تجريبي مقترح')),
                   DropdownMenuItem(value: 'not_established', child: Text('غير مثبت')),
                 ],

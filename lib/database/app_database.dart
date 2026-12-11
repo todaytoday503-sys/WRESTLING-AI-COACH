@@ -4805,8 +4805,8 @@ class AppDatabase {
       args.add(wrestlingStyle);
     }
     if (search != null && search.trim().isNotEmpty) {
-      where.add('(exercise_name LIKE ? OR description LIKE ? OR target_capacities LIKE ?)');
-      final q = '%' + search.trim() + '%'; args.addAll([q,q,q]);
+      where.add('(exercise_name LIKE ? OR description LIKE ? OR target_capacities LIKE ? OR execution_steps LIKE ? OR wrestling_situation LIKE ? OR technical_focus LIKE ? OR equipment LIKE ? OR common_errors LIKE ?)');
+      final q = '%' + search.trim() + '%'; args.addAll([q,q,q,q,q,q,q,q]);
     }
     return (await database).query('exercise_library',
       where: where.isEmpty ? null : where.join(' AND '),

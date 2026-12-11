@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import '../database/app_database.dart';
 import 'training_plan_builder_screen.dart';
@@ -1438,6 +1440,61 @@ class _TrainingScreenState extends State<TrainingScreen> {
                                 Text('التصنيف: ${item['category']?.toString() ?? 'غير محدد'}', textAlign: TextAlign.right),
                                 Text('الزمن المخصص: $time', textAlign: TextAlign.right),
                                 Text('الشدة: ${item['intensity']?.toString() ?? 'غير محددة'}', textAlign: TextAlign.right),
+                                FutureBuilder<List<Map<String, Object?>>>(
+                                  future: AppDatabase.instance.getSessionExerciseAthleteDoses(item['id'] as int),
+                                  builder: (context, doseSnap) {
+                                    if (doseSnap.connectionState != ConnectionState.done) {
+                                      return const Padding(
+                                        padding: EdgeInsets.symmetric(vertical: 4),
+                                        child: LinearProgressIndicator(),
+                                      );
+                                    }
+                                    if (doseSnap.hasError || (doseSnap.data ?? []).isEmpty) {
+                                      return const SizedBox.shrink();
+                                    }
+                                    final doseRows = doseSnap.data!;
+                                    return Container(
+                                      width: double.infinity,
+                                      margin: const EdgeInsets.only(top: 8),
+                                      padding: const EdgeInsets.all(8),
+                                      decoration: BoxDecoration(
+                                        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                                        children: [
+                                          const Text('مقترحات الجرعات الفردية — للمراجعة والاعتماد',
+                                            textAlign: TextAlign.right,
+                                            style: TextStyle(fontWeight: FontWeight.bold)),
+                                          ...doseRows.map((row) {
+                                            Map<String, dynamic> dose = {};
+                                            try {
+                                              final decoded = jsonDecode(row['dose_json']?.toString() ?? '{}');
+                                              if (decoded is Map) dose = Map<String, dynamic>.from(decoded);
+                                            } catch (_) {}
+                                            final comparison = row['comparison_to_shared']?.toString();
+                                            final comparisonText = comparison == 'same_as_shared'
+                                                ? 'مطابقة للمقترح المشترك'
+                                                : comparison == 'differs_from_shared'
+                                                    ? 'تختلف عن المقترح المشترك'
+                                                    : 'لا توجد جرعة مشتركة للمقارنة';
+                                            return Padding(
+                                              padding: const EdgeInsets.only(top: 6),
+                                              child: Text(
+                                                '${row['athlete_name']} — الهدف: ${row['objective_name']}\n'
+                                                '${dose['sets'] ?? '—'} مجموعات • ${dose['reps'] ?? '—'} • عمل ${dose['work_seconds'] ?? '—'} ث • راحة ${dose['rest_seconds'] ?? '—'} ث\n'
+                                                'الشدة: ${dose['intensity'] ?? 'غير محددة'} — $comparisonText\n'
+                                                '${row['context_note'] ?? ''}',
+                                                textAlign: TextAlign.right,
+                                              ),
+                                            );
+                                          }),
+                                        ],
+                                      ),
+                                    );
+                                  },
+                                ),
                               ],
                             ),
                           );

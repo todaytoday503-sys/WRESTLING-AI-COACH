@@ -22,6 +22,7 @@ import 'methodology_templates_screen.dart';
 import 'training_capacity_catalog_screen.dart';
 import 'test_catalog_screen.dart';
 import 'test_capacity_mapping_screen.dart';
+import 'test_exercise_suggestions_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -142,6 +143,7 @@ class HomeScreen extends StatelessWidget {
               _NavItem('تقييم المهارات الفنية', 'تقييم الهجوم والدفاع والمهارات', Icons.sports_martial_arts, () => _open(context, const SkillsScreen())),
               _NavItem('إدارة عناصر التطوير', 'عناصر اللياقة والمهارات والقدرات', Icons.tune, () => _open(context, const TrainingCapacityCatalogScreen())),
               _NavItem('ربط الاختبارات بعناصر التطوير', 'توثيق الصلات العلمية', Icons.hub, () => _open(context, const TestCapacityMappingScreen())),
+              _NavItem('اقتراحات التدريبات من الاختبارات', 'مراجعة الارتباطات المقترحة قبل استخدامها', Icons.fact_check_outlined, () => _open(context, const TestExerciseSuggestionsScreen())),
             ],
           ),
           _FeatureGroup(

@@ -862,9 +862,8 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
         wrestlingStyle: _style,
         ageGroup: _ageGroup,
       );
-      // Keep all age/style-matched library drills available to the planner.
-      // Missing situation/focus metadata is surfaced to the coach rather than
-      // silently excluding the exercise and leaving the unit empty.
+      // Load all age/style-matched library entries for transparent eligibility counts.
+      // Only entries that passed source verification and coach approval are scheduled.
       final suitableExercises = exercises;
       // Only coach-approved, source-verified library entries may enter a
       // generated unit. Unreviewed entries remain visible in the library and
@@ -1625,7 +1624,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           title: const Text('تم إنشاء المسودة التدريبية'),
           content: Text(
             'تم إنشاء البرنامج «${_name.text.trim()}» مع $createdUnits وحدة تدريبية.\n'
-            'التدريبات المرتبطة من مكتبة المصارعة: $attachedExercises.\\n'
+            'التدريبات المرتبطة من مكتبة المصارعة: $attachedExercises.\n'
             'التدريبات المعتمدة من المدرب والمتاحة للتوليد: ${eligibleExercises.length}.\\n'
             'تدريبات مكتبية بانتظار استكمال الاعتماد: $awaitingCoachReviewCount (تبقى محفوظة ولا تُحذف).\\n'
             'القواعد العلمية المعتمدة المتاحة: ${rules.length}.\\n'

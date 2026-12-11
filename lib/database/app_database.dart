@@ -4832,6 +4832,10 @@ class AppDatabase {
         }
       }
 
+      // Any change to the athlete/objective assignment invalidates previously
+      // generated individual doses; they must be regenerated for the new roster.
+      await txn.delete('session_exercise_athlete_doses',
+        where: 'session_exercise_id = ?', whereArgs: [sessionExerciseId]);
       await txn.delete('session_exercise_athlete_assignments',
         where: 'session_exercise_id = ?', whereArgs: [sessionExerciseId]);
       final now = DateTime.now().toIso8601String();

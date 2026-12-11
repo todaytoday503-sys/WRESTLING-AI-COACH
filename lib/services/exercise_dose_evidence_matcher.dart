@@ -51,11 +51,11 @@ class ExerciseDoseEvidenceMatcher {
         reasons.add('جنس عينة الدراسة لا يطابق جنس اللاعب.');
       }
 
-      final sourceStyle = _normal(record['wrestling_style']);
-      if (sourceStyle.isEmpty || sourceStyle == 'غير محدد' ||
-          sourceStyle == 'غير مذكور') {
+      final sourceStyle = _styleKey(record['wrestling_style']);
+      final athleteStyle = _styleKey(athlete.wrestlingStyle);
+      if (sourceStyle == null) {
         reasons.add('أسلوب المصارعة في الدراسة غير محدد؛ لا تُنسب الجرعة لأسلوب اللاعب.');
-      } else if (sourceStyle != athlete.wrestlingStyle) {
+      } else if (sourceStyle != 'both' && sourceStyle != athleteStyle) {
         reasons.add('أسلوب المصارعة في الدراسة لا يطابق أسلوب اللاعب.');
       }
 
@@ -105,6 +105,26 @@ class ExerciseDoseEvidenceMatcher {
   }
 
   static String _normal(Object? value) => value?.toString().trim() ?? '';
+
+  /// Normalize only explicit style synonyms. Unknown labels remain unknown;
+  /// a source marked for both styles can match either athlete style.
+  static String? _styleKey(Object? value) {
+    final normalized = _normal(value).toLowerCase().replaceAll(' ', '');
+    if (normalized.isEmpty ||
+        ['غيرمحدد', 'غيرمذكور', 'notreported', 'unspecified'].contains(normalized)) {
+      return null;
+    }
+    if (['حرة', 'المصارعةالحرة', 'freestyle', 'free-style'].contains(normalized)) {
+      return 'freestyle';
+    }
+    if (['رومانية', 'المصارعةالرومانية', 'greco-roman', 'grecoroman'].contains(normalized)) {
+      return 'greco_roman';
+    }
+    if (['كلاهما', 'الحرةوالرومانية', 'both', 'freestyleandgreco-roman'].contains(normalized)) {
+      return 'both';
+    }
+    return 'unknown:$normalized';
+  }
 
   static String? _sexKey(Object? value) {
     final normalized = _normal(value).toLowerCase();

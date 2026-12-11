@@ -197,7 +197,7 @@ void main() {
       limit: 1,
     );
     expect(adultFemale, hasLength(1));
-    expect(adultFemale.single['age_group'], 'المتقدمين');
+    expect(adultFemale.single['age_group'], 'غير محدد'); // Adult sample; not one of the app's youth age groups.
     expect(adultFemale.single['sex'], 'إناث');
     expect(adultFemale.single['wrestling_style'], 'غير محدد');
     expect(adultFemale.single['training_level'], 'متقدم');

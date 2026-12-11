@@ -4765,6 +4765,36 @@ class AppDatabase {
     ''', args);
   }
 
+  /// Returns age/experience suitability guidance without mixing it with dose evidence.
+  /// Pending records remain visible to review screens but must not be treated as approved.
+  Future<List<Map<String, Object?>>> getExercisePopulationSuitability({
+    int? exerciseId,
+    String? ageGroup,
+    String? reviewStatus,
+  }) async {
+    final clauses = <String>[];
+    final args = <Object?>[];
+    if (exerciseId != null) {
+      clauses.add('p.exercise_id = ?');
+      args.add(exerciseId);
+    }
+    if (ageGroup != null && ageGroup.isNotEmpty) {
+      clauses.add('p.age_group = ?');
+      args.add(ageGroup);
+    }
+    if (reviewStatus != null && reviewStatus.isNotEmpty) {
+      clauses.add('p.review_status = ?');
+      args.add(reviewStatus);
+    }
+    return (await database).rawQuery('''
+      SELECT p.*, e.exercise_name, e.catalog_key, e.training_level AS unused_training_level
+      FROM exercise_population_suitability p
+      JOIN exercise_library e ON e.id = p.exercise_id
+      ${clauses.isEmpty ? '' : 'WHERE ${clauses.join(' AND ')}'}
+      ORDER BY e.exercise_name COLLATE NOCASE, p.age_group
+    ''', args);
+  }
+
   Future<List<Map<String, Object?>>> getExerciseEvidenceSources() async {
     return (await database).rawQuery('''
       SELECT s.*, COUNT(d.id) AS dose_record_count

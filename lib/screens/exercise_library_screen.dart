@@ -69,7 +69,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
           TextField(controller: name, decoration: const InputDecoration(labelText: 'اسم التدريب *')),
           DropdownButtonFormField<String>(value: cat, isExpanded: true, decoration: const InputDecoration(labelText: 'التصنيف'), items: categories.map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(), onChanged: (v) => setDialog(() => cat = v ?? cat)),
           DropdownButtonFormField<String>(value: ws, decoration: const InputDecoration(labelText: 'أسلوب المصارعة'), items: const ['كلاهما','حرة','رومانية'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(), onChanged: (v) => setDialog(() => ws = v ?? ws)),
-          DropdownButtonFormField<String>(value: age, decoration: const InputDecoration(labelText: 'الفئة المستهدفة'), items: const ['براعم وناشئون','براعم','ناشئون','المتقدمين'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(), onChanged: (v) => setDialog(() => age = v ?? age)),
+          DropdownButtonFormField<String>(value: age, decoration: const InputDecoration(labelText: 'الفئة المستهدفة'), items: const ['براعم وناشئون','براعم','ناشئون'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(), onChanged: (v) => setDialog(() => age = v ?? age)),
           TextField(controller: desc, maxLines: 2, decoration: const InputDecoration(labelText: 'وصف التدريب والغرض منه')),
           ExpansionTile(
             initiallyExpanded: false,
@@ -231,7 +231,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
     };
     String cat = item['category'] as String;
     String ws = item['wrestling_style'] as String? ?? 'كلاهما';
-    String age = item['age_group'] as String? ?? 'براعم وناشئون';
+    String? age = ['براعم وناشئون', 'براعم', 'ناشئون'].contains(item['age_group']) ? item['age_group'] as String : null;
     String recommendedIntensity = item['recommended_intensity']?.toString() ?? 'اختر الشدة';
     String doseEvidenceClass = item['dose_evidence_class']?.toString() ?? 'not_established';
     final ok = await showDialog<bool>(context: context, builder: (ctx) =>
@@ -241,7 +241,8 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
           TextField(controller: controllers['name'], decoration: const InputDecoration(labelText: 'اسم التدريب *')),
           DropdownButtonFormField<String>(value: cat, isExpanded: true, decoration: const InputDecoration(labelText: 'التصنيف'), items: categories.map((v) => DropdownMenuItem(value:v, child:Text(v))).toList(), onChanged: (v) => setDialog(() => cat = v ?? cat)),
           DropdownButtonFormField<String>(value: ws, decoration: const InputDecoration(labelText: 'أسلوب المصارعة'), items: const ['كلاهما','حرة','رومانية'].map((v) => DropdownMenuItem(value:v, child:Text(v))).toList(), onChanged: (v) => setDialog(() => ws = v ?? ws)),
-          DropdownButtonFormField<String>(value: age, decoration: const InputDecoration(labelText: 'الفئة المستهدفة'), items: const ['براعم وناشئون','براعم','ناشئون','المتقدمين'].map((v) => DropdownMenuItem(value:v, child:Text(v))).toList(), onChanged: (v) => setDialog(() => age = v ?? age)),
+          DropdownButtonFormField<String?>(value: age, decoration: const InputDecoration(labelText: 'الفئة المستهدفة'), items: const [DropdownMenuItem<String?>(value: null, child: Text('اختر الفئة العمرية')), DropdownMenuItem<String?>(value: 'براعم وناشئون', child: Text('براعم وناشئون')), DropdownMenuItem<String?>(value: 'براعم', child: Text('براعم')), DropdownMenuItem<String?>(value: 'ناشئون', child: Text('ناشئون'))], onChanged: (v) => setDialog(() => age = v)),
+          if (age == null) const Text('هذا السجل يحمل تصنيفًا قديمًا أو غير معروف. اختر براعم أو ناشئين أو كليهما قبل الحفظ؛ لن نعيد تصنيفه تلقائيًا.', style: TextStyle(color: Colors.deepOrange)),
           TextField(controller: controllers['description'], maxLines:2, decoration: const InputDecoration(labelText:'وصف التدريب')),
           ExpansionTile(
             initiallyExpanded: false,
@@ -327,7 +328,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
         ]))),
         actions: [
           TextButton(onPressed:()=>Navigator.pop(ctx,false), child:const Text('إلغاء')),
-          FilledButton(onPressed:()=>Navigator.pop(ctx,controllers['name']!.text.trim().isNotEmpty), child:const Text('حفظ التعديلات')),
+          FilledButton(onPressed:()=>Navigator.pop(ctx,controllers['name']!.text.trim().isNotEmpty && age != null), child:const Text('حفظ التعديلات')),
         ],
       )),
     );
@@ -340,7 +341,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
           targetCapacities:value('targets'), wrestlingSituation:value('situation'),
           technicalFocus:value('focus'), commonErrors:value('errors'),
           progression:value('progression'), regression:value('regression'),
-          contraindications:value('contraindications'), ageGroup:age, wrestlingStyle:ws,
+          contraindications:value('contraindications'), ageGroup:age!, wrestlingStyle:ws,
           equipment:value('equipment'), dosageNotes:value('dosage'), safetyNotes:value('safety'),
            recommendedSets:int.tryParse(value('recommendedSets')),
            recommendedReps:value('recommendedReps').isEmpty ? null : value('recommendedReps'),
@@ -969,7 +970,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
                 value: ageGroup,
                 isExpanded: true,
                 decoration: const InputDecoration(labelText: 'الفئة'),
-                items: const ['كل الفئات','براعم وناشئون','براعم','ناشئون','المتقدمين'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+                items: const ['كل الفئات','براعم وناشئون','براعم','ناشئون'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
                 onChanged: (v) => setState(() { ageGroup = v ?? 'كل الفئات'; load(); }),
               )),
             ]),

@@ -100,7 +100,7 @@ void main() {
     );
     expect(wrestlingPlusProgram, hasLength(1));
     expect(wrestlingPlusProgram.single['exercise_id'], isNull);
-    expect(wrestlingPlusProgram.single['dose_class'], 'program_level_only');
+    expect(wrestlingPlusProgram.single['dose_class'], 'direct_protocol');
     expect(wrestlingPlusProgram.single['session_duration_seconds'], 1200);
     expect(wrestlingPlusProgram.single['frequency_per_week'], 3);
     expect(wrestlingPlusProgram.single['intervention_weeks'], 24);
@@ -114,8 +114,8 @@ void main() {
         limit: 1,
       );
       expect(exercise, hasLength(1));
-      expect(exercise.single['dose_basis'], 'candidate_only');
-      expect(exercise.single['dose_evidence_class'], 'candidate_only');
+      expect(exercise.single['dose_basis'], 'not_reported');
+      expect(exercise.single['dose_evidence_class'], 'not_established');
       expect(exercise.single['recommended_sets'], isNull);
       expect(exercise.single['recommended_reps'], isNull);
       expect(await db.query(

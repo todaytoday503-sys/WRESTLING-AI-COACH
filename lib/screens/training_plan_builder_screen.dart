@@ -1529,6 +1529,9 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                   sessionExerciseId,
                   assignments,
                 );
+                final doseEvidenceRecords = await db.getExerciseDoseEvidence(
+                  exerciseId: (exercise['id'] as num).toInt(),
+                );
                 final individualDoses = IndividualExerciseDosePlanner.generate(
                   exercise: exercise,
                   athletes: selectedAthletes,
@@ -1539,6 +1542,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                   timeBudgetSeconds: (exercise['allocated_seconds'] as int?) ?? 0,
                   trainingMethod: _trainingMethod,
                   sharedDose: generatedDoses[exercise['id']],
+                  doseEvidenceRecords: doseEvidenceRecords,
                 );
                 if (individualDoses.isNotEmpty) {
                   await db.setSessionExerciseAthleteDoses(

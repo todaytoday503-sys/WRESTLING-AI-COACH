@@ -1,3 +1,4 @@
+import 'dart:convert';
 import '../models/athlete.dart';
 import 'wrestling_load_dosage_engine.dart';
 import 'exercise_dose_evidence_matcher.dart';
@@ -78,30 +79,99 @@ class IndividualExerciseDosePlanner {
         };
         return labels[key] ?? key;
       }
+      List<String> evidenceFieldList(Object? raw) {
+        if (raw is List) return raw.map((value) => value.toString()).toList();
+        if (raw is! String || raw.trim().isEmpty) return const [];
+        try {
+          final decoded = jsonDecode(raw);
+          return decoded is List
+              ? decoded.map((value) => value.toString()).toList()
+              : const [];
+        } catch (_) {
+          return const [];
+        }
+      }
       final directProtocolDetails = eligibleEvidence.take(2).map((item) {
         if (item is! Map) return '';
         final reported = <String>[];
         final unreported = <String>[];
         for (final key in [
           'sets', 'reps', 'work_seconds', 'rest_between_reps_seconds',
-          'rest_between_sets_seconds', 'intensity_value', 'intensity_method',
-          'frequency_per_week', 'intervention_weeks', 'session_duration_seconds',
+          'rest_between_sets_seconds', 'rest_protocol_text', 'sets_protocol_text',
+          'intensity_value', 'intensity_method', 'frequency_per_week',
+          'intervention_weeks', 'session_duration_seconds',
         ]) {
           final value = item[key];
           if (value != null && value.toString().trim().isNotEmpty) {
             reported.add('${doseFieldLabel(key)}: $value');
-          } else if ([
-            'sets', 'reps', 'work_seconds', 'rest_between_reps_seconds',
-            'rest_between_sets_seconds', 'intensity_value', 'intensity_method',
-          ].contains(key)) {
-            unreported.add(doseFieldLabel(key));
           }
         }
+        final explicitlyReported = evidenceFieldList(item['reported_fields_json']);
+        final explicitlyUnreported = evidenceFieldList(item['unreported_fields_json']);
+        final fieldNames = <String, String>{
+          'sets': 'المجموعات',
+          'reps': 'التكرارات',
+          'work_seconds': 'زمن العمل الرقمي',
+          'exercise_work_seconds_numeric': 'زمن العمل الرقمي',
+          'rest_between_reps_seconds': 'الراحة بين التكرارات',
+          'rest_between_sets_seconds': 'الراحة بين المجموعات',
+          'intensity_value': 'قيمة الشدة',
+          'intensity_method': 'طريقة تحديد الشدة',
+          'frequency_per_week': 'التكرار الأسبوعي',
+          'intervention_weeks': 'مدة التدخل بالأسابيع',
+          'session_duration_seconds': 'زمن الوحدة',
+          'exercise_work_protocol_text': 'وصف تنفيذ التدريب',
+          'exercise_specific_progression': 'التدرج الخاص بالتدريب',
+        };
+        for (final field in explicitlyUnreported) {
+          unreported.add(fieldNames[field] ?? field);
+        }
+        // Older evidence records may not carry explicit field inventories.
+        // Use null numeric fields as a fallback only when that inventory is absent.
+        if (explicitlyUnreported.isEmpty) {
+          for (final key in [
+            'sets', 'reps', 'work_seconds', 'rest_between_reps_seconds',
+            'rest_between_sets_seconds', 'intensity_value', 'intensity_method',
+          ]) {
+            if (item[key] == null) unreported.add(doseFieldLabel(key));
+          }
+        }
+        final protocolTexts = <String>[];
+        for (final key in [
+          'sets_protocol_text', 'rest_protocol_text', 'execution_protocol',
+          'progression_description', 'sample_description',
+        ]) {
+          final value = item[key]?.toString().trim();
+          if (value != null && value.isNotEmpty) {
+            final label = key == 'sets_protocol_text'
+                ? 'وصف المجموعات/التكرارات'
+                : key == 'rest_protocol_text'
+                    ? 'وصف الراحة'
+                    : key == 'execution_protocol'
+                        ? 'بروتوكول التنفيذ'
+                        : key == 'progression_description'
+                            ? 'التدرج'
+                            : 'وصف العينة';
+            protocolTexts.add('$label: $value');
+          }
+        }
+        final location = [
+          item['source_section']?.toString(),
+          item['table_figure']?.toString(),
+          if (item['source_page'] != null) 'ص ${item['source_page']}',
+        ].where((value) => value != null && value.trim().isNotEmpty).join(' — ');
         return [
-          if (reported.isNotEmpty) 'المذكور في الدراسة: ${reported.join('، ')}.',
-          if (unreported.isNotEmpty) 'لم تذكر الدراسة: ${unreported.join('، ')}.',
+          if (reported.isNotEmpty) 'البيانات الرقمية المسجلة: ${reported.join('، ')}.',
+          if (protocolTexts.isNotEmpty) protocolTexts.join(' '),
+          if (explicitlyReported.isNotEmpty)
+            'حقول وثّقها سجل المصدر: ${explicitlyReported.map((field) => fieldNames[field] ?? field).join('، ')}.',
+          if (unreported.isNotEmpty)
+            'حقول صُنفت صراحةً على أنها غير مذكورة: ${unreported.toSet().join('، ')}.',
+          if (location.isNotEmpty) 'موضع التوثيق: $location.',
           if ((item['limitations']?.toString().trim().isNotEmpty ?? false))
             'حدود المصدر: ${item['limitations']}.',
+          if ((item['safety_constraints']?.toString().trim().isNotEmpty ?? false))
+            'اعتبارات السلامة: ${item['safety_constraints']}.',
         ].join(' ');
       }).where((value) => value.isNotEmpty).join(' ');
       final evidenceNote = eligibleEvidence.isEmpty

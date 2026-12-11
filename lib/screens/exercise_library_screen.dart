@@ -666,6 +666,12 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
                           Text(classLabel, textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.bold)),
+                          const SizedBox(height: 5),
+                          const Text(
+                            'تنبيه: هذه بيانات الجرعة التي اختبرتها الدراسة في عينتها؛ لا تُنقل تلقائيًا إلى جرعة اللاعب أو الوحدة الحالية. يلزم فحص الانطباق واعتماد المدرب.',
+                            textAlign: TextAlign.right,
+                            style: TextStyle(fontSize: 12, color: Colors.blueGrey),
+                          ),
                           const SizedBox(height: 8),
                           const Align(alignment: Alignment.centerRight, child: Text('العينة التي اختُبرت عليها الجرعة', style: TextStyle(fontWeight: FontWeight.w600))),
                           Text(population, textAlign: TextAlign.right),

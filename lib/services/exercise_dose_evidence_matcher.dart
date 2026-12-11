@@ -107,8 +107,11 @@ class ExerciseDoseEvidenceMatcher {
   static String? _sexKey(Object? value) {
     final normalized = _normal(value).toLowerCase();
     if (normalized.isEmpty || normalized == 'غير محدد' || normalized == 'غير مذكور' || normalized == 'not reported' || normalized == 'unspecified') return null;
-    if (normalized == 'ذكر' || normalized == 'male' || normalized == 'm') return 'male';
-    if (normalized == 'أنثى' || normalized == 'انثى' || normalized == 'female' || normalized == 'f') return 'female';
+    // Evidence records preserve the wording used by the source population
+    // (e.g. "ذكور"/"إناث"), while athlete profiles use singular labels.
+    // Normalize only unambiguous grammatical/English equivalents.
+    if (['ذكر', 'ذكور', 'رجل', 'رجال', 'male', 'm'].contains(normalized)) return 'male';
+    if (['أنثى', 'انثى', 'إناث', 'اناث', 'امرأة', 'نساء', 'female', 'f'].contains(normalized)) return 'female';
     return 'unknown:$normalized';
   }
 

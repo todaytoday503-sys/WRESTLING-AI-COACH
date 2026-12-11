@@ -5293,10 +5293,21 @@ class AppDatabase {
       WHERE sea.session_id = ?
       ORDER BY sea.session_exercise_id ASC, a.name COLLATE NOCASE
     ''', [sessionId]);
+    final individualDoses = await txn.rawQuery('''
+      SELECT d.id, d.session_exercise_id, d.athlete_id, d.objective_name,
+             d.dose_json, d.comparison_to_shared, d.context_note,
+             d.created_at, a.name AS athlete_name
+      FROM session_exercise_athlete_doses d
+      JOIN session_exercises se ON se.id = d.session_exercise_id
+      JOIN athletes a ON a.id = d.athlete_id
+      WHERE se.session_id = ?
+      ORDER BY d.session_exercise_id ASC, a.name COLLATE NOCASE
+    ''', [sessionId]);
     return jsonEncode({
       'unit': unit,
       'exercises': exercises,
       'individual_assignments': individualAssignments,
+      'individual_doses': individualDoses,
     });
   }
 

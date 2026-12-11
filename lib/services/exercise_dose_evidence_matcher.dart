@@ -23,10 +23,12 @@ class ExerciseDoseEvidenceMatcher {
       if (doseClass != 'direct_protocol') {
         reasons.add('السجل ليس جرعة مباشرة منشورة لهذا التدريب.');
       }
-      if (record['review_status'] != 'approved') {
+      final scientificStatus = record['review_status']?.toString();
+      if (!{'approved', 'scientifically_reviewed'}.contains(scientificStatus)) {
         reasons.add('المراجعة العلمية لم تعتمد السجل بعد.');
       }
-      if (record['coach_approval_status'] != 'approved') {
+      final coachStatus = record['coach_approval_status']?.toString();
+      if (!{'approved', 'coach_approved'}.contains(coachStatus)) {
         reasons.add('اعتماد المدرب لم يكتمل.');
       }
 

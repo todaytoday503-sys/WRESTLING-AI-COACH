@@ -590,20 +590,27 @@ class _TrainingScreenState extends State<TrainingScreen> {
           exerciseRowId, selected,
         );
         var generatedCount = 0;
+        String? regenerationError;
         if (selected.isNotEmpty) {
-          generatedCount = await _regenerateIndividualExerciseDoses(
-            programId: programId,
-            unit: unit,
-            exercise: exercise,
-            objectivesByAthlete: selected,
-          );
+          try {
+            generatedCount = await _regenerateIndividualExerciseDoses(
+              programId: programId,
+              unit: unit,
+              exercise: exercise,
+              objectivesByAthlete: selected,
+            );
+          } catch (error) {
+            regenerationError = error.toString();
+          }
         }
         if (mounted) setState(_load);
         _message(selected.isEmpty
             ? 'تم إلغاء التخصيص الفردي وإعادة التدريب إلى نطاق الوحدة المشترك.'
-            : generatedCount == selected.length
-                ? 'تم حفظ التخصيص وتوليد مقترحات جرعات جديدة لـ $generatedCount مصارع. راجعها واعتمدها قبل التنفيذ.'
-                : 'تم حفظ التخصيص. تولدت مقترحات لـ $generatedCount من ${selected.length} مصارع؛ راجع بيانات الزمن والفئة والجرعات الناقصة قبل التنفيذ.');
+            : regenerationError != null
+                ? 'تم حفظ التخصيص، لكن تعذر توليد الجرعات الجديدة: $regenerationError'
+                : generatedCount == selected.length
+                    ? 'تم حفظ التخصيص وتوليد مقترحات جرعات جديدة لـ $generatedCount مصارع. راجعها واعتمدها قبل التنفيذ.'
+                    : 'تم حفظ التخصيص. تولدت مقترحات لـ $generatedCount من ${selected.length} مصارع؛ راجع بيانات الزمن والفئة والجرعات الناقصة قبل التنفيذ.');
       } catch (e) {
         _message('تعذر حفظ التخصيص الفردي: $e');
       }

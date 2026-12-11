@@ -1,0 +1,109 @@
+import '../models/athlete.dart';
+
+/// Strictly screens published exercise-dose records for contextual fit.
+/// It never converts a study dose into a prescription or relaxes missing
+/// population fields. Only doubly approved direct protocols can be eligible.
+class ExerciseDoseEvidenceMatcher {
+  static Map<String, Object?> assess({
+    required Athlete athlete,
+    required int exerciseId,
+    required List<Map<String, Object?>> records,
+    DateTime? referenceDate,
+  }) {
+    final age = _ageOn(athlete.birthDate, referenceDate ?? DateTime.now());
+    final linked = records.where((r) =>
+        (r['exercise_id'] as num?)?.toInt() == exerciseId).toList();
+
+    final eligible = <Map<String, Object?>>[];
+    final excluded = <Map<String, Object?>>[];
+
+    for (final record in linked) {
+      final reasons = <String>[];
+      final doseClass = record['dose_class']?.toString() ?? '';
+      if (doseClass != 'direct_protocol') {
+        reasons.add('السجل ليس جرعة مباشرة منشورة لهذا التدريب.');
+      }
+      if (record['review_status'] != 'approved') {
+        reasons.add('المراجعة العلمية لم تعتمد السجل بعد.');
+      }
+      if (record['coach_approval_status'] != 'approved') {
+        reasons.add('اعتماد المدرب لم يكتمل.');
+      }
+
+      final minAge = (record['age_min'] as num?)?.toDouble();
+      final maxAge = (record['age_max'] as num?)?.toDouble();
+      if (age == null) {
+        reasons.add('تاريخ ميلاد اللاعب غير متاح؛ تعذر التحقق من العمر الفعلي.');
+      } else if ((minAge != null && age < minAge) ||
+          (maxAge != null && age > maxAge)) {
+        reasons.add('عمر اللاعب خارج نطاق العينة المنشور.');
+      } else if (minAge == null || maxAge == null) {
+        reasons.add('نطاق العمر المنشور غير مكتمل؛ لا يمكن إثبات المطابقة العمرية.');
+      }
+
+      final sourceSex = _normal(record['sex']);
+      if (sourceSex.isNotEmpty && sourceSex != 'غير محدد' &&
+          sourceSex != 'غير مذكور') {
+        reasons.add('جنس العينة محدد، بينما جنس اللاعب غير مسجل في ملفه.');
+      }
+
+      final sourceStyle = _normal(record['wrestling_style']);
+      if (sourceStyle.isEmpty || sourceStyle == 'غير محدد' ||
+          sourceStyle == 'غير مذكور') {
+        reasons.add('أسلوب المصارعة في الدراسة غير محدد؛ لا تُنسب الجرعة لأسلوب اللاعب.');
+      } else if (sourceStyle != athlete.wrestlingStyle) {
+        reasons.add('أسلوب المصارعة في الدراسة لا يطابق أسلوب اللاعب.');
+      }
+
+      final minExperience =
+          (record['training_age_years_min'] as num?)?.toDouble();
+      final maxExperience =
+          (record['training_age_years_max'] as num?)?.toDouble();
+      if (minExperience != null || maxExperience != null) {
+        final experience = athlete.trainingExperienceYears;
+        if (experience == null) {
+          reasons.add('سنوات الخبرة التدريبية غير مسجلة؛ تعذر التحقق من نطاق خبرة العينة.');
+        } else if ((minExperience != null && experience < minExperience) ||
+            (maxExperience != null && experience > maxExperience)) {
+          reasons.add('خبرة اللاعب خارج نطاق الخبرة المنشور للعينة.');
+        }
+      }
+
+      final result = <String, Object?>{
+        ...record,
+        'athlete_age_years': age,
+        'match_status': reasons.isEmpty ? 'eligible_for_coach_review' : 'not_matched',
+        'match_reasons': reasons,
+        'dose_is_prescription': false,
+      };
+      if (reasons.isEmpty) {
+        eligible.add(result);
+      } else {
+        excluded.add(result);
+      }
+    }
+
+    return {
+      'eligible_records': eligible,
+      'excluded_records': excluded,
+      'linked_record_count': linked.length,
+      'athlete_age_years': age,
+      'sex_match_available': false,
+      'note': 'المطابقة السياقية لا تعني اعتماد الجرعة أو نقلها تلقائيًا؛ يلزم فحص المصدر وحدود التطبيق واعتماد المدرب.',
+    };
+  }
+
+  static String _normal(Object? value) => value?.toString().trim() ?? '';
+
+  static double? _ageOn(String? birthDate, DateTime date) {
+    if (birthDate == null || birthDate.trim().isEmpty) return null;
+    final birth = DateTime.tryParse(birthDate.trim());
+    if (birth == null || birth.isAfter(date)) return null;
+    var years = date.year - birth.year;
+    if (date.month < birth.month ||
+        (date.month == birth.month && date.day < birth.day)) {
+      years--;
+    }
+    return years.toDouble();
+  }
+}

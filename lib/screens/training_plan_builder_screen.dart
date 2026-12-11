@@ -728,7 +728,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                             items: const [
                               'أقصى', 'أقل من الأقصى', 'متوسط', 'خفيف', 'راحة إيجابية',
                             ].where((value) => value != 'أقصى' ||
-                                ((['ناشئين', 'المتقدمين'].contains(_ageGroup)) &&
+                                ((_ageGroup == 'ناشئين') &&
                                  _athletes.where((a) => a.id != null && _selectedAthleteIds.contains(a.id)).isNotEmpty &&
                                  _athletes.where((a) => a.id != null && _selectedAthleteIds.contains(a.id)).every((a) => a.trainingLevel == 'متقدم') &&
                                  week >= (totalWeeks * 2 / 3).ceil()) || pattern[day] == 'أقصى').map((value) => DropdownMenuItem(
@@ -800,9 +800,9 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
     final allSelectedAreAdvanced = selectedForLoad.isNotEmpty &&
         selectedForLoad.every((athlete) => athlete.trainingLevel == 'متقدم');
     if (_higherIntensity == 'أقصى' &&
-        (!['ناشئين', 'المتقدمين'].contains(_ageGroup) || !allSelectedAreAdvanced)) {
+        (_ageGroup != 'ناشئين' || !allSelectedAreAdvanced)) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('لإدراج الحمل الأقصى اختر فئة الناشئين أو المتقدمين، وحدد جميع المصارعين المختارين بمستوى «متقدم» في ملفاتهم، ثم راجع جاهزيتهم قبل الاعتماد.'),
+        content: Text('لإدراج الحمل الأقصى اختر فئة الناشئين، وحدد جميع المصارعين المختارين بمستوى «متقدم» في ملفاتهم، ثم راجع جاهزيتهم قبل الاعتماد.'),
       ));
       return;
     }
@@ -848,9 +848,9 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
     });
     if ((_intensityMode == 'يدوي' && manualMaximumRequested) ||
         (_intensityMode == 'يدوي' && _manualIntensityOverrides.values.contains('أقصى') &&
-         (!['ناشئين', 'المتقدمين'].contains(_ageGroup) || !allSelectedAreAdvanced))) {
+         (_ageGroup != 'ناشئين' || !allSelectedAreAdvanced))) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('الحمل الأقصى في النمط اليدوي لا يُتاح إلا في الثلث الأخير، لفئة الناشئين أو المتقدمين، وعندما يكون جميع المصارعين المختارين بمستوى متقدم.'),
+        content: Text('الحمل الأقصى في النمط اليدوي لا يُتاح إلا في الثلث الأخير، لفئة الناشئين، وعندما يكون جميع المصارعين المختارين بمستوى متقدم.'),
       ));
       return;
     }
@@ -1698,7 +1698,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           DropdownButtonFormField<String>(
             value: _ageGroup,
             decoration: const InputDecoration(labelText: 'الفئة العمرية المستهدفة'),
-            items: const ['براعم', 'ناشئين', 'المتقدمين'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+            items: const ['براعم', 'ناشئين'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
             onChanged: _busy ? null : (v) => setState(() => _ageGroup = v ?? _ageGroup),
           ),
           const SizedBox(height: 10),

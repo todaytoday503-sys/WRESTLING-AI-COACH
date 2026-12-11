@@ -1008,7 +1008,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
                     value: evidenceAgeFilter,
                     isExpanded: true,
                     decoration: const InputDecoration(labelText: 'عمر العينة'),
-                    items: const ['الكل','براعم','ناشئين','المتقدمين','غير محدد'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+                    items: const ['الكل','10–12 سنة','13–17 سنة','18 سنة فأكثر','غير محدد'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
                     onChanged: (v) => setState(() => evidenceAgeFilter = v ?? 'الكل'),
                   )),
                   const SizedBox(width: 8),

@@ -63,9 +63,50 @@ class IndividualExerciseDosePlanner {
         final page = item['source_page']?.toString();
         return [title, if (year != null) year, if (page != null) 'ص $page'].join(' — ');
       }).join('؛ ');
+      String doseFieldLabel(String key) {
+        const labels = {
+          'sets': 'المجموعات',
+          'reps': 'التكرارات',
+          'work_seconds': 'زمن العمل',
+          'rest_between_reps_seconds': 'الراحة بين التكرارات',
+          'rest_between_sets_seconds': 'الراحة بين المجموعات',
+          'intensity_value': 'الشدة',
+          'intensity_method': 'طريقة تحديد الشدة',
+          'frequency_per_week': 'التكرار الأسبوعي',
+          'intervention_weeks': 'مدة البرنامج',
+          'session_duration_seconds': 'زمن الوحدة',
+        };
+        return labels[key] ?? key;
+      }
+      final directProtocolDetails = eligibleEvidence.take(2).map((item) {
+        if (item is! Map) return '';
+        final reported = <String>[];
+        final unreported = <String>[];
+        for (final key in [
+          'sets', 'reps', 'work_seconds', 'rest_between_reps_seconds',
+          'rest_between_sets_seconds', 'intensity_value', 'intensity_method',
+          'frequency_per_week', 'intervention_weeks', 'session_duration_seconds',
+        ]) {
+          final value = item[key];
+          if (value != null && value.toString().trim().isNotEmpty) {
+            reported.add('${doseFieldLabel(key)}: $value');
+          } else if ([
+            'sets', 'reps', 'work_seconds', 'rest_between_reps_seconds',
+            'rest_between_sets_seconds', 'intensity_value', 'intensity_method',
+          ].contains(key)) {
+            unreported.add(doseFieldLabel(key));
+          }
+        }
+        return [
+          if (reported.isNotEmpty) 'المذكور في الدراسة: ${reported.join('، ')}.',
+          if (unreported.isNotEmpty) 'لم تذكر الدراسة: ${unreported.join('، ')}.',
+          if ((item['limitations']?.toString().trim().isNotEmpty ?? false))
+            'حدود المصدر: ${item['limitations']}.',
+        ].join(' ');
+      }).where((value) => value.isNotEmpty).join(' ');
       final evidenceNote = eligibleEvidence.isEmpty
-          ? 'لا توجد جرعة منشورة مطابقة ومجازة يمكن الاستناد إليها لهذا اللاعب. السجلات المرتبطة: ${evidenceAssessment['linked_record_count']}؛ المستبعدة: ${excludedEvidence.length}. أسباب الاستبعاد: ${exclusionReasons.isEmpty ? 'لا توجد سجلات مرتبطة' : exclusionReasons}. لا تُنقل جرعة دراسة تلقائيًا.'
-          : 'اجتاز ${eligibleEvidence.length} سجل مباشر فحص السياق والمراجعة: $matchedSources. هذا لا يجعله وصفة جاهزة؛ يلزم فحص تفاصيل المصدر وحدود التطبيق واعتماد المدرب.';
+          ? 'لا توجد جرعة منشورة مباشرة اجتازت مراجعة المصدر واعتماد المدرب ومطابقة السياق لهذا اللاعب. السجلات المرتبطة: ${evidenceAssessment['linked_record_count']}؛ المستبعدة: ${excludedEvidence.length}. أسباب الاستبعاد: ${exclusionReasons.isEmpty ? 'لا توجد سجلات مرتبطة' : exclusionReasons}. الجرعة أدناه مقترح آلي تصنيفي، وليست جرعة مثبتة أو منقولة من دراسة.'
+          : 'اجتاز ${eligibleEvidence.length} سجل بروتوكول مباشر فحص السياق والمراجعة: $matchedSources. المطابقة لا تعني أن الدراسة ذكرت جميع عناصر الجرعة ولا تجعل البروتوكول وصفة جاهزة. $directProtocolDetails وتظل الجرعة المعروضة أدناه مقترحًا آليًا مستقلًا؛ لا تُنقل جرعة الدراسة تلقائيًا، ويُراجع المدرب مدى ملاءمتها.';
       final fields = [
         'sets',
         'reps',

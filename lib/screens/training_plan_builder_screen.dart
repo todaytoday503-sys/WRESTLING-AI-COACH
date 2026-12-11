@@ -1754,6 +1754,13 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               ],
               onChanged: _busy ? null : (value) => setState(() => _guidedPattern = value ?? _guidedPattern),
             ),
+            const Padding(
+              padding: EdgeInsetsDirectional.only(start: 4, end: 4, top: 6),
+              child: Text(
+                'النسبة تعني: العدد الأول لوحدات الحمل المتوسط/الأقل، والثاني لوحدات الحمل المرتفع/الأقصى. يوزع النظام النمط داخل أسبوع التدريب؛ وإذا كان عدد الوحدات لا يسمح بالفصل بين كل الوحدات المرتفعة فسيظهر تحذير للمراجعة. في المرحلة الانتقالية تُقدّم أولوية الحمل الخفيف والاستشفاء.',
+                style: TextStyle(fontSize: 12, color: Colors.blueGrey),
+              ),
+            ),
           ],
           Card(
             child: Padding(

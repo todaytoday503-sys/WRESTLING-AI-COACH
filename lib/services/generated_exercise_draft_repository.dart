@@ -31,6 +31,19 @@ class GeneratedExerciseDraftRepository {
         updated_at TEXT NOT NULL
       )
     ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS generated_draft_session_links(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        draft_id INTEGER NOT NULL,
+        session_id INTEGER NOT NULL,
+        section TEXT NOT NULL CHECK(section IN ('الإحماء','الجزء الرئيسي','التهدئة')),
+        created_at TEXT NOT NULL,
+        UNIQUE(draft_id, session_id),
+        FOREIGN KEY(draft_id) REFERENCES generated_exercise_drafts(id) ON DELETE CASCADE,
+        FOREIGN KEY(session_id) REFERENCES training_sessions(id) ON DELETE CASCADE
+      )
+    ''');
     return db;
   }
 
@@ -84,6 +97,74 @@ class GeneratedExerciseDraftRepository {
       }
       return result;
     }).toList();
+  }
+
+
+  Future<List<Map<String, Object?>>> getApprovedDrafts() async {
+    final db = await _database();
+    return db.query(
+      'generated_exercise_drafts',
+      where: "scientific_review_status = 'approved' AND coach_approval_status = 'approved'",
+      orderBy: 'updated_at DESC, id DESC',
+    );
+  }
+
+  Future<int> attachApprovedDraft({
+    required int draftId,
+    required int sessionId,
+    required String section,
+  }) async {
+    if (!{'الإحماء', 'الجزء الرئيسي', 'التهدئة'}.contains(section)) {
+      throw ArgumentError('جزء الوحدة غير صالح.');
+    }
+    final db = await _database();
+    final rows = await db.query(
+      'generated_exercise_drafts',
+      columns: ['scientific_review_status', 'coach_approval_status'],
+      where: 'id = ?',
+      whereArgs: [draftId],
+      limit: 1,
+    );
+    if (rows.isEmpty ||
+        rows.single['scientific_review_status'] != 'approved' ||
+        rows.single['coach_approval_status'] != 'approved') {
+      throw StateError('لا يمكن ربط التدريب بالوحدة قبل اجتياز المراجعة العلمية واعتماد المدرب.');
+    }
+    return db.insert('generated_draft_session_links', {
+      'draft_id': draftId,
+      'session_id': sessionId,
+      'section': section,
+      'created_at': DateTime.now().toIso8601String(),
+    });
+  }
+
+  Future<List<Map<String, Object?>>> getSessionDraftLinks(int sessionId) async {
+    final db = await _database();
+    final rows = await db.rawQuery('''
+      SELECT l.id AS link_id, l.section, l.created_at AS linked_at,
+             d.id AS draft_id, d.name, d.payload_json,
+             d.scientific_review_status, d.coach_approval_status
+      FROM generated_draft_session_links l
+      JOIN generated_exercise_drafts d ON d.id = l.draft_id
+      WHERE l.session_id = ?
+      ORDER BY l.id
+    ''', [sessionId]);
+    return rows.map((row) {
+      final result = Map<String, Object?>.from(row);
+      try {
+        result['exercise'] = Map<String, Object?>.from(
+          jsonDecode(row['payload_json']?.toString() ?? '{}') as Map,
+        );
+      } catch (_) {
+        result['exercise'] = <String, Object?>{};
+      }
+      return result;
+    }).toList();
+  }
+
+  Future<void> removeSessionDraftLink(int linkId) async {
+    final db = await _database();
+    await db.delete('generated_draft_session_links', where: 'id = ?', whereArgs: [linkId]);
   }
 
   Future<void> updateReview({

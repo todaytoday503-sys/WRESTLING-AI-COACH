@@ -23,13 +23,19 @@ void main() {
         "SELECT COUNT(*) FROM exercise_library WHERE COALESCE(catalog_key, '') NOT LIKE 'WAC-GEN-DRAFT-%'",
       ),
     )!;
+    final generatedCountBefore = sqflite.Sqflite.firstIntValue(
+      await db.rawQuery(
+        "SELECT COUNT(*) FROM exercise_library WHERE catalog_key LIKE 'WAC-GEN-DRAFT-%'",
+      ),
+    )!;
+    final testRun = DateTime.now().microsecondsSinceEpoch;
 
     Future<Map<String, Object?>> createDraft(String suffix) async {
       final proposal = GeneratedExerciseProposalEngine.generateForMissingSelection(
         category: 'مهارات فنية',
-        purpose: 'مهمة تحقق تكاملية $suffix',
-        targetCapacity: 'هدف تحقق تكاملي $suffix',
-        objective: 'اختبار اعتماد المسودة $suffix',
+        purpose: 'مهمة تحقق تكاملية $testRun $suffix',
+        targetCapacity: 'هدف تحقق تكاملي $testRun $suffix',
+        objective: 'اختبار اعتماد المسودة $testRun $suffix',
         ageGroup: 'ناشئين',
         experienceLevel: 'متوسط',
         wrestlingStyle: 'حرة',
@@ -70,7 +76,7 @@ void main() {
     final scientificOnly = await createDraft('علمي');
     final scientificOnlyId = scientificOnly['id'] as int;
     await approveScientific(scientificOnlyId);
-    expect(await generatedCatalogCount(), 0);
+    expect(await generatedCatalogCount(), generatedCountBefore);
     await expectLater(
       repository.promoteApprovedDraftToLibrary(scientificOnlyId),
       throwsStateError,
@@ -80,7 +86,7 @@ void main() {
     final coachOnly = await createDraft('مدرب');
     final coachOnlyId = coachOnly['id'] as int;
     await approveCoach(coachOnlyId);
-    expect(await generatedCatalogCount(), 0);
+    expect(await generatedCatalogCount(), generatedCountBefore);
     await expectLater(
       repository.promoteApprovedDraftToLibrary(coachOnlyId),
       throwsStateError,
@@ -90,7 +96,7 @@ void main() {
     final fullyApproved = await createDraft('اعتماد مزدوج');
     final fullyApprovedId = fullyApproved['id'] as int;
     await approveCoach(fullyApprovedId);
-    expect(await generatedCatalogCount(), 0);
+    expect(await generatedCatalogCount(), generatedCountBefore);
     await approveScientific(fullyApprovedId);
 
     final promotedRows = await db.query(
@@ -132,7 +138,7 @@ void main() {
       ),
       throwsStateError,
     );
-    expect(await generatedCatalogCount(), 1);
+    expect(await generatedCatalogCount(), generatedCountBefore + 1);
     final stillApproved = await db.query(
       'exercise_library',
       columns: ['review_status'],

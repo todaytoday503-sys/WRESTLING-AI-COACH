@@ -59,7 +59,8 @@ void main() {
         },
       );
       expect(result.mayAutoGenerate, isTrue);
-      expect(result.status, 'approved_conditional');
+      expect(result.status, 'auto_eligible_conditional');
+      expect(result.reasons.join(' '), contains('المراجعة اليدوية اختيارية'));
     });
 
     test('blocks a freestyle-only exercise for Greco-Roman selection', () {

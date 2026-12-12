@@ -58,6 +58,17 @@ Progress only while quality and safety are maintained. Regress by simplifying cu
 - Woods et al. (2022), DOI 10.3389/fspor.2022.957086: broader sport-practice review supports manipulating player, task and environmental constraints to create representative problems and appropriately scaled challenge; not a wrestling-specific numeric dose.
 - Wrestling Canada Lutte (2015) LTAD manual discusses decision training and game-based practice as practitioner guidance, not a controlled dose trial.
 
+## Implementation update — 2026-12-13
+The task-execution capture path has been extended additively (database schema v48) to record the following only when observed or measured:
+- task openness (closed, semi-open, open);
+- cue source and measured response latency in milliseconds;
+- situational bout type (positional, constrained, situational, full bout);
+- partner compatibility notes (weight, experience, style);
+- coach-rated competitive pressure on a 1–5 descriptive scale;
+- tactical objective for the scenario or bout.
+
+These fields are nullable and do not create a numeric training dose. Response latency is not inferred when it has not been measured. Competitive pressure is a coach observation, not a physiological intensity metric. The existing technical attempts, tactical decision opportunities, and live-bout duration/count/recovery fields remain distinct. Database migration and validation tests were added; CI verification is required before treating the change as build-complete.
+
 ## Proposed nullable metadata additions
 Add only applicable fields to existing records:
 - `dose_model`: technical_skill | tactical_scenario | live_wrestling | mixed

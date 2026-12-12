@@ -24,7 +24,7 @@ void main() {
     final evidenceCount = sqflite.Sqflite.firstIntValue(
       await db.rawQuery('SELECT COUNT(*) FROM exercise_dose_evidence'),
     );
-    expect(evidenceCount, 41); // 9 exact Wrestling+ exercise links + 1 program-level record; uncertain matches stay unlinked.
+    expect(evidenceCount, 64); // 41 population-stratified source records + 23 separately classified youth-dose inference records.
 
     final sourceCount = sqflite.Sqflite.firstIntValue(
       await db.rawQuery('SELECT COUNT(*) FROM exercise_evidence_sources'),

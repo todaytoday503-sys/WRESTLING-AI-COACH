@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../services/generated_exercise_draft_repository.dart';
 import '../models/athlete.dart';
 import '../services/individual_exercise_dose_planner.dart';
+import '../services/exercise_execution_task_classifier.dart';
 import '../database/app_database.dart';
 import 'training_plan_builder_screen.dart';
 import '../widgets/training_compatibility_panel.dart';
@@ -1032,21 +1033,8 @@ class _TrainingScreenState extends State<TrainingScreen> {
   }
 
 
-  String? _executionTaskType(Map<String, Object?> exercise) {
-    // Classification is anchored to the library's explicit category. A populated
-    // technical_focus or a word in free-text notes must not turn a physical drill
-    // into a technical task.
-    final category = (exercise['category'] ?? '').toString().trim();
-    final name = (exercise['exercise_name'] ?? '').toString();
-    final situation = (exercise['wrestling_situation'] ?? '').toString();
-    if (category == 'مهارات فنية') return 'technical_skill';
-    if (category == 'تدريبات تكتيكية') {
-      final liveBout = RegExp(r'منازلة\s+(مفتوحة|حرة\s+مفتوحة)|منازلة\s+فعلية\s+مفتوحة|نزال\s+حي|مباراة\s+فعلية|live wrestling', caseSensitive: false)
-          .hasMatch('$name $situation');
-      return liveBout ? 'live_wrestling' : 'tactical_scenario';
-    }
-    return null;
-  }
+  String? _executionTaskType(Map<String, Object?> exercise) =>
+      ExerciseExecutionTaskClassifier.classify(exercise);
 
   String _taskTypeLabel(String type) {
     switch (type) {

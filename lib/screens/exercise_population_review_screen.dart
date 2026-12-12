@@ -444,13 +444,3 @@ class _ExercisePopulationReviewScreenState
     );
   }
 }
-        _message('تم حفظ نتيجة المراجعة العلمية وتسجيلها في السجل.');
-        _refresh();
-      } catch (error) {
-        _message(error.toString());
-      }
-    }
-    reviewer.dispose();
-    locator.dispose();
-    notes.dispose();
-  }

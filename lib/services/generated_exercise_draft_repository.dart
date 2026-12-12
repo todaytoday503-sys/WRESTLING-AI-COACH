@@ -32,6 +32,16 @@ class GeneratedExerciseDraftRepository {
       )
     ''');
 
+    final draftColumns = await db.rawQuery("PRAGMA table_info(generated_exercise_drafts)");
+    final draftColumnNames = draftColumns.map((row) => row['name']?.toString()).toSet();
+    if (!draftColumnNames.contains('generation_fingerprint')) {
+      await db.execute('ALTER TABLE generated_exercise_drafts ADD COLUMN generation_fingerprint TEXT');
+    }
+    await db.execute('''
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_generated_draft_fingerprint
+      ON generated_exercise_drafts(generation_fingerprint)
+      WHERE generation_fingerprint IS NOT NULL AND generation_fingerprint != ''
+    ''');
     await db.execute('''
       CREATE TABLE IF NOT EXISTS generated_draft_session_links(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -91,7 +101,13 @@ class GeneratedExerciseDraftRepository {
     }
     final db = await _database();
     final now = DateTime.now().toIso8601String();
-    return db.insert('generated_exercise_drafts', {
+    final fingerprintParts = [
+      exercise['category'], exercise['target_capacities'], exercise['age_group'],
+      exercise['wrestling_style'], exercise['training_level'], exercise['task_description'],
+    ].map((value) => (value?.toString() ?? '').trim().toLowerCase()).join('|');
+    final fingerprint = base64Url.encode(utf8.encode(fingerprintParts));
+    await db.insert('generated_exercise_drafts', {
+      'generation_fingerprint': fingerprint,
       'name': exercise['name']?.toString() ?? 'تدريب مولّد',
       'age_group': exercise['age_group'],
       'wrestling_style': exercise['wrestling_style'],
@@ -101,7 +117,11 @@ class GeneratedExerciseDraftRepository {
       'coach_approval_status': 'pending',
       'created_at': now,
       'updated_at': now,
-    });
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    final rows = await db.query('generated_exercise_drafts', columns: ['id'],
+      where: 'generation_fingerprint = ?', whereArgs: [fingerprint], limit: 1);
+    if (rows.isEmpty) throw StateError('تعذر حفظ أو استرجاع مسودة التدريب المولّد.');
+    return rows.single['id'] as int;
   }
 
   Future<List<Map<String, Object?>>> getDrafts({

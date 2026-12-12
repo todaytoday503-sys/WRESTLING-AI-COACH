@@ -327,6 +327,9 @@ void main() {
       expect(dose['reps_count'], isNull);
       expect(dose['task_attempts_planned'], isNull);
       expect(dose['task_successful_attempts'], isNull);
+      expect(dose['task_quality_criteria'], isNull);
+      expect(dose['task_partner_resistance'], isNull);
+      expect(dose['task_variability'], isNull);
       expect(dose['reps'].toString(), contains('لا يُفترض عدد محاولات مسبق'));
       expect(dose['task_dose_note'].toString(), contains('جودة التنفيذ'));
       expect(WrestlingLoadDosageEngine.totalSeconds(dose), 120);
@@ -346,6 +349,8 @@ void main() {
       expect(dose['reps_count'], isNull);
       expect(dose['task_decision_opportunities'], isNull);
       expect(dose['task_appropriate_decisions'], isNull);
+      expect(dose['task_constraints'], isNull);
+      expect(dose['task_feedback_frequency'], isNull);
       expect(dose['task_dose_note'].toString(), contains('فرص اتخاذ القرار'));
       expect(WrestlingLoadDosageEngine.totalSeconds(dose), 120);
     });
@@ -363,6 +368,9 @@ void main() {
       expect(dose!['dose_model'], 'live_wrestling');
       expect(dose['reps_count'], isNull);
       expect(dose['task_dose_note'].toString(), contains('زمنها والراحة'));
+      expect(dose['live_bout_duration_seconds'], isNull);
+      expect(dose['live_bout_count'], isNull);
+      expect(dose['live_bout_recovery_seconds'], isNull);
       expect(WrestlingLoadDosageEngine.totalSeconds(dose), 120);
     });
 

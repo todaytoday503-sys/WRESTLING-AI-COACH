@@ -2048,8 +2048,8 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           content: Text(
             'تم إنشاء البرنامج «${_name.text.trim()}» مع $createdUnits وحدة تدريبية.\n'
             'التدريبات المرتبطة من مكتبة المصارعة: $attachedExercises.\n'
-            'التدريبات المتاحة للتوليد بعد فحص الملاءمة والسلامة: ${eligibleExercises.length}.\\n'
-            'لا يلزم اعتماد يدوي لكل تدريب؛ ويمكن للمدرب مراجعة أي تدريب من المكتبة وقت الحاجة.\\n'
+            'التدريبات المتاحة للتوليد بعد فحص الملاءمة والسلامة: ${eligibleExercises.length}.\n'
+            'لا يلزم اعتماد يدوي لكل تدريب؛ ويمكن للمدرب مراجعة أي تدريب من المكتبة وقت الحاجة.\n'
             'القواعد العلمية المعتمدة المتاحة: ${rules.length}.\n'
             'عناصر التطوير النشطة المطابقة للفئة والأسلوب: ${applicableCapacities.length}.\n'
             '$methodologyNote\n$weeklyMethodologyNote\n$timingNote\n$unitMethodologyNote\n\n'

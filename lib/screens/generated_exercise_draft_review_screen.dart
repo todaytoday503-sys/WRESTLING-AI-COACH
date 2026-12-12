@@ -227,6 +227,53 @@ class _GeneratedExerciseDraftReviewScreenState
         side: BorderSide(color: _statusColor(status).withOpacity(0.4)),
       );
 
+  Future<void> _retryPromotion(int draftId) async {
+    try {
+      final exerciseId = await _repository.promoteApprovedDraftToLibrary(draftId);
+      if (!mounted) return;
+      setState(_reload);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تمت الإضافة إلى المكتبة بالمعرّف: $exerciseId')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تعذرت الإضافة إلى المكتبة: $error')),
+      );
+    }
+  }
+
+  Widget _reviewHistory(int draftId) => FutureBuilder<List<Map<String, Object?>>>(
+        future: _repository.getReviewHistory(draftId),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const Padding(
+              padding: EdgeInsets.all(8),
+              child: LinearProgressIndicator(),
+            );
+          }
+          if (snapshot.hasError) {
+            return Text('تعذر تحميل سجل المراجعة: ${snapshot.error}');
+          }
+          final history = snapshot.data ?? const [];
+          if (history.isEmpty) return const Text('لم تُسجل مراجعات بعد.');
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: history.map((entry) => ListTile(
+              dense: true,
+              title: Text(
+                '${entry['review_stage'] == 'scientific' ? 'مراجعة علمية' : 'اعتماد المدرب'} — ${_statusLabel(entry['new_status'])}',
+                textAlign: TextAlign.right,
+              ),
+              subtitle: Text(
+                '${_value(entry['reviewer_name'])} • ${_value(entry['reviewed_at'])}\\n${_value(entry['rationale'])}',
+                textAlign: TextAlign.right,
+              ),
+            )).toList(),
+          );
+        },
+      );
+
   Widget _draftCard(Map<String, Object?> draft) {
     final exercise = draft['exercise'] is Map
         ? Map<String, Object?>.from(draft['exercise'] as Map)
@@ -268,6 +315,22 @@ class _GeneratedExerciseDraftReviewScreenState
                 textAlign: TextAlign.right,
                 style: const TextStyle(color: Colors.green),
               ),
+            if (!promoted &&
+                draft['scientific_review_status'] == 'approved' &&
+                draft['coach_approval_status'] == 'approved')
+              Align(
+                alignment: Alignment.centerRight,
+                child: OutlinedButton.icon(
+                  onPressed: () => _retryPromotion((id as num).toInt()),
+                  icon: const Icon(Icons.library_add_check),
+                  label: const Text('إعادة محاولة الإضافة إلى المكتبة'),
+                ),
+              ),
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: const Text('سجل المراجعة والقرارات'),
+              children: [_reviewHistory((id as num).toInt())],
+            ),
             const SizedBox(height: 8),
             Wrap(
               alignment: WrapAlignment.end,

@@ -5,7 +5,7 @@ void main() {
   group('ExercisePopulationAdaptationEngine', () {
     final baseExercise = <String, Object?>{
       'catalog_key': 'WAC-EX-001',
-      'wrestling_style': 'كلا الأسلوبين',
+      'wrestling_style': 'كلاهما',
     };
 
     test('does not let dose reduction bypass a not-recommended exercise', () {

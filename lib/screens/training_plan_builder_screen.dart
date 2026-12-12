@@ -872,7 +872,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       );
       final suitabilityByExerciseId = <int, Map<String, Object?>>{
         for (final row in populationRows)
-          if (row['exercise_id'] is int) row['exercise_id'] as int: row,
+          if (row['exercise_id'] is int) (row['exercise_id'] as int): row,
       };
       final suitableExercises = <Map<String, Object?>>[];
       var missingPopulationSuitabilityCount = 0;

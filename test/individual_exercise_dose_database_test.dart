@@ -15,6 +15,36 @@ void main() {
     // race their fixtures and make evidence links disappear mid-test.
   });
 
+  test('task execution context columns are available after the additive database migration', () async {
+    final db = await AppDatabase.instance.database;
+    final columns = (await db.rawQuery('PRAGMA table_info(session_task_execution_records)'))
+        .map((row) => row['name']?.toString())
+        .toSet();
+    expect(columns, containsAll([
+      'task_openness',
+      'cue_source',
+      'response_latency_ms',
+      'bout_type',
+      'partner_compatibility',
+      'competitive_pressure_rating',
+      'tactical_objective',
+    ]));
+  });
+
+  test('competitive pressure validation rejects values outside the observed 1–5 scale', () async {
+    final appDb = AppDatabase.instance;
+    await expectLater(
+      appDb.saveTaskExecutionRecord(
+        sessionId: -1,
+        sessionExerciseId: -1,
+        athleteId: -1,
+        taskType: 'live_wrestling',
+        competitivePressureRating: 6,
+      ),
+      throwsArgumentError,
+    );
+  });
+
   test('individual doses follow the current athlete assignment without changing shared dose', () async {
     final appDb = AppDatabase.instance;
     final db = await appDb.database;

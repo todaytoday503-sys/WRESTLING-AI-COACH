@@ -13,6 +13,7 @@ import 'training_load_screen.dart';
 import 'athlete_response_screen.dart';
 import 'training_monitoring_screen.dart';
 import 'exercise_library_screen.dart';
+import 'exercise_population_review_screen.dart';
 import 'reference_library_screen.dart';
 import 'knowledge_base_screen.dart';
 import 'athlete_assessment_screen.dart';
@@ -22,6 +23,7 @@ import 'methodology_templates_screen.dart';
 import 'training_capacity_catalog_screen.dart';
 import 'test_catalog_screen.dart';
 import 'test_capacity_mapping_screen.dart';
+import 'test_exercise_suggestions_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -142,6 +144,7 @@ class HomeScreen extends StatelessWidget {
               _NavItem('تقييم المهارات الفنية', 'تقييم الهجوم والدفاع والمهارات', Icons.sports_martial_arts, () => _open(context, const SkillsScreen())),
               _NavItem('إدارة عناصر التطوير', 'عناصر اللياقة والمهارات والقدرات', Icons.tune, () => _open(context, const TrainingCapacityCatalogScreen())),
               _NavItem('ربط الاختبارات بعناصر التطوير', 'توثيق الصلات العلمية', Icons.hub, () => _open(context, const TestCapacityMappingScreen())),
+              _NavItem('اقتراحات التدريبات من الاختبارات', 'مراجعة الارتباطات المقترحة قبل استخدامها', Icons.fact_check_outlined, () => _open(context, const TestExerciseSuggestionsScreen())),
             ],
           ),
           _FeatureGroup(
@@ -151,6 +154,7 @@ class HomeScreen extends StatelessWidget {
             items: [
               _NavItem('البرامج والوحدات التدريبية', 'إنشاء البرامج وتخطيط الوحدات', Icons.calendar_month, () => _open(context, const TrainingScreen())),
               _NavItem('مكتبة التدريبات', 'تنظيم التدريبات ومراجعتها', Icons.library_books, () => _open(context, const ExerciseLibraryScreen())),
+              _NavItem('مراجعة الملاءمة العمرية', 'مراجعة علمية ثم اعتماد المدرب لكل فئة', Icons.fact_check_outlined, () => _open(context, const ExercisePopulationReviewScreen())),
               _NavItem('النماذج التطبيقية والتجريبية', 'محاكاة برنامج ووحدة وتوزيع زمني', Icons.science, () => _open(context, const DemoTrainingModelsScreen())),
               _NavItem('نماذج المنهجية التدريبية', 'إدارة واعتماد نماذج البرامج والوحدات', Icons.account_tree, () => _open(context, const MethodologyTemplatesScreen())),
             ],

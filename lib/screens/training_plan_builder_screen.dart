@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../services/exercise_population_adaptation_engine.dart';
 
 import 'package:flutter/material.dart';
 import '../database/app_database.dart';
@@ -7,10 +8,14 @@ import '../services/development_target_evidence.dart';
 import '../services/individual_exercise_assignment_planner.dart';
 import '../services/wrestling_exercise_selection_engine.dart';
 import '../services/wrestling_load_dosage_engine.dart';
+import '../services/individual_exercise_dose_planner.dart';
 import '../services/training_section_time_allocator.dart';
 import '../services/training_intensity_pattern.dart';
 import '../services/training_unit_load_analyzer.dart';
 import '../services/training_unit_load_compatibility.dart';
+import '../services/generated_exercise_proposal_engine.dart';
+import '../services/generated_exercise_draft_repository.dart';
+import '../services/training_weekly_load_analyzer.dart';
 
 /// Creates an editable draft schedule from coach-selected constraints.
 /// The full age/style-matched library is searched; evidence and unknown dose fields are preserved.
@@ -727,7 +732,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                             items: const [
                               'أقصى', 'أقل من الأقصى', 'متوسط', 'خفيف', 'راحة إيجابية',
                             ].where((value) => value != 'أقصى' ||
-                                ((['ناشئين', 'المتقدمين'].contains(_ageGroup)) &&
+                                ((_ageGroup == 'ناشئين') &&
                                  _athletes.where((a) => a.id != null && _selectedAthleteIds.contains(a.id)).isNotEmpty &&
                                  _athletes.where((a) => a.id != null && _selectedAthleteIds.contains(a.id)).every((a) => a.trainingLevel == 'متقدم') &&
                                  week >= (totalWeeks * 2 / 3).ceil()) || pattern[day] == 'أقصى').map((value) => DropdownMenuItem(
@@ -792,6 +797,354 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
     ) ?? false;
   }
 
+
+  Future<void> _createGeneratedExerciseDraft() async {
+    final name = TextEditingController();
+    final objective = TextEditingController();
+    final target = TextEditingController();
+    final task = TextEditingController();
+    final equipment = TextEditingController(text: 'بدون أدوات');
+    final duration = TextEditingController(text: '60');
+    String category = 'مهارات فنية';
+    String level = 'متوسط';
+    bool partnerAvailable = true;
+    bool painReported = false;
+    GeneratedExerciseProposal? proposal;
+    bool saving = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, refresh) => AlertDialog(
+          title: const Text('إنشاء تدريب غير موجود بالمكتبة'),
+          content: SizedBox(
+            width: 560,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'يبحث التطبيق في المكتبة أولًا. هذه الشاشة تنشئ مسودة مستقلة عند عدم وجود تدريب مناسب؛ ولا تضيفها إلى المكتبة المعتمدة.',
+                    style: TextStyle(fontSize: 12, color: Colors.blueGrey),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(controller: name, decoration: const InputDecoration(labelText: 'اسم التدريب (اختياري)')),
+                  TextField(controller: objective, decoration: const InputDecoration(labelText: 'الهدف التدريبي *')),
+                  DropdownButtonFormField<String>(
+                    value: category,
+                    decoration: const InputDecoration(labelText: 'تصنيف التدريب *'),
+                    items: const ['مهارات فنية','تدريبات تكتيكية','تدريبات وظيفية','قدرات بدنية عامة','قدرات بدنية خاصة','استشفاء ووقاية']
+                      .map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+                    onChanged: (v) => refresh(() { category = v ?? category; proposal = null; }),
+                  ),
+                  TextField(controller: target, decoration: const InputDecoration(labelText: 'القدرة أو المهارة المستهدفة *')),
+                  TextField(controller: task, maxLines: 3, decoration: const InputDecoration(labelText: 'وصف المهمة الحركية بالتفصيل *')),
+                  DropdownButtonFormField<String>(
+                    value: level,
+                    decoration: const InputDecoration(labelText: 'مستوى الخبرة'),
+                    items: const ['مبتدئ','متوسط','متقدم'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+                    onChanged: (v) => refresh(() { level = v ?? level; proposal = null; }),
+                  ),
+                  TextField(controller: equipment, decoration: const InputDecoration(labelText: 'الأدوات المتاحة')),
+                  TextField(controller: duration, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الزمن المخصص للمهمة بالثواني *')),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('يتطلب توفر شريك'),
+                    value: partnerAvailable,
+                    onChanged: (v) => refresh(() { partnerAvailable = v; proposal = null; }),
+                  ),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('يوجد ألم أو إصابة مُبلغ عنها'),
+                    value: painReported,
+                    onChanged: (v) => refresh(() { painReported = v == true; proposal = null; }),
+                  ),
+                  const SizedBox(height: 8),
+                  if (proposal != null) ...[
+                    const Divider(),
+                    Text(
+                      proposal!.status == 'generated_draft'
+                        ? 'تدريب مولّد بالذكاء الاصطناعي — مسودة تحتاج مراجعة'
+                        : proposal!.status == 'safety_review_required'
+                          ? 'يلزم تقييم السلامة قبل إنشاء التدريب'
+                          : proposal!.status == 'library_match_found'
+                            ? 'عُثر على تدريب قريب في المكتبة؛ لا تنشئ نسخة مكررة'
+                            : 'استكمل البيانات التالية',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    if (proposal!.missingInformation.isNotEmpty)
+                      ...proposal!.missingInformation.map((v) => Text('• $v', style: const TextStyle(color: Colors.deepOrange))),
+                    if (proposal!.warnings.isNotEmpty)
+                      ...proposal!.warnings.map((v) => Text('• $v', style: const TextStyle(fontSize: 12))),
+                    if (proposal!.isReadyForCoachReview) ...[
+                      const SizedBox(height: 6),
+                      Text('الاسم: ${proposal!.exercise!['name']}'),
+                      Text('الدليل: مقترح تجريبي غير مثبت — الجرعة غير محددة علميًا.'),
+                      const Text('المراجعة العلمية: معلقة • اعتماد المدرب: معلق • غير مضافة للمكتبة.',
+                        style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
+                    ],
+                  ],
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: saving ? null : () => Navigator.pop(dialogContext), child: const Text('إغلاق')),
+            OutlinedButton(
+              onPressed: saving ? null : () async {
+                final targetText = target.text.trim().toLowerCase();
+                if (targetText.isNotEmpty) {
+                  final library = await AppDatabase.instance.getExerciseLibrary(approvedOnly: false);
+                  final matches = library.where((exercise) {
+                    final categoryMatches = exercise['category']?.toString() == category;
+                    final style = exercise['wrestling_style']?.toString() ?? 'كلاهما';
+                    final styleMatches = style == 'كلاهما' || style == 'حرة ورومانية' || style == _style;
+                    final age = exercise['age_group']?.toString() ?? 'براعم وناشئون';
+                    final ageMatches = age == 'براعم وناشئون' || age == _ageGroup;
+                    final searchable = [
+                      exercise['exercise_name'], exercise['target_capacities'],
+                      exercise['description'], exercise['technical_focus'],
+                      exercise['wrestling_situation'],
+                    ].whereType<Object>().join(' ').toLowerCase();
+                    return categoryMatches && styleMatches && ageMatches &&
+                        searchable.contains(targetText);
+                  }).toList();
+                  if (matches.isNotEmpty) {
+                    refresh(() => proposal = GeneratedExerciseProposal(
+                      status: 'library_match_found',
+                      exercise: null,
+                      missingInformation: const [],
+                      warnings: matches.take(5).map((item) =>
+                        'تدريب موجود بالمكتبة: ${item['exercise_name']} — حالة المراجعة: ${item['review_status'] ?? 'غير محددة'}. راجع السجل الموجود بدل إنشاء نسخة مكررة.'
+                      ).toList(),
+                    ));
+                    return;
+                  }
+                }
+                final result = GeneratedExerciseProposalEngine.generate(
+                  GeneratedExerciseRequest(
+                    name: name.text,
+                    objective: objective.text,
+                    category: category,
+                    targetCapacity: target.text,
+                    ageGroup: _ageGroup,
+                    experienceLevel: level,
+                    wrestlingStyle: _style,
+                    taskDescription: task.text,
+                    availableEquipment: equipment.text,
+                    partnerAvailable: partnerAvailable,
+                    painOrInjuryReported: painReported,
+                    allocatedSeconds: int.tryParse(duration.text.trim()) ?? 0,
+                  ),
+                );
+                refresh(() => proposal = result);
+              },
+              child: const Text('ابحث في المكتبة ثم أنشئ المسودة عند عدم وجود تطابق'),
+            ),
+            if (proposal?.isReadyForCoachReview == true)
+              FilledButton(
+                onPressed: saving ? null : () async {
+                  refresh(() => saving = true);
+                  try {
+                    await GeneratedExerciseDraftRepository.instance.saveDraft(proposal!.exercise!);
+                    if (!mounted) return;
+                    Navigator.pop(dialogContext);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('حُفظت المسودة منفصلة عن مكتبة التدريبات، وبقيت المراجعتان معلقتين.')),
+                    );
+                    await _showGeneratedExerciseDrafts();
+                  } catch (error) {
+                    refresh(() => saving = false);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('تعذر حفظ المسودة: $error')),
+                    );
+                  }
+                },
+                child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ المسودة'),
+              ),
+          ],
+        ),
+      ),
+    );
+    name.dispose();
+    objective.dispose();
+    target.dispose();
+    task.dispose();
+    equipment.dispose();
+    duration.dispose();
+  }
+
+  Future<void> _showGeneratedExerciseDrafts() async {
+    List<Map<String, Object?>> drafts = await GeneratedExerciseDraftRepository.instance.getDrafts(
+      ageGroup: _ageGroup,
+      wrestlingStyle: _style,
+    );
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, refresh) => AlertDialog(
+          title: const Text('مسودات التدريبات المولّدة'),
+          content: SizedBox(
+            width: 560,
+            height: 460,
+            child: drafts.isEmpty
+              ? const Center(child: Text('لا توجد مسودات مولّدة لهذه الفئة وهذا الأسلوب.'))
+              : ListView.separated(
+                  itemCount: drafts.length,
+                  separatorBuilder: (_, __) => const Divider(),
+                  itemBuilder: (context, index) {
+                    final row = drafts[index];
+                    final exercise = row['exercise'] as Map<String, Object?>? ?? {};
+                    final id = row['id'] as int;
+                    final scientific = row['scientific_review_status']?.toString() ?? 'pending';
+                    final coach = row['coach_approval_status']?.toString() ?? 'pending';
+                    String statusText(String value) => value == 'approved' ? 'معتمد' : value == 'rejected' ? 'مرفوض' : 'معلق';
+                    Future<void> collectReview(String reviewType, String decision) async {
+                      final reviewer = TextEditingController();
+                      final rationale = TextEditingController();
+                      final sourceTitle = TextEditingController();
+                      final sourceAuthor = TextEditingController();
+                      final sourceYear = TextEditingController();
+                      final sourcePage = TextEditingController();
+                      final sourceUrl = TextEditingController();
+                      final scientific = reviewType == 'scientific';
+                      final accepted = await showDialog<bool>(
+                        context: context,
+                        builder: (reviewContext) => AlertDialog(
+                          title: Text(scientific
+                            ? 'مراجعة ملاءمة المهمة والسلامة'
+                            : 'اعتماد المدرب'),
+                          content: SizedBox(
+                            width: 520,
+                            child: SingleChildScrollView(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  TextField(
+                                    controller: reviewer,
+                                    decoration: const InputDecoration(labelText: 'اسم المراجع/المدرب *'),
+                                  ),
+                                  TextField(
+                                    controller: rationale,
+                                    minLines: 2,
+                                    maxLines: 4,
+                                    decoration: InputDecoration(
+                                      labelText: decision == 'approved' ? 'مبرر الاعتماد *' : 'سبب الرفض *',
+                                    ),
+                                  ),
+                                  if (scientific) ...[
+                                    const SizedBox(height: 8),
+                                    const Align(
+                                      alignment: Alignment.centerRight,
+                                      child: Text('هذه المراجعة تخص ملاءمة المهمة والسلامة فقط، ولا تعتمد جرعة التدريب.',
+                                        style: TextStyle(fontSize: 12, color: Colors.deepOrange)),
+                                    ),
+                                    TextField(controller: sourceTitle, decoration: const InputDecoration(labelText: 'عنوان المرجع * عند الاعتماد')),
+                                    TextField(controller: sourceAuthor, decoration: const InputDecoration(labelText: 'المؤلف')),
+                                    TextField(
+                                      controller: sourceYear,
+                                      keyboardType: TextInputType.number,
+                                      decoration: const InputDecoration(labelText: 'السنة'),
+                                    ),
+                                    TextField(controller: sourcePage, decoration: const InputDecoration(labelText: 'الصفحة/القسم * عند الاعتماد')),
+                                    TextField(controller: sourceUrl, decoration: const InputDecoration(labelText: 'الرابط/DOI')),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                          actions: [
+                            TextButton(onPressed: () => Navigator.pop(reviewContext, false), child: const Text('إلغاء')),
+                            FilledButton(onPressed: () => Navigator.pop(reviewContext, true), child: const Text('حفظ المراجعة')),
+                          ],
+                        ),
+                      );
+                      if (accepted == true) {
+                        final year = int.tryParse(sourceYear.text.trim());
+                        try {
+                          await GeneratedExerciseDraftRepository.instance.updateReview(
+                            id: id,
+                            reviewType: reviewType,
+                            status: decision,
+                            reviewerName: reviewer.text,
+                            rationale: rationale.text,
+                            sourceTitle: sourceTitle.text,
+                            sourceAuthor: sourceAuthor.text,
+                            sourceYear: year,
+                            sourcePage: sourcePage.text,
+                            sourceUrl: sourceUrl.text,
+                          );
+                          drafts = await GeneratedExerciseDraftRepository.instance.getDrafts(
+                            ageGroup: _ageGroup, wrestlingStyle: _style);
+                          refresh(() {});
+                        } catch (error) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(error.toString())),
+                            );
+                          }
+                        }
+                      }
+                      reviewer.dispose();
+                      rationale.dispose();
+                      sourceTitle.dispose();
+                      sourceAuthor.dispose();
+                      sourceYear.dispose();
+                      sourcePage.dispose();
+                      sourceUrl.dispose();
+                    }
+
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(row['name']?.toString() ?? 'تدريب مولّد', style: const TextStyle(fontWeight: FontWeight.bold)),
+                        Text('${row['age_group']} • ${row['wrestling_style']} • مستوى ${row['experience_level']}'),
+                        Text('مراجعة ملاءمة المهمة والسلامة: ${statusText(scientific)} | اعتماد المدرب: ${statusText(coach)}',
+                          style: const TextStyle(fontSize: 12, color: Colors.blueGrey)),
+                        if ((row['scientific_reviewer_name']?.toString().isNotEmpty ?? false))
+                          Text('المراجع العلمي: ${row['scientific_reviewer_name']} • ${row['scientific_reviewed_at'] ?? ''}',
+                            style: const TextStyle(fontSize: 11)),
+                        if ((row['scientific_source_title']?.toString().isNotEmpty ?? false))
+                          Text('المرجع: ${row['scientific_source_title']} • ${row['scientific_source_page'] ?? 'موضع غير محدد'}',
+                            style: const TextStyle(fontSize: 11)),
+                        Text(exercise['task_description']?.toString() ?? '', style: const TextStyle(fontSize: 12)),
+                        Wrap(
+                          spacing: 6,
+                          children: [
+                            TextButton(
+                              onPressed: () => collectReview('scientific', 'approved'),
+                              child: const Text('مراجعة ملاءمة وسلامة'),
+                            ),
+                            TextButton(
+                              onPressed: () => collectReview('scientific', 'rejected'),
+                              child: const Text('رفض المراجعة العلمية'),
+                            ),
+                            TextButton(
+                              onPressed: () => collectReview('coach', 'approved'),
+                              child: const Text('اعتماد المدرب'),
+                            ),
+                            TextButton(
+                              onPressed: () => collectReview('coach', 'rejected'),
+                              child: const Text('رفض المدرب'),
+                            ),
+                          ],
+                        ),
+                        if (scientific == 'approved' && coach == 'approved')
+                          const Text('اجتازت مراجعة الملاءمة والسلامة واعتماد المدرب؛ الجرعة لا تزال غير معتمدة، والمسودة خارج المكتبة.',
+                            style: TextStyle(fontSize: 11, color: Colors.green)),
+                      ],
+                    );
+                  },
+                ),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إغلاق'))],
+        ),
+      ),
+    );
+  }
+
   Future<void> _generate() async {
     final selectedForLoad = _athletes
         .where((a) => a.id != null && _selectedAthleteIds.contains(a.id))
@@ -799,9 +1152,9 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
     final allSelectedAreAdvanced = selectedForLoad.isNotEmpty &&
         selectedForLoad.every((athlete) => athlete.trainingLevel == 'متقدم');
     if (_higherIntensity == 'أقصى' &&
-        (!['ناشئين', 'المتقدمين'].contains(_ageGroup) || !allSelectedAreAdvanced)) {
+        (_ageGroup != 'ناشئين' || !allSelectedAreAdvanced)) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('لإدراج الحمل الأقصى اختر فئة الناشئين أو المتقدمين، وحدد جميع المصارعين المختارين بمستوى «متقدم» في ملفاتهم، ثم راجع جاهزيتهم قبل الاعتماد.'),
+        content: Text('لإدراج الحمل الأقصى اختر فئة الناشئين، وحدد جميع المصارعين المختارين بمستوى «متقدم» في ملفاتهم، ثم راجع جاهزيتهم قبل الاعتماد.'),
       ));
       return;
     }
@@ -847,9 +1200,9 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
     });
     if ((_intensityMode == 'يدوي' && manualMaximumRequested) ||
         (_intensityMode == 'يدوي' && _manualIntensityOverrides.values.contains('أقصى') &&
-         (!['ناشئين', 'المتقدمين'].contains(_ageGroup) || !allSelectedAreAdvanced))) {
+         (_ageGroup != 'ناشئين' || !allSelectedAreAdvanced))) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('الحمل الأقصى في النمط اليدوي لا يُتاح إلا في الثلث الأخير، لفئة الناشئين أو المتقدمين، وعندما يكون جميع المصارعين المختارين بمستوى متقدم.'),
+        content: Text('الحمل الأقصى في النمط اليدوي لا يُتاح إلا في الثلث الأخير، لفئة الناشئين، وعندما يكون جميع المصارعين المختارين بمستوى متقدم.'),
       ));
       return;
     }
@@ -861,10 +1214,61 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
         wrestlingStyle: _style,
         ageGroup: _ageGroup,
       );
-      // Keep all age/style-matched library drills available to the planner.
-      // Missing situation/focus metadata is surfaced to the coach rather than
-      // silently excluding the exercise and leaving the unit empty.
-      final suitableExercises = exercises;
+      // Load age-specific suitability separately from exercise/source approval.
+      // A not-recommended entry cannot enter the automatic candidate pool,
+      // even if its sets, repetitions or intensity could be reduced.
+      final populationRows = await db.getExercisePopulationSuitability(
+        ageGroup: _ageGroup,
+      );
+      final suitabilityByExerciseId = <int, Map<String, Object?>>{
+        for (final row in populationRows)
+          if (row['exercise_id'] is int) (row['exercise_id'] as int): row,
+      };
+      final suitableExercises = <Map<String, Object?>>[];
+      var missingPopulationSuitabilityCount = 0;
+      var notRecommendedPopulationCount = 0;
+      var awaitingPopulationReviewCount = 0;
+      for (final exercise in exercises) {
+        final exerciseId = exercise['id'];
+        final suitability = exerciseId is int
+            ? suitabilityByExerciseId[exerciseId]
+            : null;
+        if (suitability == null) {
+          missingPopulationSuitabilityCount++;
+          continue;
+        }
+        final populationDecision = ExercisePopulationAdaptationEngine.assess(
+          exercise: exercise,
+          ageGroup: _ageGroup,
+          wrestlingStyle: _style,
+          suitability: suitability,
+        );
+        if (!populationDecision.mayAutoGenerate) {
+          if (populationDecision.status == 'not_recommended') {
+            notRecommendedPopulationCount++;
+          } else {
+            awaitingPopulationReviewCount++;
+          }
+          continue;
+        }
+        suitableExercises.add({
+          ...exercise,
+          '_population_suitability_status': suitability['suitability_status'],
+          '_population_review_status': suitability['review_status'],
+          '_population_coach_approval_status': suitability['coach_approval_status'],
+          '_population_prerequisites': suitability['prerequisites'],
+          '_population_regression': suitability['regression_guidance'],
+          '_population_progression': suitability['progression_guidance'],
+          '_population_review_reasons': populationDecision.reasons.join('؛ '),
+        });
+      }
+      // Routine generation uses the age/style/safety eligibility decision.
+      // Manual coach review of every catalog entry is optional; this does not
+      // promote the evidence class or turn a proposed dose into a proven dose.
+      final eligibleExercises = suitableExercises;
+      if (eligibleExercises.isEmpty) {
+        throw StateError('لا توجد تدريبات اجتازت ضوابط الملاءمة والسلامة للفئة والأسلوب المحددين. المستبعدة لعدم التوصية: $notRecommendedPopulationCount؛ سجلات الملاءمة المفقودة: $missingPopulationSuitabilityCount؛ سجلات الملاءمة غير المكتملة: $awaitingPopulationReviewCount. راجع ضوابط الملاءمة في المكتبة.');
+      }
       final rules = await db.getKnowledgeRules(
         reviewStatus: 'approved',
         ageGroup: _ageGroup,
@@ -1135,6 +1539,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       final weeklyUnitCounts = <int, int>{};
       final weeklyEmptyUnitCounts = <int, int>{};
       final weeklyMissingBlocks = <int, int>{};
+      final weeklyLoadRecords = <int, List<Map<String, Object?>>>{};
       for (var week = 0; week < totalWeeks; week++) {
         final phase = _phaseForWeek(week, phaseWeeks);
         final weekFocus = weeklyFocus.isEmpty ? '' : weeklyFocus[week % weeklyFocus.length];
@@ -1169,7 +1574,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             'مد ساق واحدة مع تلامس باطني القدمين',
           ];
           List<Map<String, Object?>> namedPhaseExercises(List<String> names) {
-            final found = suitableExercises.where((exercise) =>
+            final found = eligibleExercises.where((exercise) =>
               names.contains(exercise['exercise_name']?.toString())).toList();
             found.sort((a, b) => names.indexOf(a['exercise_name'].toString())
                 .compareTo(names.indexOf(b['exercise_name'].toString())));
@@ -1195,14 +1600,14 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             final block = unitBlocks[blockIndex];
             final category = block['category']!;
             final purpose = block['purpose'] ?? '';
-            final categoryCandidates = suitableExercises.where((e) =>
+            final categoryCandidates = eligibleExercises.where((e) =>
               e['category'] == category && !reservedPhaseIds.contains(e['id'])).toList();
             // Select a small, rotating group of distinct library exercises for each block.
             // Target matches are preferred; category fallback prevents an empty unit when
             // the coach-selected target has no exact library tag.
             final candidates = categoryCandidates.isNotEmpty
                 ? categoryCandidates
-                : suitableExercises.where((e) => !reservedPhaseIds.contains(e['id'])).toList();
+                : eligibleExercises.where((e) => !reservedPhaseIds.contains(e['id'])).toList();
             final priorityCandidates = candidates.where((exercise) =>
               _exerciseMatchesTargets(exercise, selectedDevelopmentTargets)).toList();
             final rawPool = priorityCandidates.isNotEmpty ? priorityCandidates : candidates;
@@ -1226,13 +1631,13 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           }
           final individualPlans = IndividualExerciseAssignmentPlanner.plan(
             targetsByAthlete: individualDevelopmentTargets,
-            approvedExercises: suitableExercises,
+            approvedExercises: eligibleExercises,
             allowedCategories: unitBlocks.map((block) => block['category']!).toList(),
             excludedExerciseIds: chosen.map((exercise) => exercise['id'] as int).toSet(),
             rotationOffset: sessionNumber,
           );
           for (final plan in individualPlans.entries) {
-            final matches = suitableExercises.where((exercise) => exercise['id'] == plan.key);
+            final matches = eligibleExercises.where((exercise) => exercise['id'] == plan.key);
             if (matches.isEmpty) continue;
             final exercise = matches.first;
             final matchingBlocks = unitBlocks.where((block) => block['category'] == exercise['category']);
@@ -1303,11 +1708,39 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           ];
           final experienceValues = selectedAthletes
               .map((athlete) => athlete.trainingExperienceYears)
-              .whereType<double>()
               .toList();
-          final averageExperienceYears = experienceValues.isEmpty
+          final allExperienceRecorded = experienceValues.isNotEmpty &&
+              experienceValues.every((value) => value != null);
+          final knownExperienceValues = experienceValues.whereType<double>().toList();
+          final experienceRange = knownExperienceValues.isEmpty
               ? null
-              : experienceValues.reduce((a, b) => a + b) / experienceValues.length;
+              : knownExperienceValues.reduce((a, b) => a > b ? a : b) -
+                  knownExperienceValues.reduce((a, b) => a < b ? a : b);
+          final selectedTrainingLevels = selectedAthletes
+              .map((athlete) => athlete.trainingLevel)
+              .toSet();
+          // A group mean must not masquerade as an individual athlete's
+          // training age. Use a mean only when every selected athlete has a
+          // recorded, closely comparable experience and the same experience level.
+          final comparableGroupExperience = allExperienceRecorded &&
+              selectedTrainingLevels.length == 1 &&
+              experienceRange != null && experienceRange <= 0.5;
+          final averageExperienceYears = comparableGroupExperience
+              ? knownExperienceValues.reduce((a, b) => a + b) /
+                  knownExperienceValues.length
+              : null;
+          final trainingLevelContext = selectedTrainingLevels.length == 1
+              ? selectedTrainingLevels.single
+              : 'مختلط؛ لا يمثل مستوى واحد جميع المصارعين';
+          final experienceContextNote = selectedAthletes.length == 1
+              ? (allExperienceRecorded
+                  ? 'خبرة تدريبية مسجلة للاعب الفردي.'
+                  : 'سنوات الخبرة التدريبية غير مسجلة لهذا اللاعب؛ لم تُستخدم في تخصيص الجرعة.')
+              : !allExperienceRecorded
+                  ? 'مجموعة تضم بيانات خبرة تدريبية ناقصة؛ لم يُستخدم متوسط الخبرة لتجنب تمثيل اللاعبين بمتوسط مضلل.'
+                  : !comparableGroupExperience
+                      ? 'مستويات الخبرة أو سنواتها متفاوتة؛ لم يُستخدم متوسط المجموعة لتخصيص جرعة موحدة.'
+                      : 'خبرات المصارعين المسجلة متقاربة (فارق لا يتجاوز نصف سنة)؛ استُخدم متوسط وصفي للمجموعة، ولا يحل محل التقييم الفردي.';
           for (final target in doseTargets) {
             final exercise = target.key;
             final exerciseId = exercise['id'];
@@ -1319,14 +1752,14 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               section: target.value,
               timeBudgetSeconds: (exercise['allocated_seconds'] as int?) ?? 0,
               trainingMethod: _trainingMethod,
-              trainingLevel: selectedAthletes.isNotEmpty &&
-                      selectedAthletes.every((athlete) => athlete.trainingLevel == 'متقدم')
-                  ? 'متقدم'
-                  : 'مختلط أو غير متقدم؛ يراجع المدرب الفروق الفردية',
+              trainingLevel: trainingLevelContext,
               averageExperienceYears: averageExperienceYears,
+              experienceContextNote: experienceContextNote,
               hasAssessmentData: assessmentLines.isNotEmpty,
             );
-            if (proposal != null) generatedDoses[exerciseId] = proposal;
+            if (proposal != null) {
+              generatedDoses[exerciseId] = proposal;
+            }
           }
           bool phaseDoseMatchesExactly(List<Map<String, Object?>> exercises) {
             if (exercises.isEmpty) return false;
@@ -1356,13 +1789,18 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             doses: generatedDoses,
           );
           final unitCompatibilityText = TrainingUnitLoadCompatibility.format(unitCompatibility);
+          weeklyLoadRecords.putIfAbsent(week, () => <Map<String, Object?>>[]).add({
+            'intensity': unitIntensity,
+            'profile': unitLoadProfile,
+            'compatibility': unitCompatibility,
+          });
           String phaseDoseSummary(List<Map<String, Object?>> exercises, String section) {
             return exercises.map((exercise) {
               final dose = generatedDoses[exercise['id']];
               final allocated = (exercise['allocated_seconds'] as int?) ?? 0;
               final detail = dose == null
                   ? 'تعذر توليد مقترح جرعة ضمن الزمن المتاح؛ يلزم تعديل التوزيع.'
-                  : '${dose['sets']} مجموعة؛ ${dose['reps']}؛ عمل ${dose['work_seconds']} ث لكل مجموعة؛ راحة بين المجموعات ${dose['rest_seconds']} ث؛ راحة بين التكرارات ${dose['rest_between_reps_seconds'] ?? 0} ث؛ شدة ${dose['intensity']}؛ زمن الجرعة ${dose['total_seconds']} ث؛ متبقٍ من الزمن: ${dose['remaining_schedule_seconds'] ?? 0} ث';
+                  : '${dose['sets']} مجموعة؛ ${dose['reps']}؛ عمل ${dose['work_seconds']} ث لكل مجموعة؛ راحة بين المجموعات ${dose['rest_seconds']} ث؛ راحة بين التكرارات ${dose['rest_between_reps_seconds'] ?? 0} ث؛ شدة ${dose['intensity']}؛ مصدر الشدة: ${dose['dose_intensity_source_note'] ?? 'غير محدد'}؛ زمن الجرعة ${dose['total_seconds']} ث؛ متبقٍ من الزمن: ${dose['remaining_schedule_seconds'] ?? 0} ث';
               return '• ${exercise['exercise_name']} — ${section}: زمن مخصص ${allocated} ث — ${detail}';
             }).join('\\n');
           }
@@ -1382,7 +1820,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             final allocatedSeconds = (exercise['allocated_seconds'] as int?) ?? 0;
             final doseText = dose == null
                 ? 'تعذر توليد جرعة ضمن الحصة الزمنية المتاحة؛ يلزم تعديل عدد التدريبات أو الزمن.'
-                : '${dose['sets']} مجموعات × ${dose['reps']}؛ عمل ${dose['work_seconds']} ث لكل مجموعة؛ راحة بين المجموعات ${dose['rest_seconds']} ث؛ راحة بين التكرارات ${dose['rest_between_reps_seconds'] ?? 0} ث؛ شدة ${dose['intensity']}؛ كثافة ${dose['density']}؛ زمن الجرعة الفعلي ${dose['total_seconds']} ث (مقترح آلي قائم على قواعد، غير مرجعي)';
+                : '${dose['sets']} مجموعات × ${dose['reps']}؛ عمل ${dose['work_seconds']} ث لكل مجموعة؛ راحة بين المجموعات ${dose['rest_seconds']} ث؛ راحة بين التكرارات ${dose['rest_between_reps_seconds'] ?? 0} ث؛ شدة ${dose['intensity']}؛ مصدر الشدة: ${dose['dose_intensity_source_note'] ?? 'غير محدد'}؛ كثافة ${dose['density']}؛ زمن الجرعة الفعلي ${dose['total_seconds']} ث (مقترح آلي قائم على قواعد، غير مرجعي)';
             return '• ${exercise['exercise_name'] ?? 'تدريب'} — تصنيف الإعداد: ${exercise['_preparation_type'] ?? 'الإعداد المهاري'} — جزء الوحدة: $blockCategory'
                 '${blockPurpose.isNotEmpty ? ' — غرض الجزء: $blockPurpose' : ''}'
                 '${individualText.isNotEmpty ? ' — تخصيص فردي: $individualText' : ''}'
@@ -1390,6 +1828,11 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                 ' — التركيز الفني: ${exercise['technical_focus']}'
                 ' — المستهدف: ${exercise['target_capacities'] ?? 'غير محدد'}'
                 ' — الزمن المخصص داخل الجزء الرئيسي: $allocatedSeconds ثانية'
+                ' — ملاءمة الفئة: ${exercise['_population_suitability_status'] ?? 'غير محدد'}'
+                ' — حالة المراجعة العلمية: ${exercise['_population_review_status'] ?? 'غير متاحة'}'
+                ' — حالة اعتماد المدرب للملاءمة: ${exercise['_population_coach_approval_status'] ?? 'غير متاحة'}'
+                '${(exercise['_population_prerequisites']?.toString().trim().isNotEmpty ?? false) ? ' — اشتراطات الفئة: ${exercise['_population_prerequisites']}' : ''}'
+                '${(exercise['_population_review_reasons']?.toString().trim().isNotEmpty ?? false) ? ' — تنبيه المراجعة: ${exercise['_population_review_reasons']}' : ''}'
                 ' — الدليل: $evidence — الجرعة المقترحة: $doseText — شدة الوحدة: $unitIntensity';
           }).join('\\n');
           final templateMain = (unitTemplate?['main_content'] ?? unitTemplate?['main'] ?? '').toString().trim();
@@ -1409,6 +1852,12 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             if (chosenPrioritySkills.isNotEmpty) 'ارتباط أولي بأولويات مشتركة في التقييم: ${chosenPrioritySkills.join('، ')}. تحقق من ملاءمة هذا الارتباط قبل الاعتماد.',
             if (individualDevelopmentTargets.isNotEmpty) 'التدريبات الفردية المخصصة في هذه الوحدة تظهر بأسماء المصارعين وأهدافهم؛ راجع التخصيص قبل الاعتماد.',
             if (missingIndividualTargets.isNotEmpty) 'لم يتوفر تدريب مطابق للأهداف الفردية التالية: ${missingIndividualTargets.join('، ')}. لم يُنشأ بديل غير موثق؛ استكمل المكتبة أو اختر تدريبًا يدويًا.',
+            if (awaitingPopulationReviewCount > 0)
+              'تنبيه ملاءمة الفئة: يوجد $awaitingPopulationReviewCount تدريب/تدريبات اجتازت اعتماد المكتبة لكن سجل ملاءمتها العمرية ما زال بانتظار المراجعة العلمية أو اعتماد المدرب. ما يظهر هنا مسودة للمراجعة فقط، ولا يعني أن الملاءمة أو الجرعة قد اعتُمدت.',
+            if (notRecommendedPopulationCount > 0)
+              'استُبعد $notRecommendedPopulationCount تدريب/تدريبات من التوليد لهذه الفئة لأنها مصنفة «غير موصى به حاليًا»؛ لا يمكن تجاوز هذا الاستبعاد بخفض الشدة أو التكرارات فقط.',
+            if (missingPopulationSuitabilityCount > 0)
+              'استُبعد $missingPopulationSuitabilityCount تدريب/تدريبات لعدم وجود سجل ملاءمة عمري؛ يلزم استكمال المراجعة قبل التوليد.',
             'راجع ترتيب التدريبات والجرعات والأحمال قبل الاعتماد.',
           ].join('\n\n');
           final ruleNotes = rules.take(2).map((r) => '• ${r['title']}: ${r['rule_text']}').join('\n');
@@ -1476,7 +1925,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               coachNotes: [
                 'اختيار من مكتبة التدريبات؛ راجع ارتباط التدريب بهدف الوحدة والموقف المصارعي.',
                 if (generatedDoses[exercise['id']] != null)
-                  'مقترح جرعة آلي قائم على قواعد تصنيفية داخل التطبيق، وليس نموذج تعلم آلي/لغوي ولا جرعة منشورة أو مثبتة علميًا. الأساس: ${generatedDoses[exercise['id']]!['dose_basis']}. الكثافة: ${generatedDoses[exercise['id']]!['density']}. إجمالي الزمن المحسوب: ${generatedDoses[exercise['id']]!['total_seconds']} ثانية. ${generatedDoses[exercise['id']]!['assessment_context']} يعتمد التنفيذ النهائي على مراجعة المدرب.',
+                  'مقترح جرعة آلي قائم على قواعد تصنيفية داخل التطبيق، وليس نموذج تعلم آلي/لغوي ولا جرعة منشورة أو مثبتة علميًا. الأساس: ${generatedDoses[exercise['id']]!['dose_basis']}. الكثافة: ${generatedDoses[exercise['id']]!['density']}. إجمالي الزمن المحسوب: ${generatedDoses[exercise['id']]!['total_seconds']} ثانية. مصدر الشدة: ${generatedDoses[exercise['id']]!['dose_intensity_source_note']}. ${generatedDoses[exercise['id']]!['assessment_context']} يعتمد التنفيذ النهائي على مراجعة المدرب.',
                 if (generatedDoses[exercise['id']] == null)
                   'لم تتوفر حصة زمنية كافية لتوليد جرعة آلية؛ لا تُستخدم أرقام بديلة تلقائيًا.',
                 if (chosenPrioritySkills.isNotEmpty)
@@ -1500,6 +1949,27 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                   sessionExerciseId,
                   assignments,
                 );
+                final doseEvidenceRecords = await db.getExerciseDoseEvidence(
+                  exerciseId: (exercise['id'] as num).toInt(),
+                );
+                final individualDoses = IndividualExerciseDosePlanner.generate(
+                  exercise: exercise,
+                  athletes: selectedAthletes,
+                  objectivesByAthlete: assignments,
+                  ageGroup: _ageGroup,
+                  unitIntensity: unitIntensity,
+                  section: 'الجزء الرئيسي',
+                  timeBudgetSeconds: (exercise['allocated_seconds'] as int?) ?? 0,
+                  trainingMethod: _trainingMethod,
+                  sharedDose: generatedDoses[exercise['id']],
+                  doseEvidenceRecords: doseEvidenceRecords,
+                );
+                if (individualDoses.isNotEmpty) {
+                  await db.setSessionExerciseAthleteDoses(
+                    sessionExerciseId,
+                    individualDoses,
+                  );
+                }
               }
             }
             attachedExercises++;
@@ -1532,6 +2002,12 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
         final focus = weeklyFocus.isEmpty ? 'تركيز الأسبوع يحدده المدرب' : weeklyFocus[index % weeklyFocus.length];
         return 'الأسبوع $number — $focus: وحدات ${weeklyUnitCounts[number] ?? 0}، وحدات بلا تدريبات ${weeklyEmptyUnitCounts[number] ?? 0}، أجزاء بلا تدريب مطابق ${weeklyMissingBlocks[number] ?? 0}';
           }).join('\\n');
+      final weeklyLoadReviewLines = weeklyLoadRecords.entries.toList()
+        ..sort((a, b) => a.key.compareTo(b.key));
+      final weeklyLoadReview = weeklyLoadReviewLines.map((entry) {
+        final review = TrainingWeeklyLoadAnalyzer.analyze(units: entry.value);
+        return 'الأسبوع ${entry.key + 1}: ${TrainingWeeklyLoadAnalyzer.format(review)}';
+      }).join('\\n');
       final totalEmptyUnits = weeklyEmptyUnitCounts.values.fold<int>(0, (sum, value) => sum + value);
       final totalMissingBlocks = weeklyMissingBlocks.values.fold<int>(0, (sum, value) => sum + value);
       final totalSeconds = sectionSeconds.values.fold<int>(0, (sum, value) => sum + value);
@@ -1554,7 +2030,8 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           '\\nأجزاء الوحدات:\\n$sectionReport'
           '\\nأنواع الإعداد داخل الجزء الرئيسي:\\n$preparationReport'
           '\\nالمراحل التدريبية:\\n$phaseReport'
-          '\\nتصنيفات الإعداد داخل كل مرحلة:\\n$phaseTypeReport';
+          '\\nتصنيفات الإعداد داخل كل مرحلة:\\n$phaseTypeReport'
+          '\\n\\nمراجعة تموج الأحمال الأسبوعي المرتبطة بجرعات الوحدات:\\n$weeklyLoadReview';
       await db.updateTrainingProgram(programId,
         name: _name.text.trim(),
         season: 'خطة ${_months.text} شهر - $_ageGroup - $_style',
@@ -1570,12 +2047,15 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           content: Text(
             'تم إنشاء البرنامج «${_name.text.trim()}» مع $createdUnits وحدة تدريبية.\n'
             'التدريبات المرتبطة من مكتبة المصارعة: $attachedExercises.\n'
-            'القواعد العلمية المعتمدة المتاحة: ${rules.length}.\n'            'عناصر التطوير النشطة المطابقة للفئة والأسلوب: ${applicableCapacities.length}.\n'
+            'التدريبات المتاحة للتوليد بعد فحص الملاءمة والسلامة: ${eligibleExercises.length}.\n'
+            'لا يلزم اعتماد يدوي لكل تدريب؛ ويمكن للمدرب مراجعة أي تدريب من المكتبة وقت الحاجة.\n'
+            'القواعد العلمية المعتمدة المتاحة: ${rules.length}.\n'
+            'عناصر التطوير النشطة المطابقة للفئة والأسلوب: ${applicableCapacities.length}.\n'
             '$methodologyNote\n$weeklyMethodologyNote\n$timingNote\n$unitMethodologyNote\n\n'
             'مراجعة التغطية الأسبوعية (مؤشر تنظيمي للمراجعة):\n$weeklyCoverageLines\n'
             'الإجمالي: وحدات بلا تدريبات $totalEmptyUnits، وأجزاء بلا تدريب مطابق $totalMissingBlocks.\n\n'
-            '${suitableExercises.isEmpty ? 'تنبيه: لم توجد تدريبات ملائمة في مكتبة المصارعة رغم وجود محتوى؛ راجع أهداف البرنامج والأسلوب والفئة.' : 'استكمل جرعات التدريبات داخل كل وحدة؛ لا يمكن تسجيل تنفيذ الوحدة حتى يساوي مجموع أزمنة العمل والراحة زمنها الكلي.'}\n\n'
-            'تُعرض التقييمات المهارية المسجلة بوصفها بيانات وصفية للمراجعة فقط؛ لا يصدر النظام توصيات آلية أو تصنيفًا للمستوى دون سلم تقييم موثق ومعتمد. تظل ملاءمة التدريبات والجرعات والشدة والتدرج وإجراءات السلامة مسؤولية المدرب قبل التطبيق.',
+            '${suitableExercises.isEmpty ? 'تنبيه: لم توجد تدريبات ملائمة في مكتبة المصارعة للفئة والأسلوب المحددين.' : eligibleExercises.isEmpty ? 'تنبيه: لا توجد تدريبات اجتازت ضوابط الملاءمة والسلامة لهذه الفئة والأسلوب.' : 'استكمل جرعات التدريبات داخل كل وحدة؛ لا يمكن تسجيل تنفيذ الوحدة حتى يساوي مجموع أزمنة العمل والراحة زمنها الكلي.'}\n\n'
+            'تُعرض التقييمات المهارية المسجلة بوصفها بيانات وصفية للمراجعة فقط؛ لا يصدر النظام توصيات آلية أو تصنيفًا للمستوى دون سلم تقييم موثق ومعتمد. يطبق النظام ضوابط الملاءمة العمرية والأسلوب والسلامة تلقائيًا؛ ولا يعني إتاحة التدريب للتوليد أن جرعته مثبتة علميًا. تظل الجرعات المقترحة موسومة بحسب أساسها وحدود دليلها، ويمكن للمدرب مراجعة تفاصيل أي تدريب من المكتبة.'
           ),
           actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('حسنًا'))],
         ),
@@ -1637,7 +2117,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           DropdownButtonFormField<String>(
             value: _ageGroup,
             decoration: const InputDecoration(labelText: 'الفئة العمرية المستهدفة'),
-            items: const ['براعم', 'ناشئين', 'المتقدمين'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+            items: const ['براعم', 'ناشئين'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
             onChanged: _busy ? null : (v) => setState(() => _ageGroup = v ?? _ageGroup),
           ),
           const SizedBox(height: 10),
@@ -1670,10 +2150,21 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               value: _guidedPattern,
               decoration: const InputDecoration(labelText: 'النمط الإرشادي'),
               items: const [
+                DropdownMenuItem(value: '1:1', child: Text('1:1 — وحدة أقل مقابل وحدة مرتفعة')),
+                DropdownMenuItem(value: '1:2', child: Text('1:2 — وحدة أقل مقابل وحدتين مرتفعتين')),
+                DropdownMenuItem(value: '1:3', child: Text('1:3 — وحدة أقل مقابل ثلاث وحدات مرتفعة')),
+                DropdownMenuItem(value: '2:1', child: Text('2:1 — وحدتان أقل مقابل وحدة مرتفعة')),
                 DropdownMenuItem(value: 'تموج تلقائي', child: Text('تموج متدرج مع استشفاء')),
                 DropdownMenuItem(value: 'مرتفعان منفصلان', child: Text('وحدتان مرتفعتا الحمل يفصل بينهما حمل أقل (عند 5 وحدات فأكثر)')),
               ],
               onChanged: _busy ? null : (value) => setState(() => _guidedPattern = value ?? _guidedPattern),
+            ),
+            const Padding(
+              padding: EdgeInsetsDirectional.only(start: 4, end: 4, top: 6),
+              child: Text(
+                'النسبة تعني: العدد الأول لوحدات الحمل المتوسط/الأقل، والثاني لوحدات الحمل المرتفع/الأقصى. يوزع النظام النمط داخل أسبوع التدريب؛ وإذا كان عدد الوحدات لا يسمح بالفصل بين كل الوحدات المرتفعة فسيظهر تحذير للمراجعة. في المرحلة الانتقالية تُقدّم أولوية الحمل الخفيف والاستشفاء.',
+                style: TextStyle(fontSize: 12, color: Colors.blueGrey),
+              ),
             ),
           ],
           Card(
@@ -1815,6 +2306,17 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             const SizedBox(height: 8),
             Text(_status),
           ],
+          OutlinedButton.icon(
+            onPressed: _busy ? null : _createGeneratedExerciseDraft,
+            icon: const Icon(Icons.add_circle_outline),
+            label: const Text('إنشاء تدريب غير موجود بالمكتبة'),
+          ),
+          TextButton.icon(
+            onPressed: _busy ? null : _showGeneratedExerciseDrafts,
+            icon: const Icon(Icons.fact_check_outlined),
+            label: const Text('عرض ومراجعة مسودات التدريبات المولّدة'),
+          ),
+          const SizedBox(height: 8),
           FilledButton.icon(
             onPressed: _busy ? null : _generate,
             icon: const Icon(Icons.auto_awesome),

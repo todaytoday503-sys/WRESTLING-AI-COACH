@@ -11,19 +11,28 @@ class WrestlingLoadDosageEngine {
     String trainingMethod = 'فتري منخفض الشدة',
     String trainingLevel = 'غير محدد',
     double? averageExperienceYears,
+    String experienceContextNote = 'بيانات الخبرة التدريبية غير متاحة.',
     bool hasAssessmentData = false,
   }) {
     if (timeBudgetSeconds < 8) return null;
 
     final category = exercise['category']?.toString() ?? '';
     final target = exercise['target_capacities']?.toString() ?? '';
-    final text = '$category $target';
+    final technicalFocus = exercise['technical_focus']?.toString() ?? '';
+    final text = '$category $target $technicalFocus';
     final isBeginners = ageGroup.contains('براعم');
-    final isYouth = isBeginners || ageGroup.contains('ناشئين') || ageGroup.contains('المتقدمين');
-    final isSkill = category == 'مهارات فنية' ||
-        text.contains('مهاري') || text.contains('مهارة');
+    final isYouth = isBeginners || ageGroup.contains('ناشئين');
+    // Functional wrestling tasks are routed by their existing technical-focus
+    // metadata; the category alone is not enough to prescribe a task model.
     final isTactical = category == 'تدريبات تكتيكية' ||
-        text.contains('تكتيك') || text.contains('قرار');
+        text.contains('تكتيك') || text.contains('قرار') ||
+        (category == 'تدريبات وظيفية' &&
+            (technicalFocus.contains('إدارة المسافة') ||
+             technicalFocus.contains('سرعة الاستجابة')));
+    final isSkill = category == 'مهارات فنية' ||
+        text.contains('مهاري') || text.contains('مهارة') ||
+        (category == 'تدريبات وظيفية' &&
+            technicalFocus.trim().isNotEmpty && !isTactical);
     final isSpeedPower = text.contains('سرعة') || text.contains('قدرة') ||
         text.contains('انفجارية') || text.contains('قوة مميزة بالسرعة');
     final isStrength = text.contains('قوة') && !isSpeedPower;
@@ -31,10 +40,34 @@ class WrestlingLoadDosageEngine {
     final isAgility = text.contains('رشاقة') || text.contains('توافق') ||
         text.contains('اتزان') || text.contains('مرونة');
 
+    // A coach-entered exercise-library intensity takes precedence over the
+    // weekly unit target. If it is absent, the unit target is only a fallback
+    // proposal and must not be counted as independent evidence of unit load.
+    final libraryIntensity = exercise['recommended_intensity']?.toString().trim();
+    final libraryRequestsMaximum = libraryIntensity == 'قصوى';
+    // A library entry must never bypass the planner's age, level and
+    // period-based maximum-load gate. The planner only passes "أقصى" after
+    // that gate has been satisfied for this unit.
+    final maximumAllowedForThisUnit =
+        unitIntensity == 'أقصى' || unitIntensity == 'قصوى';
+    final hasLibraryIntensity = libraryIntensity != null &&
+        libraryIntensity.isNotEmpty &&
+        libraryIntensity != 'اختر الشدة' &&
+        (!libraryRequestsMaximum || maximumAllowedForThisUnit);
+    final effectiveIntensity = hasLibraryIntensity
+        ? switch (libraryIntensity) {
+            'قصوى' => 'أقصى',
+            'مرتفعة' => 'أقل من الأقصى',
+            'متوسطة' => 'متوسط',
+            'منخفضة' => 'خفيف',
+            _ => unitIntensity,
+          }
+        : unitIntensity;
+
     var preferredSets = 3;
     var preferredReps = 6;
     var preferredRest = 60;
-    var intensity = unitIntensity;
+    var intensity = effectiveIntensity;
     if (isSkill || isTactical) {
       preferredSets = 3;
       preferredReps = isTactical ? 4 : 5;
@@ -57,25 +90,31 @@ class WrestlingLoadDosageEngine {
       preferredRest = 45;
     }
 
-    if (isBeginners || (averageExperienceYears != null && averageExperienceYears < 1)) {
+    final noviceExperience = trainingLevel == 'مبتدئ' ||
+        (averageExperienceYears != null && averageExperienceYears < 1);
+    if (isBeginners || noviceExperience) {
       preferredSets = preferredSets.clamp(1, 2).toInt();
+      // Conservative youth resistance starting point. The repetition range
+      // follows general youth resistance guidance; it is not a wrestling-
+      // specific dose and remains a proposal pending review.
+      if (isStrength) preferredReps = 8;
       if (isSpeedPower) preferredRest = preferredRest < 60 ? 60 : preferredRest;
     }
-    if (unitIntensity == 'أقصى' || unitIntensity == 'قصوى') {
+    if (effectiveIntensity == 'أقصى' || effectiveIntensity == 'قصوى') {
       intensity = isBeginners
           ? 'أقصى غير معتمد تلقائيًا للبراعم؛ يلزم تعديل الحمل'
           : trainingLevel == 'متقدم'
               ? 'أقصى مقترح (90–100%)؛ اعتماد المدرب ومراجعة الجاهزية مطلوبان'
               : 'أقل من الأقصى مقترح بدلًا من الأقصى لعدم اختيار مستوى متقدم';
-    } else if (unitIntensity == 'أقل من الأقصى' ||
-        unitIntensity == 'عالي' || unitIntensity == 'مرتفعة') {
+    } else if (effectiveIntensity == 'أقل من الأقصى' ||
+        effectiveIntensity == 'عالي' || effectiveIntensity == 'مرتفعة') {
       intensity = 'أقل من الأقصى مقترح (75–90%)';
-    } else if (unitIntensity == 'متوسط' || unitIntensity == 'متوسطة') {
+    } else if (effectiveIntensity == 'متوسط' || effectiveIntensity == 'متوسطة') {
       intensity = 'متوسط مقترح (50–أقل من 75%)';
-    } else if (unitIntensity == 'خفيف' || unitIntensity == 'منخفض' ||
-        unitIntensity == 'منخفضة') {
+    } else if (effectiveIntensity == 'خفيف' || effectiveIntensity == 'منخفض' ||
+        effectiveIntensity == 'منخفضة') {
       intensity = 'خفيف مقترح (35–50%)';
-    } else if (unitIntensity == 'راحة إيجابية') {
+    } else if (effectiveIntensity == 'راحة إيجابية') {
       intensity = 'راحة إيجابية (<30%)';
     } else {
       intensity = 'راحة إيجابية (<30%)';
@@ -83,6 +122,13 @@ class WrestlingLoadDosageEngine {
 
     final isWarmup = section == 'الإحماء';
     final isCooldown = section == 'التهدئة';
+    final isPercentageBasedExercise = const {
+      'قدرات بدنية عامة',
+      'قدرات بدنية خاصة',
+    }.contains(category);
+    if (!isWarmup && !isCooldown && !isPercentageBasedExercise) {
+      intensity = _qualitativeIntensityLabel(effectiveIntensity);
+    }
     // The coach-selected method governs the main section only. Warm-up and
     // cool-down retain their own low-load physiological purpose.
     if (!isWarmup && !isCooldown) {
@@ -119,9 +165,9 @@ class WrestlingLoadDosageEngine {
           break;
       }
     }
-    final isLightLoad = unitIntensity == 'خفيف' ||
-        unitIntensity == 'منخفض' || unitIntensity == 'منخفضة';
-    final isActiveRecovery = unitIntensity == 'راحة إيجابية';
+    final isLightLoad = effectiveIntensity == 'خفيف' ||
+        effectiveIntensity == 'منخفض' || effectiveIntensity == 'منخفضة';
+    final isActiveRecovery = effectiveIntensity == 'راحة إيجابية';
     if (!isWarmup && !isCooldown && trainingMethod != 'مستمر' &&
         (isBeginners || (averageExperienceYears != null && averageExperienceYears < 1))) {
       preferredSets = 2;
@@ -148,6 +194,13 @@ class WrestlingLoadDosageEngine {
       preferredReps = 6;
       preferredRest = 0;
       intensity = 'منخفضة جدًا؛ استشفاء وعودة تدريجية للهدوء';
+    }
+
+    // Re-apply the youth/novice set ceiling after training-method and wave
+    // overrides, which may otherwise restore a generic three-set template.
+    if (!isWarmup && !isCooldown && isYouth &&
+        (isBeginners || noviceExperience)) {
+      preferredSets = preferredSets.clamp(1, 2).toInt();
     }
 
     // Find an exact integer-second prescription. Rest between sets is counted
@@ -214,12 +267,13 @@ class WrestlingLoadDosageEngine {
           if (!validRatio) continue;
         }
 
-        final repOptions = (!isWarmup && !isCooldown &&
-                trainingMethod != 'تكراري')
-            ? <int>[1]
-            : <int>[
-                preferredReps, 6, 5, 4, 3, 2, 1,
-              ].toSet().toList();
+            final usesRepetitionCount = isStrength || isSpeedPower ||
+            isAgility || isEndurance || trainingMethod == 'تكراري';
+        final repOptions = (!isWarmup && !isCooldown && usesRepetitionCount)
+            ? <int>[
+                preferredReps, 12, 10, 8, 6, 5, 4, 3, 2, 1,
+              ].toSet().toList()
+            : <int>[1];
         for (final repsCount in repOptions) {
           if (repsCount < 1 || workPerSet % repsCount != 0) continue;
           final repWorkSeconds = workPerSet ~/ repsCount;
@@ -228,28 +282,97 @@ class WrestlingLoadDosageEngine {
               (sets - 1) * restBetweenSets;
           if (total != timeBudgetSeconds) continue;
 
-          final repsLabel = trainingMethod == 'مستمر' && !isWarmup && !isCooldown
-              ? 'أداء مستمر لمدة $workPerSet ثانية'
-              : trainingMethod == 'تنافسي' && !isWarmup && !isCooldown
-                  ? 'جولة موقف تنافسي لمدة $repWorkSeconds ثانية'
-                  : trainingMethod == 'مواقف مقيدة' && !isWarmup && !isCooldown
-                      ? 'مهمة مقيدة لمدة $repWorkSeconds ثانية'
-                      : '$repsCount تكرارات × $repWorkSeconds ثانية'
-                          ' (راحة بين التكرارات: 0 ثانية)';
+          final taskModel = isSkill
+              ? (trainingMethod == 'تنافسي' ? 'live_wrestling' : 'technical_skill')
+              : isTactical
+                  ? (trainingMethod == 'تنافسي' ? 'live_wrestling' : 'tactical_scenario')
+                  : null;
+          final repsLabel = taskModel != null
+              ? trainingMethod == 'تنافسي'
+                  ? 'جولة مصارعة موقفية لمدة $workPerSet ثانية؛ تُسجل المحاولات والقرارات وجودة التنفيذ منفصلة'
+                  : trainingMethod == 'مواقف مقيدة'
+                      ? 'مهمة فنية/تكتيكية مقيدة لمدة $workPerSet ثانية؛ لا يُفترض عدد محاولات مسبق'
+                      : 'فترة ممارسة فنية/تكتيكية لمدة $workPerSet ثانية؛ عدد المحاولات الفعلية يُسجل أثناء التنفيذ'
+              : trainingMethod == 'مستمر' && !isWarmup && !isCooldown
+                  ? 'أداء مستمر لمدة $workPerSet ثانية'
+                  : trainingMethod == 'تنافسي' && !isWarmup && !isCooldown
+                      ? 'جولة موقف تنافسي لمدة $repWorkSeconds ثانية'
+                      : trainingMethod == 'مواقف مقيدة' && !isWarmup && !isCooldown
+                          ? 'مهمة مقيدة لمدة $repWorkSeconds ثانية'
+                          : '$repsCount تكرارات × $repWorkSeconds ثانية'
+                              ' (راحة بين التكرارات: 0 ثانية)';
           return <String, Object?>{
             'sets': sets,
             'reps': repsLabel,
-            'reps_count': repsCount,
-            'rep_work_seconds': repWorkSeconds,
+            'reps_count': taskModel == null ? repsCount : null,
+            'rep_work_seconds': taskModel == null ? repWorkSeconds : null,
+            'dose_model': taskModel,
+            'task_attempts_planned': null,
+            'task_attempts_completed': null,
+            'task_successful_attempts': null,
+            'task_quality_score': null,
+            'task_decision_opportunities': null,
+            'task_appropriate_decisions': null,
+            'task_successful_actions': null,
+            'task_quality_criteria': null,
+            'task_partner_resistance': null,
+            'task_variability': null,
+            'task_constraints': null,
+            'task_feedback_frequency': null,
+            'live_bout_duration_seconds': null,
+            'live_bout_count': null,
+            'live_bout_recovery_seconds': null,
+            'task_progression_criteria': null,
+            'task_regression_criteria': null,
+            'task_dose_note': taskModel == 'technical_skill'
+                ? 'تُقاس الجرعة بالمحاولات المكتملة وجودة التنفيذ ومقاومة الشريك. عدد المحاولات المستهدف غير محدد ما لم يقرره المدرب أو يثبته بروتوكول مطابق.'
+                : taskModel == 'tactical_scenario'
+                    ? 'تُقاس الجرعة بفرص اتخاذ القرار ودقته ونجاح التصرف والقيود المستخدمة. لا تُعاملها كتكرارات بدنية تلقائيًا.'
+                    : taskModel == 'live_wrestling'
+                        ? 'تُقاس الجرعة بالتعرض للمنازلات الموقفية وزمنها والراحة والمقاومة. هذه ليست جرعة مباراة معيارية مثبتة.'
+                        : null,
             'work_seconds': workPerSet,
             'rest_seconds': restBetweenSets,
             'rest_between_sets_seconds': restBetweenSets,
             'rest_between_reps_seconds': 0,
             'intensity': intensity,
+            'dose_intensity_source': isWarmup || isCooldown
+                ? 'section_default'
+                : hasLibraryIntensity && !(libraryRequestsMaximum &&
+                    (isBeginners || trainingLevel != 'متقدم'))
+                    ? 'library_recorded_intensity'
+                    : libraryRequestsMaximum && hasLibraryIntensity
+                        ? 'eligibility_adjusted_library_intensity'
+                        : 'unit_target_fallback',
+            'dose_intensity_source_note': isWarmup || isCooldown
+                ? 'شدة الإحماء أو التهدئة محددة بطبيعة الجزء، ولا تستند إلى شدة الجزء الرئيسي.'
+                : libraryRequestsMaximum && !maximumAllowedForThisUnit
+                    ? 'لم تُطبق الشدة القصوى المسجلة في المكتبة لأن تخطيط هذه الوحدة لا يسمح بالحمل الأقصى؛ استُخدم هدف شدة الوحدة بدلًا منها.'
+                    : libraryRequestsMaximum && (isBeginners || trainingLevel != 'متقدم')
+                        ? 'عُدلت الشدة القصوى المسجلة وفق قيد أهلية الفئة أو المستوى؛ لا تُعامل القيمة المعدلة كشدة مستقلة مسجلة.'
+                        : hasLibraryIntensity
+                            ? 'استُخدمت الشدة المسجلة في بطاقة التدريب؛ تسجيلها لا يعني أنها موثقة علميًا، ويلزم مراجعة المدرب ودليل الجرعة وملاءمتها للسياق.'
+                            : 'لم تُسجل شدة مستقلة لهذا التدريب؛ استُخدم هدف شدة الوحدة كقيمة احتياطية، لذلك لا تُعد هذه الجرعة دليلًا مستقلًا على شدة الوحدة.',
             'density': 'عمل $workPerSet ثانية لكل مجموعة مقابل راحة $restBetweenSets ثانية بين المجموعات',
             'total_seconds': total,
             'dose_basis': 'rule_based_generated_proposal',
-            'dose_label': 'مقترح آلي قائم على قواعد تصنيفية؛ غير مستند إلى جرعة منشورة',
+            'age_group_context': ageGroup,
+            'dose_age_adjustment_note': isBeginners
+                ? 'تم تقييد المجموعات إلى 1–2، واستخدام 8 تكرارات مبدئيًا في تدريبات القوة؛ هذا تكييف عام محافظ وليس بروتوكولًا خاصًا بالمصارعة أو حكمًا نهائيًا على النضج.'
+                : noviceExperience
+                    ? 'تم تقييد المجموعات إلى 1–2 بسبب مستوى/خبرة التدريب المبتدئة، مع 8 تكرارات مبدئيًا في تدريبات القوة؛ الخبرة الفنية أهم من العمر وحده.'
+                    : 'جرعة الناشئين تتحدد أيضًا بمستوى الخبرة والكفاءة الفنية؛ لا تُرفع الجرعة لمجرد الفئة العمرية.' ,
+            'dose_evidence_class': 'experimental_proposed',
+            'dose_has_direct_source_protocol': false,
+            'dose_label': 'جرعة تجريبية مقترحة آليًا؛ لم يُعثر على بروتوكول منشور مطابق لهذا التدريب والجرعة.',
+            'dose_evidence_note': 'قد تدعم المراجع المرتبطة مبادئ عامة أو نوع التدريب، لكنها لا تثبت هذه المجموعات والتكرارات والراحة بوصفها جرعة مباشرة لهذا التدريب. يلزم تقييم المدرب والتحقق التطبيقي.',
+            'exercise_evidence_class': exercise['evidence_class']?.toString() ?? 'unverified',
+            'exercise_evidence_note': exercise['evidence_note']?.toString() ?? 'لا توجد ملاحظة دليل مرتبطة بهذا المدخل.',
+            'source_title': exercise['source_title'],
+            'source_author': exercise['source_author'],
+            'source_year': exercise['source_year'],
+            'source_page': exercise['source_page'],
+            'source_url': exercise['source_url'],
             'section': section,
             'training_method': isWarmup
                 ? 'إحماء تدريجي'
@@ -261,6 +384,7 @@ class WrestlingLoadDosageEngine {
                 : _methodNote(trainingMethod),
             'training_level_context': trainingLevel,
             'average_experience_years': averageExperienceYears,
+            'experience_context_note': experienceContextNote,
             'assessment_context': hasAssessmentData
                 ? 'توجد بيانات تقييم مسجلة؛ لم تُستخدم كمعيار رقمي لغياب ربط معياري معتمد مطابق لهذا التدريب.'
                 : 'لا توجد بيانات تقييم كافية لتخصيص الجرعة رقميًا.',
@@ -271,6 +395,24 @@ class WrestlingLoadDosageEngine {
       }
     }
     return null;
+  }
+
+  static String _qualitativeIntensityLabel(String intensity) {
+    if (intensity == 'أقصى' || intensity == 'قصوى') {
+      return 'جهد تنفيذ مرتفع جدًا مقترح نوعيًا؛ لا يُحوّل إلى نسبة مئوية';
+    }
+    if (intensity == 'أقل من الأقصى' || intensity == 'عالي' ||
+        intensity == 'مرتفعة') {
+      return 'جهد تنفيذ مرتفع مقترح نوعيًا؛ لا يُحوّل إلى نسبة مئوية';
+    }
+    if (intensity == 'متوسط' || intensity == 'متوسطة') {
+      return 'جهد تنفيذ متوسط مقترح نوعيًا؛ لا يُحوّل إلى نسبة مئوية';
+    }
+    if (intensity == 'خفيف' || intensity == 'منخفض' ||
+        intensity == 'منخفضة') {
+      return 'جهد تنفيذ منخفض مقترح نوعيًا؛ لا يُحوّل إلى نسبة مئوية';
+    }
+    return 'جهد استشفائي منخفض جدًا مقترح نوعيًا؛ لا يُحوّل إلى نسبة مئوية';
   }
 
   static String _methodNote(String method) {

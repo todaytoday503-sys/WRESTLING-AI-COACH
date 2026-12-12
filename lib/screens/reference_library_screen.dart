@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'knowledge_base_screen.dart';
 import 'package:file_picker/file_picker.dart';
@@ -17,8 +18,10 @@ class _ReferenceLibraryScreenState extends State<ReferenceLibraryScreen> {
   final search = TextEditingController();
   String status = 'الكل';
   bool showReferenceList = false;
+  bool showEvidenceRegistry = false;
   bool importing = false;
   late Future<List<Map<String, Object?>>> references;
+  late Future<List<Map<String, Object?>>> evidenceSources;
 
   @override
   void initState() {
@@ -37,6 +40,7 @@ class _ReferenceLibraryScreenState extends State<ReferenceLibraryScreen> {
       search: search.text,
       reviewStatus: status == 'الكل' ? null : status,
     );
+    evidenceSources = AppDatabase.instance.getExerciseEvidenceSources();
   }
 
   void message(String value) {
@@ -275,7 +279,7 @@ class _ReferenceLibraryScreenState extends State<ReferenceLibraryScreen> {
             title: Text(item['title']?.toString() ?? 'محتوى المرجع'),
             content: SizedBox(
               width: 560,
-              height: 480,
+              height: MediaQuery.of(dialogContext).size.height * 0.66,
               child: Column(children: [
                 TextField(
                   controller: query,
@@ -297,7 +301,12 @@ class _ReferenceLibraryScreenState extends State<ReferenceLibraryScreen> {
                       ? Center(child: Text('تعذر تحميل الصفحات: $error'))
                       : pages.isEmpty
                         ? const Center(child: Text('لا توجد صفحات نصية قابلة للعرض أو لا توجد نتائج مطابقة. قد يحتاج الملف المصور إلى OCR.'))
-                        : ListView.builder(
+                        : Scrollbar(
+                            thumbVisibility: true,
+                            child: ListView.builder(
+                            primary: false,
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                             itemCount: pages.length,
                             itemBuilder: (_, index) {
                               final page = pages[index];
@@ -339,6 +348,7 @@ class _ReferenceLibraryScreenState extends State<ReferenceLibraryScreen> {
                                 ),
                               );
                             },
+                          ),
                           ),
                 ),
               ]),
@@ -402,6 +412,57 @@ class _ReferenceLibraryScreenState extends State<ReferenceLibraryScreen> {
     notes.dispose();
   }
 
+  Widget evidenceSourceCard(Map<String, Object?> item) {
+    Map<String, dynamic> metadata = {};
+    try {
+      final raw = item['metadata_json']?.toString();
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map<String, dynamic>) metadata = decoded;
+      }
+    } catch (_) {
+      metadata = {'ملاحظة': 'تعذر تحليل البيانات الوصفية لهذا المصدر.'};
+    }
+    String displayValue(Object? value) {
+      if (value == null) return 'غير مذكور';
+      if (value is List || value is Map) return const JsonEncoder.withIndent('  ').convert(value);
+      return value.toString();
+    }
+    return Card(
+      child: ExpansionTile(
+        title: Text(item['title']?.toString() ?? 'مصدر دون عنوان',
+            style: const TextStyle(fontWeight: FontWeight.bold)),
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 5),
+          child: Text(
+            '${item['authors'] ?? 'المؤلف غير محدد'} • ${item['year'] ?? 'سنة غير محددة'}'
+            '\n${item['journal'] ?? 'المجلة غير محددة'}'
+            '\nسجلات الجرعات المرتبطة: ${item['dose_record_count'] ?? 0}',
+          ),
+        ),
+        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+        children: [
+          if ((item['quality_assessment'] ?? '').toString().isNotEmpty)
+            Align(alignment: Alignment.centerRight,
+              child: Text('تقييم اكتمال الدليل: ${item['quality_assessment']}')),
+          if (metadata.isNotEmpty) ...metadata.entries.map((entry) => Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: SelectableText('${entry.key}: ${displayValue(entry.value)}'),
+            ),
+          )),
+          if ((item['doi'] ?? '').toString().isNotEmpty)
+            Align(alignment: Alignment.centerRight,
+              child: SelectableText('DOI: ${item['doi']}')),
+          if ((item['url'] ?? '').toString().isNotEmpty)
+            Align(alignment: Alignment.centerRight,
+              child: SelectableText('الرابط: ${item['url']}')),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('المراجع العلمية')),
@@ -410,7 +471,10 @@ class _ReferenceLibraryScreenState extends State<ReferenceLibraryScreen> {
         padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
         child: Row(children: [
           Expanded(child: OutlinedButton.icon(
-            onPressed: () => setState(() => showReferenceList = !showReferenceList),
+            onPressed: () => setState(() {
+              showReferenceList = !showReferenceList;
+              if (showReferenceList) showEvidenceRegistry = false;
+            }),
             icon: const Icon(Icons.menu_book),
             label: Text(showReferenceList ? 'إخفاء قائمة المراجع' : 'عرض المراجع'),
           )),
@@ -421,6 +485,42 @@ class _ReferenceLibraryScreenState extends State<ReferenceLibraryScreen> {
             label: Text(importing ? 'جارٍ الاستيراد...' : 'إضافة مرجع من الهاتف'),
           )),
         ]),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+        child: SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: () => setState(() {
+              showEvidenceRegistry = !showEvidenceRegistry;
+              if (showEvidenceRegistry) showReferenceList = false;
+            }),
+            icon: const Icon(Icons.science_outlined),
+            label: Text(showEvidenceRegistry
+                ? 'إخفاء سجل دراسات الجرعات'
+                : 'عرض سجل دراسات الجرعات والأدلة'),
+          ),
+        ),
+      ),
+      if (showEvidenceRegistry) Expanded(
+        child: FutureBuilder<List<Map<String, Object?>>>(
+          future: evidenceSources,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            if (snapshot.hasError) {
+              return Center(child: Text('تعذر تحميل سجل الأدلة: ${snapshot.error}'));
+            }
+            final rows = snapshot.data ?? [];
+            if (rows.isEmpty) return const Center(child: Text('لا توجد مصادر مسجلة.'));
+            return ListView.builder(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 90),
+              itemCount: rows.length,
+              itemBuilder: (_, index) => evidenceSourceCard(rows[index]),
+            );
+          },
+        ),
       ),
       if (showReferenceList) Padding(
         padding: const EdgeInsets.all(12),

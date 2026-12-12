@@ -1,0 +1,120 @@
+import 'package:flutter_test/flutter_test.dart';
+import '../lib/services/exercise_population_adaptation_engine.dart';
+
+void main() {
+  group('ExercisePopulationAdaptationEngine', () {
+    final baseExercise = <String, Object?>{
+      'catalog_key': 'WAC-EX-001',
+      'wrestling_style': 'كلاهما',
+    };
+
+    test('does not let dose reduction bypass a not-recommended exercise', () {
+      final result = ExercisePopulationAdaptationEngine.assess(
+        exercise: baseExercise,
+        ageGroup: 'براعم',
+        wrestlingStyle: 'حرة',
+        suitability: {
+          'age_group': 'براعم',
+          'suitability_status': 'غير موصى به حاليًا',
+          'review_status': 'approved',
+          'coach_approval_status': 'approved',
+          'regression_guidance': 'استخدم بديلًا لا يحمل الرقبة.',
+        },
+      );
+      expect(result.mayAutoGenerate, isFalse);
+      expect(result.mayCoachReview, isFalse);
+      expect(result.status, 'not_recommended');
+    });
+
+    test('keeps pending suitability out of automatic generation but available for review', () {
+      final result = ExercisePopulationAdaptationEngine.assess(
+        exercise: baseExercise,
+        ageGroup: 'ناشئين',
+        wrestlingStyle: 'رومانية',
+        suitability: {
+          'age_group': 'ناشئين',
+          'suitability_status': 'مناسب بشروط',
+          'review_status': 'pending_scientific_review',
+          'coach_approval_status': 'pending_coach_review',
+          'prerequisites': 'إشراف مباشر وإتقان الحركة.',
+        },
+      );
+      expect(result.mayAutoGenerate, isTrue);
+      expect(result.mayCoachReview, isTrue);
+      expect(result.status, 'auto_eligible_conditional');
+      expect(result.reasons.join(' '), contains('المراجعة اليدوية اختيارية'));
+    });
+
+    test('allows only matching age and style after both approvals', () {
+      final result = ExercisePopulationAdaptationEngine.assess(
+        exercise: baseExercise,
+        ageGroup: 'ناشئين',
+        wrestlingStyle: 'حرة',
+        suitability: {
+          'age_group': 'ناشئين',
+          'suitability_status': 'مناسب بشروط',
+          'review_status': 'approved',
+          'coach_approval_status': 'approved',
+          'prerequisites': 'شريك متقارب القوة.',
+        },
+      );
+      expect(result.mayAutoGenerate, isTrue);
+      expect(result.status, 'auto_eligible_conditional');
+      expect(result.reasons.join(' '), contains('اشتراطات التنفيذ'));
+      expect(result.reasons.join(' '), isNot(contains('المراجعة اليدوية اختيارية')));
+    });
+
+    test('blocks a freestyle-only exercise for Greco-Roman selection', () {
+      final result = ExercisePopulationAdaptationEngine.assess(
+        exercise: {'wrestling_style': 'حرة'},
+        ageGroup: 'ناشئين',
+        wrestlingStyle: 'رومانية',
+        suitability: {
+          'age_group': 'ناشئين',
+          'suitability_status': 'مناسب',
+          'review_status': 'approved',
+          'coach_approval_status': 'approved',
+        },
+      );
+      expect(result.mayAutoGenerate, isFalse);
+      expect(result.status, 'style_mismatch');
+    });
+
+    test('coach can change dose and intensity without upgrading evidence class', () {
+      final adjusted = ExercisePopulationAdaptationEngine.adjustDose(
+        baseDose: {
+          'sets': 3,
+          'reps': '8',
+          'work_seconds': 30,
+          'rest_between_sets_seconds': 30,
+          'intensity': 'متوسط',
+          'dose_evidence_class': 'scientifically_inferred',
+        },
+        sets: 2,
+        reps: '6',
+        intensity: 'منخفض',
+        allocatedSeconds: 90,
+      );
+      expect(adjusted['sets'], 2);
+      expect(adjusted['reps'], '6');
+      expect(adjusted['intensity'], 'منخفض');
+      expect(adjusted['total_seconds'], 90);
+      expect(adjusted['dose_evidence_class'], 'scientifically_inferred');
+      expect(adjusted['requires_coach_approval'], isTrue);
+    });
+
+    test('rejects coach dose changes that do not fit allocated section time', () {
+      expect(() => ExercisePopulationAdaptationEngine.adjustDose(
+        baseDose: {
+          'sets': 3,
+          'reps': '8',
+          'work_seconds': 30,
+          'rest_between_sets_seconds': 30,
+          'intensity': 'متوسط',
+        },
+        sets: 2,
+        allocatedSeconds: 120,
+      ), throwsArgumentError);
+    });
+  });
+}

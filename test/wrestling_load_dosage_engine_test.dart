@@ -65,6 +65,10 @@ void main() {
       expect(dose['total_seconds'], budget);
       expect(WrestlingLoadDosageEngine.totalSeconds(dose), budget);
       expect(dose['remaining_schedule_seconds'], 0);
+      expect(dose['dose_evidence_class'], 'experimental_proposed');
+      expect(dose['dose_has_direct_source_protocol'], isFalse);
+      expect(dose['dose_label'].toString(), contains('تجريبية'));
+      expect(dose['experience_context_note'], 'بيانات الخبرة التدريبية غير متاحة.');
     });
 
     test('coach-selected methods change the main-section structure and preserve exact time', () {
@@ -127,7 +131,78 @@ void main() {
       expect(cooldown['intensity'].toString(), contains('منخفضة جدًا'));
     });
 
-    test('maximum load is labelled for an advanced junior only', () {
+    test('coach-recorded exercise intensity takes precedence over unit target', () {
+      final dose = WrestlingLoadDosageEngine.generate(
+        exercise: {
+          ...exercise('قدرات بدنية خاصة', 'قوة عضلية'),
+          'recommended_intensity': 'متوسطة',
+        },
+        ageGroup: ageGroup,
+        unitIntensity: 'أقل من الأقصى',
+        section: 'الجزء الرئيسي',
+        trainingMethod: 'مستمر',
+        trainingLevel: 'متقدم',
+        timeBudgetSeconds: 120,
+      );
+      expect(dose, isNotNull);
+      expect(dose!['intensity'].toString(), contains('50–أقل من 75%'));
+      expect(dose['dose_intensity_source'], 'library_recorded_intensity');
+    });
+
+    test('skill and tactical intensity labels remain qualitative, not percentage bands', () {
+      final dose = WrestlingLoadDosageEngine.generate(
+        exercise: exercise('مهارات فنية', 'تنفيذ مهارة هجومية'),
+        ageGroup: ageGroup,
+        unitIntensity: 'متوسطة',
+        section: 'الجزء الرئيسي',
+        trainingMethod: 'مواقف مقيدة',
+        timeBudgetSeconds: 120,
+      );
+      expect(dose, isNotNull);
+      expect(dose!['intensity'].toString(), contains('نوعيًا'));
+      expect(dose['intensity'].toString(), contains('لا يُحوّل إلى نسبة مئوية'));
+      expect(dose['intensity'].toString(), isNot(contains('%')));
+    });
+
+    test('library maximum intensity cannot bypass the unit maximum-load gate', () {
+      final dose = WrestlingLoadDosageEngine.generate(
+        exercise: {
+          ...exercise('قدرات بدنية خاصة', 'قوة عضلية'),
+          'recommended_intensity': 'قصوى',
+        },
+        ageGroup: ageGroup,
+        unitIntensity: 'متوسط',
+        section: 'الجزء الرئيسي',
+        trainingMethod: 'مستمر',
+        trainingLevel: 'متقدم',
+        timeBudgetSeconds: 120,
+      );
+      expect(dose, isNotNull);
+      expect(dose!['intensity'].toString(), contains('50–أقل من 75%'));
+      expect(dose['dose_intensity_source'], 'unit_target_fallback');
+      expect(dose['dose_intensity_source_note'].toString(), contains('لا يسمح بالحمل الأقصى'));
+    });
+
+    test('maximum library intensity adjusted for non-advanced level is not treated as independent', () {
+      final dose = WrestlingLoadDosageEngine.generate(
+        exercise: {
+          ...exercise('قدرات بدنية خاصة', 'قوة عضلية'),
+          'recommended_intensity': 'قصوى',
+        },
+        ageGroup: ageGroup,
+        unitIntensity: 'أقصى',
+        section: 'الجزء الرئيسي',
+        trainingMethod: 'مستمر',
+        trainingLevel: 'متوسط',
+        timeBudgetSeconds: 120,
+      );
+      expect(dose, isNotNull);
+      expect(dose!['intensity'].toString(), contains('بدلًا من الأقصى'));
+      expect(dose['dose_intensity_source'], 'eligibility_adjusted_library_intensity');
+      expect(dose['dose_intensity_source_note'].toString(), contains('قيد أهلية'));
+    });
+
+    test('technical-skill intensity stays qualitative rather than using physical percentage bands', () {
       final advanced = WrestlingLoadDosageEngine.generate(
         exercise: exercise('مهارات فنية', 'تنفيذ مهارة'),
         ageGroup: ageGroup,
@@ -148,8 +223,10 @@ void main() {
       );
       expect(advanced, isNotNull);
       expect(intermediate, isNotNull);
-      expect(advanced!['intensity'].toString(), contains('90–100%'));
-      expect(intermediate!['intensity'].toString(), contains('بدلًا من الأقصى'));
+      expect(advanced!['intensity'].toString(), contains('نوعيًا'));
+      expect(intermediate!['intensity'].toString(), contains('نوعيًا'));
+      expect(advanced['intensity'].toString(), isNot(contains('%')));
+      expect(intermediate['intensity'].toString(), isNot(contains('%')));
     });
 
     test('active recovery uses a single set and exact time allocation', () {
@@ -164,7 +241,7 @@ void main() {
       );
       expect(dose, isNotNull);
       expect(dose!['sets'], 1);
-      expect(dose['intensity'].toString(), contains('راحة إيجابية'));
+      expect(dose['intensity'].toString(), contains('جهد استشفائي منخفض جدًا مقترح نوعيًا'));
       expect(WrestlingLoadDosageEngine.totalSeconds(dose), budget);
     });
 
@@ -180,8 +257,171 @@ void main() {
       );
       expect(dose, isNotNull);
       expect(dose!['sets'], 2);
-      expect(dose['intensity'].toString(), contains('35–50%'));
+      expect(dose['intensity'].toString(), contains('جهد تنفيذ منخفض مقترح نوعيًا'));
       expect(WrestlingLoadDosageEngine.totalSeconds(dose), budget);
+    });
+
+
+    test('youth resistance proposal adapts repetitions to age and training experience', () {
+      final noviceTeen = WrestlingLoadDosageEngine.generate(
+        exercise: exercise('قدرات بدنية عامة', 'قوة عضلية'),
+        ageGroup: 'ناشئين',
+        unitIntensity: 'متوسطة',
+        section: 'الجزء الرئيسي',
+        trainingMethod: 'فتري منخفض الشدة',
+        trainingLevel: 'مبتدئ',
+        timeBudgetSeconds: 240,
+      );
+      final experiencedTeen = WrestlingLoadDosageEngine.generate(
+        exercise: exercise('قدرات بدنية عامة', 'قوة عضلية'),
+        ageGroup: 'ناشئين',
+        unitIntensity: 'متوسطة',
+        section: 'الجزء الرئيسي',
+        trainingMethod: 'فتري منخفض الشدة',
+        trainingLevel: 'متقدم',
+        averageExperienceYears: 4,
+        timeBudgetSeconds: 240,
+      );
+      expect(noviceTeen, isNotNull);
+      expect(experiencedTeen, isNotNull);
+      expect(noviceTeen!['sets'], lessThanOrEqualTo(2));
+      expect(experiencedTeen!['sets'], greaterThan(noviceTeen['sets'] as int));
+      expect(noviceTeen['age_group_context'], 'ناشئين');
+      expect(noviceTeen['dose_age_adjustment_note'].toString(), contains('مبتدئة'));
+      expect(WrestlingLoadDosageEngine.totalSeconds(noviceTeen), 240);
+      expect(WrestlingLoadDosageEngine.totalSeconds(experiencedTeen), 240);
+      expect(noviceTeen['dose_evidence_class'], 'experimental_proposed');
+      expect(experiencedTeen['dose_evidence_class'], 'experimental_proposed');
+    });
+
+    test('buds resistance proposal stays within conservative set cap and exposes its age context', () {
+      final dose = WrestlingLoadDosageEngine.generate(
+        exercise: exercise('قدرات بدنية عامة', 'قوة عضلية'),
+        ageGroup: 'براعم',
+        unitIntensity: 'متوسطة',
+        section: 'الجزء الرئيسي',
+        trainingMethod: 'فتري منخفض الشدة',
+        trainingLevel: 'متقدم',
+        averageExperienceYears: 3,
+        timeBudgetSeconds: 240,
+      );
+      expect(dose, isNotNull);
+      expect(dose!['sets'], lessThanOrEqualTo(2));
+      expect(dose['age_group_context'], 'براعم');
+      expect(dose['dose_age_adjustment_note'].toString(), contains('1–2'));
+      expect(dose['dose_evidence_class'], 'experimental_proposed');
+      expect(WrestlingLoadDosageEngine.totalSeconds(dose), 240);
+    });
+
+    test('technical skill dose tracks practice exposure without inventing repetitions', () {
+      final dose = WrestlingLoadDosageEngine.generate(
+        exercise: exercise('مهارات فنية', 'تنفيذ مهارة هجومية'),
+        ageGroup: ageGroup,
+        unitIntensity: 'متوسطة',
+        section: 'الجزء الرئيسي',
+        trainingMethod: 'مواقف مقيدة',
+        timeBudgetSeconds: 120,
+      );
+      expect(dose, isNotNull);
+      expect(dose!['dose_model'], 'technical_skill');
+      expect(dose['reps_count'], isNull);
+      expect(dose['task_attempts_planned'], isNull);
+      expect(dose['task_successful_attempts'], isNull);
+      expect(dose['task_quality_criteria'], isNull);
+      expect(dose['task_partner_resistance'], isNull);
+      expect(dose['task_variability'], isNull);
+      expect(dose['reps'].toString(), contains('لا يُفترض عدد محاولات مسبق'));
+      expect(dose['task_dose_note'].toString(), contains('جودة التنفيذ'));
+      expect(WrestlingLoadDosageEngine.totalSeconds(dose), 120);
+    });
+
+    test('tactical scenarios measure decision opportunities rather than physical repetitions', () {
+      final dose = WrestlingLoadDosageEngine.generate(
+        exercise: exercise('تدريبات تكتيكية', 'اتخاذ القرار الخططي'),
+        ageGroup: ageGroup,
+        unitIntensity: 'متوسطة',
+        section: 'الجزء الرئيسي',
+        trainingMethod: 'مواقف مقيدة',
+        timeBudgetSeconds: 120,
+      );
+      expect(dose, isNotNull);
+      expect(dose!['dose_model'], 'tactical_scenario');
+      expect(dose['reps_count'], isNull);
+      expect(dose['task_decision_opportunities'], isNull);
+      expect(dose['task_appropriate_decisions'], isNull);
+      expect(dose['task_constraints'], isNull);
+      expect(dose['task_feedback_frequency'], isNull);
+      expect(dose['task_dose_note'].toString(), contains('فرص اتخاذ القرار'));
+      expect(WrestlingLoadDosageEngine.totalSeconds(dose), 120);
+    });
+
+    test('competitive technical tasks are identified as live-wrestling exposure', () {
+      final dose = WrestlingLoadDosageEngine.generate(
+        exercise: exercise('مهارات فنية', 'تنفيذ مهارة هجومية'),
+        ageGroup: ageGroup,
+        unitIntensity: 'متوسطة',
+        section: 'الجزء الرئيسي',
+        trainingMethod: 'تنافسي',
+        timeBudgetSeconds: 120,
+      );
+      expect(dose, isNotNull);
+      expect(dose!['dose_model'], 'live_wrestling');
+      expect(dose['reps_count'], isNull);
+      expect(dose['task_dose_note'].toString(), contains('زمنها والراحة'));
+      expect(dose['live_bout_duration_seconds'], isNull);
+      expect(dose['live_bout_count'], isNull);
+      expect(dose['live_bout_recovery_seconds'], isNull);
+      expect(WrestlingLoadDosageEngine.totalSeconds(dose), 120);
+    });
+
+    test('functional wrestling stance tasks use their recorded technical focus', () {
+      final task = exercise('تدريبات وظيفية', 'الوقفة والتحرك المصارعي')
+        ..['technical_focus'] = 'الوقفة والتحرك المصارعي';
+      final dose = WrestlingLoadDosageEngine.generate(
+        exercise: task,
+        ageGroup: ageGroup,
+        unitIntensity: 'متوسطة',
+        section: 'الجزء الرئيسي',
+        trainingMethod: 'مواقف مقيدة',
+        timeBudgetSeconds: 120,
+      );
+      expect(dose, isNotNull);
+      expect(dose!['dose_model'], 'technical_skill');
+      expect(dose['reps_count'], isNull);
+      expect(WrestlingLoadDosageEngine.totalSeconds(dose), 120);
+    });
+
+    test('functional distance and reaction tasks use a tactical scenario model', () {
+      final task = exercise('تدريبات وظيفية', 'سرعة الاستجابة الحركية')
+        ..['technical_focus'] = 'سرعة الاستجابة الحركية';
+      final dose = WrestlingLoadDosageEngine.generate(
+        exercise: task,
+        ageGroup: ageGroup,
+        unitIntensity: 'متوسطة',
+        section: 'الجزء الرئيسي',
+        trainingMethod: 'مواقف مقيدة',
+        timeBudgetSeconds: 120,
+      );
+      expect(dose, isNotNull);
+      expect(dose!['dose_model'], 'tactical_scenario');
+      expect(dose['task_decision_opportunities'], isNull);
+      expect(WrestlingLoadDosageEngine.totalSeconds(dose), 120);
+    });
+
+    test('physical conditioning dose is not mislabeled as a technical or tactical task', () {
+      final dose = WrestlingLoadDosageEngine.generate(
+        exercise: exercise('قدرات بدنية عامة', 'قوة عضلية'),
+        ageGroup: ageGroup,
+        unitIntensity: 'متوسطة',
+        section: 'الجزء الرئيسي',
+        trainingMethod: 'فتري منخفض الشدة',
+        timeBudgetSeconds: 240,
+      );
+      expect(dose, isNotNull);
+      expect(dose!['dose_model'], isNull);
+      expect(dose['task_attempts_planned'], isNull);
+      expect(dose['live_bout_count'], isNull);
+      expect(WrestlingLoadDosageEngine.totalSeconds(dose), 240);
     });
 
     test('inter-set rest is counted as sets minus one', () {

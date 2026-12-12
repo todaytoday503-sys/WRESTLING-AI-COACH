@@ -1,4 +1,10 @@
+import 'dart:convert';
+import '../services/exercise_population_adaptation_engine.dart';
+
 import 'package:flutter/material.dart';
+import '../services/generated_exercise_draft_repository.dart';
+import '../models/athlete.dart';
+import '../services/individual_exercise_dose_planner.dart';
 import '../database/app_database.dart';
 import 'training_plan_builder_screen.dart';
 import '../widgets/training_compatibility_panel.dart';
@@ -260,6 +266,76 @@ class _TrainingScreenState extends State<TrainingScreen> {
     warmupMinutes.dispose(); mainMinutes.dispose(); cooldownMinutes.dispose(); targetRpe.dispose();
   }
 
+
+  Future<void> _addGeneratedDraftToSession(Map<String, Object?> unit) async {
+    final drafts = await GeneratedExerciseDraftRepository.instance.getApprovedDrafts();
+    if (drafts.isEmpty) {
+      _message('لا توجد مسودات اجتازت مراجعة ملاءمة المهمة واعتماد المدرب معًا. راجع المسودات أولًا من شاشة بناء البرنامج.');
+      return;
+    }
+    int? selected = drafts.first['id'] as int?;
+    String section = 'الجزء الرئيسي';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, refresh) => AlertDialog(
+          title: const Text('إضافة تدريب مولّد ومراجع إلى الوحدة'),
+          content: SizedBox(
+            width: 480,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<int>(
+                  value: selected,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'التدريب المولّد'),
+                  items: drafts.map((draft) => DropdownMenuItem<int>(
+                    value: draft['id'] as int,
+                    child: Text(draft['name']?.toString() ?? 'تدريب مولّد', overflow: TextOverflow.ellipsis),
+                  )).toList(),
+                  onChanged: (v) => refresh(() => selected = v),
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  value: section,
+                  decoration: const InputDecoration(labelText: 'جزء الوحدة'),
+                  items: const ['الإحماء','الجزء الرئيسي','التهدئة']
+                    .map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+                  onChanged: (v) => refresh(() => section = v ?? section),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'لا يُسمح بالربط إلا بعد مراجعة المهمة/السلامة واعتماد المدرب. هذا الربط لا يعني اعتماد الجرعة؛ الجرعة تظل غير محددة حتى تقنينها بصورة مستقلة.',
+                  style: TextStyle(fontSize: 12, color: Colors.deepOrange),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+            FilledButton(
+              onPressed: selected == null ? null : () => Navigator.pop(ctx, true),
+              child: const Text('ربط بالوحدة'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok == true && selected != null) {
+      try {
+        await GeneratedExerciseDraftRepository.instance.attachApprovedDraft(
+          draftId: selected!,
+          sessionId: unit['id'] as int,
+          section: section,
+        );
+        if (mounted) setState(_load);
+        _message('تم ربط التدريب المولّد بالوحدة. راجع جرعته غير المقننة قبل التنفيذ.');
+      } catch (error) {
+        _message('تعذر ربط التدريب: $error');
+      }
+    }
+  }
+
   Future<void> _addExerciseToSession(Map<String,Object?> unit) async {
     final available = await AppDatabase.instance.getExerciseLibrary(approvedOnly: false);
     if (available.isEmpty) {
@@ -365,15 +441,135 @@ class _TrainingScreenState extends State<TrainingScreen> {
     );
     if (ok == true) {
       try {
+        final adjustedDose = ExercisePopulationAdaptationEngine.adjustDose(
+          baseDose: {
+            'sets': exercise['sets'],
+            'reps': exercise['reps'],
+            'work_seconds': exercise['work_seconds'],
+            'rest_seconds': exercise['rest_seconds'],
+            'intensity': exercise['intensity'] ?? 'متوسط',
+            'dose_evidence_class': exercise['dose_evidence_class'] ?? 'experimental_proposed',
+          },
+          sets: int.tryParse(sets.text),
+          reps: reps.text.trim(),
+          workSeconds: int.tryParse(work.text),
+          restBetweenSetsSeconds: int.tryParse(rest.text),
+          intensity: intensity == 'اختر الشدة' ? null : intensity,
+          allocatedSeconds: (exercise['allocated_seconds'] as num?)?.toInt(),
+        );
+        final doseWasChanged =
+            adjustedDose['coach_adjustments'] is Map &&
+            (adjustedDose['coach_adjustments'] as Map).isNotEmpty;
+        final recordedCoachNotes = [
+          notes.text.trim(),
+          if (doseWasChanged)
+            'تعديل جرعة بواسطة المدرب: ${adjustedDose['sets']} مجموعات؛ ${adjustedDose['reps']}؛ عمل ${adjustedDose['work_seconds']} ث؛ راحة ${adjustedDose['rest_between_sets_seconds']} ث؛ شدة ${adjustedDose['intensity']}؛ الزمن المحسوب ${adjustedDose['total_seconds']} ث. هذا التعديل لا يغير تصنيف الدليل ولا يحول الجرعة إلى بروتوكول منشور.',
+        ].where((value) => value.isNotEmpty).join('\n');
         await AppDatabase.instance.updateSessionExercise(exercise['id'] as int,
           objectiveLink: objective.text, section: section, sets: int.tryParse(sets.text), reps: reps.text.trim().isEmpty ? null : reps.text,
           workSeconds: int.tryParse(work.text), restSeconds: int.tryParse(rest.text),
-          intensity: intensity == 'اختر الشدة' ? null : intensity, coachNotes: notes.text);
+          intensity: intensity == 'اختر الشدة' ? null : intensity, coachNotes: recordedCoachNotes);
         if (mounted) setState(_load);
-        _message('تم تحديث بيانات التدريب في الوحدة');
+        _message(doseWasChanged
+            ? 'تم تحديث الجرعة وتسجيل تعديل المدرب؛ لم يتغير تصنيف الدليل.'
+            : 'تم تحديث بيانات التدريب في الوحدة');
       } catch (e) { _message('تعذر تحديث التدريب: $e'); }
     }
     objective.dispose(); sets.dispose(); reps.dispose(); work.dispose(); rest.dispose(); notes.dispose();
+  }
+
+  Future<int> _regenerateIndividualExerciseDoses({
+    required int programId,
+    required Map<String, Object?> unit,
+    required Map<String, Object?> exercise,
+    required Map<int, String> objectivesByAthlete,
+  }) async {
+    if (objectivesByAthlete.isEmpty) return 0;
+    final allocatedSeconds = (exercise['allocated_seconds'] as num?)?.toInt();
+    if (allocatedSeconds == null || allocatedSeconds < 8) return 0;
+
+    final programs = await AppDatabase.instance.getTrainingPrograms();
+    final matchingPrograms = programs.where((row) => row['id'] == programId).toList();
+    if (matchingPrograms.isEmpty) {
+      throw StateError('تعذر العثور على بيانات البرنامج لتحديد الفئة العمرية.');
+    }
+    final season = matchingPrograms.first['season']?.toString() ?? '';
+    const ageGroups = ['براعم', 'ناشئين'];
+    final matchingAgeGroups = ageGroups.where((value) => season.contains(value)).toList();
+    if (matchingAgeGroups.length != 1) {
+      throw StateError('الفئة العمرية غير محددة بوضوح في بيانات البرنامج؛ لم تُفترض فئة بديلة.');
+    }
+    final ageGroup = matchingAgeGroups.single;
+
+    final notes = unit['notes']?.toString() ?? '';
+    const methods = [
+      'مستمر',
+      'فتري منخفض الشدة',
+      'فتري مرتفع الشدة',
+      'تكراري',
+      'تنافسي',
+      'مواقف مقيدة',
+    ];
+    const methodMarker = 'طريقة التدريب التي اختارها المدرب للجزء الرئيسي:';
+    final methodStart = notes.indexOf(methodMarker);
+    final methodTail = methodStart < 0 ? '' : notes.substring(methodStart + methodMarker.length).trimLeft();
+    final matchingMethods = methods.where((value) => methodTail.startsWith(value)).toList();
+    if (matchingMethods.length != 1) {
+      throw StateError('طريقة التدريب غير محفوظة بوضوح في الوحدة؛ لم يُفترض أسلوب بديل لتوليد الجرعة.');
+    }
+    final trainingMethod = matchingMethods.single;
+
+    final roster = await AppDatabase.instance.getTrainingProgramAthletes(programId);
+    final athletes = roster
+        .map((row) => Athlete.fromMap(Map<String, Object?>.from(row)))
+        .toList();
+    final assignedIds = objectivesByAthlete.keys.toSet();
+    final assignedAthletes = athletes
+        .where((athlete) => athlete.id != null && assignedIds.contains(athlete.id))
+        .toList();
+
+    final hasSharedDose = exercise['sets'] != null &&
+        exercise['reps'] != null &&
+        exercise['work_seconds'] != null &&
+        exercise['rest_seconds'] != null &&
+        exercise['intensity'] != null;
+    final sharedDose = hasSharedDose
+        ? <String, Object?>{
+            'sets': exercise['sets'],
+            'reps': exercise['reps'],
+            'work_seconds': exercise['work_seconds'],
+            'rest_seconds': exercise['rest_seconds'],
+            'intensity': exercise['intensity'],
+            'total_seconds': allocatedSeconds,
+          }
+        : null;
+
+    // Re-fetch the exercise's linked evidence at regeneration time so the
+    // interactive coach workflow uses the same conservative evidence matcher
+    // as the initial program builder. No evidence record becomes a prescription.
+    final doseEvidenceRecords = await AppDatabase.instance.getExerciseDoseEvidence(
+      exerciseId: (exercise['exercise_id'] as num?)?.toInt() ??
+          (exercise['id'] as num?)?.toInt() ?? -1,
+    );
+    final proposals = IndividualExerciseDosePlanner.generate(
+      exercise: exercise,
+      athletes: assignedAthletes,
+      objectivesByAthlete: objectivesByAthlete,
+      ageGroup: ageGroup,
+      unitIntensity: _canonicalIntensity(unit['intensity']?.toString()),
+      section: exercise['section']?.toString() ?? 'الجزء الرئيسي',
+      timeBudgetSeconds: allocatedSeconds,
+      trainingMethod: trainingMethod,
+      sharedDose: sharedDose,
+      doseEvidenceRecords: doseEvidenceRecords,
+    );
+    if (proposals.isNotEmpty) {
+      await AppDatabase.instance.setSessionExerciseAthleteDoses(
+        exercise['id'] as int,
+        proposals,
+      );
+    }
+    return proposals.length;
   }
 
   Future<void> _assignExerciseToAthletes(
@@ -502,10 +698,28 @@ class _TrainingScreenState extends State<TrainingScreen> {
         await AppDatabase.instance.setSessionExerciseAthleteAssignments(
           exerciseRowId, selected,
         );
+        var generatedCount = 0;
+        String? regenerationError;
+        if (selected.isNotEmpty) {
+          try {
+            generatedCount = await _regenerateIndividualExerciseDoses(
+              programId: programId,
+              unit: unit,
+              exercise: exercise,
+              objectivesByAthlete: selected,
+            );
+          } catch (error) {
+            regenerationError = error.toString();
+          }
+        }
         if (mounted) setState(_load);
         _message(selected.isEmpty
             ? 'تم إلغاء التخصيص الفردي وإعادة التدريب إلى نطاق الوحدة المشترك.'
-            : 'تم حفظ التخصيص الفردي وربطه بأهداف المصارعين المختارين.');
+            : regenerationError != null
+                ? 'تم حفظ التخصيص، لكن تعذر توليد الجرعات الجديدة: $regenerationError'
+                : generatedCount == selected.length
+                    ? 'تم حفظ التخصيص وتوليد مقترحات جرعات جديدة لـ $generatedCount مصارع. راجعها واعتمدها قبل التنفيذ.'
+                    : 'تم حفظ التخصيص. تولدت مقترحات لـ $generatedCount من ${selected.length} مصارع؛ راجع بيانات الزمن والفئة والجرعات الناقصة قبل التنفيذ.');
       } catch (e) {
         _message('تعذر حفظ التخصيص الفردي: $e');
       }
@@ -817,6 +1031,192 @@ class _TrainingScreenState extends State<TrainingScreen> {
     }
   }
 
+
+  String? _executionTaskType(Map<String, Object?> exercise) {
+    // Classification is anchored to the library's explicit category. A populated
+    // technical_focus or a word in free-text notes must not turn a physical drill
+    // into a technical task.
+    final category = (exercise['category'] ?? '').toString().trim();
+    final name = (exercise['exercise_name'] ?? '').toString();
+    final situation = (exercise['wrestling_situation'] ?? '').toString();
+    if (category == 'مهارات فنية') return 'technical_skill';
+    if (category == 'تدريبات تكتيكية') {
+      final liveBout = RegExp(r'منازلة\s+(مفتوحة|حرة\s+مفتوحة)|منازلة\s+فعلية\s+مفتوحة|نزال\s+حي|مباراة\s+فعلية|live wrestling', caseSensitive: false)
+          .hasMatch('$name $situation');
+      return liveBout ? 'live_wrestling' : 'tactical_scenario';
+    }
+    return null;
+  }
+
+  String _taskTypeLabel(String type) {
+    switch (type) {
+      case 'technical_skill': return 'مهارة فنية';
+      case 'tactical_scenario': return 'موقف تكتيكي';
+      case 'live_wrestling': return 'منازلة فعلية';
+      default: return type;
+    }
+  }
+
+  Future<void> _recordTaskExecution(Map<String, Object?> unit, Map<String, Object?> athlete,
+      Map<String, Object?> exercise, String taskType) async {
+    final planned = TextEditingController(), completed = TextEditingController(), successful = TextEditingController();
+    final quality = TextEditingController(), opportunities = TextEditingController(), appropriate = TextEditingController();
+    final successfulActions = TextEditingController(), boutSeconds = TextEditingController(), boutCount = TextEditingController();
+    final recoverySeconds = TextEditingController(), resistance = TextEditingController(), variability = TextEditingController();
+    final constraints = TextEditingController(), feedback = TextEditingController(), progression = TextEditingController();
+    final qualityCriteria = TextEditingController();
+    final regression = TextEditingController(), notes = TextEditingController();
+    final saved = await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(
+      title: Text('تسجيل تنفيذ: ' + (exercise['exercise_name']?.toString() ?? 'التدريب')),
+      content: SizedBox(width: 520, child: SingleChildScrollView(child: Column(
+        mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text('المصارع: ' + (athlete['name']?.toString() ?? '—') + ' • ' + _taskTypeLabel(taskType),
+            style: const TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          if (taskType == 'technical_skill') ...[
+            TextField(controller: planned, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'المحاولات المخططة')),
+            TextField(controller: completed, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'المحاولات المكتملة')),
+            TextField(controller: successful, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'المحاولات الناجحة')),
+            TextField(controller: quality, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'جودة الأداء (0–10)')),
+          ],
+          if (taskType == 'tactical_scenario') ...[
+            TextField(controller: opportunities, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'فرص اتخاذ القرار')),
+            TextField(controller: appropriate, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'القرارات المناسبة')),
+            TextField(controller: successfulActions, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'التصرفات الناجحة')),
+            TextField(controller: quality, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'جودة الأداء (0–10)')),
+          ],
+          if (taskType == 'live_wrestling') ...[
+            TextField(controller: boutSeconds, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مدة المنازلة الفعلية بالثواني')),
+            TextField(controller: boutCount, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'عدد المنازلات')),
+            TextField(controller: recoverySeconds, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الاستشفاء بين المنازلات بالثواني')),
+          ],
+          const Divider(),
+          DropdownButtonFormField<String>(value: null, decoration: const InputDecoration(labelText: 'مقاومة الشريك (اختياري)'),
+            items: const ['دون مقاومة','خفيفة','متوسطة','مرتفعة','منافسة فعلية'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+            onChanged: (v) => resistance.text = v ?? ''),
+          DropdownButtonFormField<String>(value: null, decoration: const InputDecoration(labelText: 'تباين المهمة (اختياري)'),
+            items: const ['ثابتة','متغيرة متوقعة','متغيرة غير متوقعة','مفتوحة'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+            onChanged: (v) => variability.text = v ?? ''),
+          TextField(controller: constraints, maxLines: 2, decoration: const InputDecoration(labelText: 'القيود المستخدمة (اختياري)')),
+          DropdownButtonFormField<String>(value: null, decoration: const InputDecoration(labelText: 'تواتر التغذية الراجعة (اختياري)'),
+            items: const ['بعد كل محاولة','متقطعة','عند الحاجة','بعد انتهاء المهمة'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+            onChanged: (v) => feedback.text = v ?? ''),
+          TextField(controller: qualityCriteria, maxLines: 3, decoration: const InputDecoration(labelText: 'معايير جودة الأداء المرصودة (اختياري)', helperText: 'اكتب مؤشرات الملاحظة الفنية أو التكتيكية التي استخدمتها للحكم على جودة التنفيذ.')),
+          TextField(controller: progression, maxLines: 2, decoration: const InputDecoration(labelText: 'معيار التقدم (اختياري)')),
+          TextField(controller: regression, maxLines: 2, decoration: const InputDecoration(labelText: 'معيار التراجع/التبسيط (اختياري)')),
+          TextField(controller: notes, maxLines: 2, decoration: const InputDecoration(labelText: 'ملاحظات المدرب')),
+          const SizedBox(height: 6),
+          const Text('أدخل القياسات التي رصدتها فعليًا فقط. لا تستخدم المجموعات والتكرارات لقياس المواقف التكتيكية أو المنازلات.',
+            style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
+        ],
+      ))),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
+        FilledButton(onPressed: () {
+          int? number(TextEditingController c) => c.text.trim().isEmpty ? null : int.tryParse(c.text.trim());
+          final q = quality.text.trim().isEmpty ? null : double.tryParse(quality.text.trim());
+          final valid = taskType == 'technical_skill' ? (number(completed) != null || q != null)
+              : taskType == 'tactical_scenario' ? (number(opportunities) != null || q != null)
+              : (number(boutSeconds) != null || number(boutCount) != null);
+          final controllers = [planned, completed, successful, opportunities, appropriate, successfulActions, boutSeconds, boutCount, recoverySeconds];
+          if (!valid || controllers.any((c) => c.text.trim().isNotEmpty && number(c) == null) ||
+              (quality.text.trim().isNotEmpty && (q == null || q < 0 || q > 10))) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('أدخل قياسًا فعليًا صالحًا، وتأكد من أن الجودة بين 0 و10.')));
+            return;
+          }
+          Navigator.pop(dialogContext, true);
+        }, child: const Text('حفظ القياسات')),
+      ],
+    ));
+    if (saved == true) {
+      int? number(TextEditingController c) => c.text.trim().isEmpty ? null : int.parse(c.text.trim());
+      try {
+        await AppDatabase.instance.saveTaskExecutionRecord(
+          sessionId: unit['id'] as int, sessionExerciseId: exercise['id'] as int,
+          athleteId: athlete['id'] as int, taskType: taskType,
+          attemptsPlanned: taskType == 'technical_skill' ? number(planned) : null,
+          attemptsCompleted: taskType == 'technical_skill' ? number(completed) : null,
+          successfulAttempts: taskType == 'technical_skill' ? number(successful) : null,
+          qualityScore: quality.text.trim().isEmpty ? null : double.parse(quality.text.trim()),
+          decisionOpportunities: taskType == 'tactical_scenario' ? number(opportunities) : null,
+          appropriateDecisions: taskType == 'tactical_scenario' ? number(appropriate) : null,
+          successfulActions: taskType == 'tactical_scenario' ? number(successfulActions) : null,
+          liveBoutDurationSeconds: taskType == 'live_wrestling' ? number(boutSeconds) : null,
+          liveBoutCount: taskType == 'live_wrestling' ? number(boutCount) : null,
+          liveBoutRecoverySeconds: taskType == 'live_wrestling' ? number(recoverySeconds) : null,
+          partnerResistance: resistance.text.trim().isEmpty ? null : resistance.text.trim(),
+          taskVariability: variability.text.trim().isEmpty ? null : variability.text.trim(),
+          constraintsJson: constraints.text.trim().isEmpty ? null : jsonEncode({'description': constraints.text.trim()}),
+          qualityCriteriaJson: qualityCriteria.text.trim().isEmpty ? null : jsonEncode({'criteria': qualityCriteria.text.trim()}),
+          feedbackFrequency: feedback.text.trim().isEmpty ? null : feedback.text.trim(),
+          progressionCriteria: progression.text.trim().isEmpty ? null : progression.text.trim(),
+          regressionCriteria: regression.text.trim().isEmpty ? null : regression.text.trim(),
+          coachNotes: notes.text.trim().isEmpty ? null : notes.text.trim(),
+        );
+        if (mounted) { setState(() {}); _message('تم حفظ قياسات التنفيذ الفعلية.'); }
+      } catch (e) { _message('تعذر حفظ قياسات التنفيذ: ' + e.toString()); }
+    }
+    for (final c in [planned, completed, successful, quality, opportunities, appropriate, successfulActions,
+      boutSeconds, boutCount, recoverySeconds, resistance, variability, constraints, feedback, qualityCriteria, progression, regression, notes]) {
+      c.dispose();
+    }
+  }
+
+  Widget _taskExecutionSection(Map<String, Object?> unit, List<Map<String, Object?>> athletes) {
+    final sessionId = unit['id'] as int;
+    return FutureBuilder<List<Map<String, Object?>>>(
+      future: AppDatabase.instance.getSessionExercises(sessionId),
+      builder: (context, exercisesSnap) {
+        if (exercisesSnap.connectionState != ConnectionState.done) return const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator());
+        if (exercisesSnap.hasError) return Text('تعذر تحميل تدريبات الوحدة: ' + exercisesSnap.error.toString());
+        final tasks = (exercisesSnap.data ?? []).where((e) => _executionTaskType(e) != null).toList();
+        if (tasks.isEmpty) return const Text('لا توجد في هذه الوحدة تدريبات مصنفة كمهارات فنية أو مواقف تكتيكية أو منازلات لتسجيل نتائجها.');
+        return FutureBuilder<List<Map<String, Object?>>>(
+          future: AppDatabase.instance.getSessionTaskExecutionRecords(sessionId),
+          builder: (context, recordsSnap) {
+            if (recordsSnap.connectionState != ConnectionState.done) return const LinearProgressIndicator();
+            if (recordsSnap.hasError) return Text('تعذر تحميل قياسات التنفيذ: ' + recordsSnap.error.toString());
+            final records = recordsSnap.data ?? [];
+            return ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: Text('قياسات تنفيذ المهارات والمواقف (' + tasks.length.toString() + ')', style: const TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: const Text('تسجيل منفصل لكل مصارع وتدريب بعد اكتمال الوحدة'),
+              children: [
+                for (final task in tasks)
+                  Builder(builder: (context) {
+                    final type = _executionTaskType(task)!;
+                    final taskRecords = records.where((r) => r['session_exercise_id'] == task['id']).toList();
+                    return ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      title: Text(task['exercise_name']?.toString() ?? 'تدريب'),
+                      subtitle: Text(_taskTypeLabel(type) + ' • سجلات محفوظة: ' + taskRecords.length.toString()),
+                      children: [
+                        for (final athlete in athletes)
+                          Builder(builder: (context) {
+                            final athleteId = athlete['id'] as int;
+                            final previous = taskRecords.where((r) => r['athlete_id'] == athleteId).toList();
+                            final latest = previous.isEmpty ? null : previous.first;
+                            return ListTile(
+                              dense: true,
+                              title: Text(athlete['name']?.toString() ?? 'مصارع'),
+                              subtitle: Text(latest == null ? 'لم تسجل قياسات بعد' : 'آخر تسجيل: ' + (latest['recorded_at']?.toString() ?? '—')),
+                              trailing: TextButton(
+                                onPressed: () => _recordTaskExecution(unit, athlete, task, type),
+                                child: Text(latest == null ? 'تسجيل' : 'إضافة تسجيل'),
+                              ),
+                            );
+                          }),
+                      ],
+                    );
+                  }),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
   Widget _unitExecutionPanel(Map<String, Object?> unit, Map<String, Object?>? nextUnit) {
     if ((unit['completed'] as int? ?? 0) != 1) {
       return const Padding(
@@ -930,6 +1330,8 @@ class _TrainingScreenState extends State<TrainingScreen> {
                       'تعتمد التوصية على شدة الوحدة المنفذة ومتوسط RPE؛ ويظل اعتماد الشدة وتغييرها بقرار المدرب. لا يرفع النظام التوصية تلقائيًا إلى الشدة القصوى.',
                       style: TextStyle(fontSize: 12, color: Colors.blueGrey),
                     ),
+                    const Divider(),
+                    _taskExecutionSection(unit, athletes),
                   ],
                 ),
               ),
@@ -1048,6 +1450,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
       'أنواع الإعداد داخل الجزء الرئيسي:': 'أنواع الإعداد',
       'المراحل التدريبية:': 'المراحل التدريبية',
       'تصنيفات الإعداد داخل كل مرحلة:': 'داخل كل مرحلة',
+      'مراجعة تموج الأحمال الأسبوعي المرتبطة بجرعات الوحدات:': 'مراجعة تموج الأحمال الأسبوعي',
     };
     final groups = <String, List<String>>{for (final name in headings.values) name: <String>[]};
     final phaseRows = <String, List<String>>{};
@@ -1064,9 +1467,15 @@ class _TrainingScreenState extends State<TrainingScreen> {
         if (normalizedLine.startsWith('•') || normalizedLine.startsWith('-')) {
           if (phase != null) phaseRows.putIfAbsent(phase, () => <String>[]).add(normalizedLine);
         } else if (normalizedLine.isNotEmpty) { phase = normalizedLine; }
-      } else { groups[active]!.add(normalizedLine); }
+      } else {
+        groups[active]!.add(normalizedLine);
+      }
     }
-    final parsedRows = groups.values.any((items) => items.isNotEmpty) || phaseRows.isNotEmpty;
+    final weeklyReviewRows = groups['مراجعة تموج الأحمال الأسبوعي']!;
+    final parsedRows = groups.entries
+        .where((entry) => entry.key != 'مراجعة تموج الأحمال الأسبوعي')
+        .any((entry) => entry.value.isNotEmpty) ||
+        weeklyReviewRows.isNotEmpty || phaseRows.isNotEmpty;
     return Card(margin: const EdgeInsets.symmetric(vertical: 8), child: ExpansionTile(
       initiallyExpanded: true, leading: const Icon(Icons.pie_chart_outline),
       title: const Text('التوزيع الزمني الإجمالي للبرنامج التدريبي'),
@@ -1079,6 +1488,35 @@ class _TrainingScreenState extends State<TrainingScreen> {
           _timeDistributionTable('أنواع الإعداد', groups['أنواع الإعداد']!),
           if (phaseRows.isNotEmpty) const Padding(padding: EdgeInsets.only(top: 8), child: Text('أنواع الإعداد داخل كل مرحلة', style: TextStyle(fontWeight: FontWeight.bold))),
           for (final entry in phaseRows.entries) _timeDistributionTable(entry.key, entry.value),
+          if (weeklyReviewRows.isNotEmpty)
+            Card(
+              margin: const EdgeInsets.only(top: 10),
+              child: ExpansionTile(
+                initiallyExpanded: false,
+                leading: const Icon(Icons.waves),
+                title: const Text('مراجعة تموج الأحمال الأسبوعي'),
+                subtitle: const Text('فحص وصفي لتوزيع الشدة ومدى توافقها مع بيانات جرعات التدريبات'),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final row in weeklyReviewRows)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Text(row, textAlign: TextAlign.start),
+                          ),
+                        const Text(
+                          'تنبيه: هذا الفحص تنظيمي وصفي قائم على أعداد الوحدات والتدريبات المسجلة، وليس قياسًا للحمل الفسيولوجي.',
+                          style: TextStyle(fontSize: 12, color: Colors.blueGrey),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
         ] else
           _timeDistributionTable('بيانات التوزيع الزمني المحفوظة', lines),
       ]))],
@@ -1307,6 +1745,31 @@ class _TrainingScreenState extends State<TrainingScreen> {
             SizedBox(
               width: double.infinity,
               child: OutlinedButton.icon(
+                onPressed: () async {
+                  try {
+                    final inserted = await AppDatabase.instance
+                        .importApprovedDevelopmentTargetsToProgram(p['id'] as int);
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                      content: Text(inserted == 0
+                          ? 'لا توجد عناصر تطوير معتمدة لهذا البرنامج حتى الآن'
+                          : 'تم ربط $inserted عنصر تطوير اعتمده المدرب بأهداف البرنامج. راجع تغطية الأهداف قبل اعتماد البرنامج.'),
+                    ));
+                    if (mounted) setState(_load);
+                  } catch (error) {
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                      content: Text('تعذر ربط عناصر التطوير: $error'),
+                    ));
+                  }
+                },
+                icon: const Icon(Icons.track_changes),
+                label: const Text('إضافة عناصر التطوير المعتمدة من المدرب'),
+              ),
+            ),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
                 onPressed: () => Navigator.push(context, MaterialPageRoute(
                   builder: (_) => ProgramObjectiveCoverageScreen(program: p),
                 )),
@@ -1413,6 +1876,66 @@ class _TrainingScreenState extends State<TrainingScreen> {
                                 Text('التصنيف: ${item['category']?.toString() ?? 'غير محدد'}', textAlign: TextAlign.right),
                                 Text('الزمن المخصص: $time', textAlign: TextAlign.right),
                                 Text('الشدة: ${item['intensity']?.toString() ?? 'غير محددة'}', textAlign: TextAlign.right),
+                                FutureBuilder<List<Map<String, Object?>>>(
+                                  future: AppDatabase.instance.getSessionExerciseAthleteDoses(item['id'] as int),
+                                  builder: (context, doseSnap) {
+                                    if (doseSnap.connectionState != ConnectionState.done) {
+                                      return const Padding(
+                                        padding: EdgeInsets.symmetric(vertical: 4),
+                                        child: LinearProgressIndicator(),
+                                      );
+                                    }
+                                    if (doseSnap.hasError || (doseSnap.data ?? []).isEmpty) {
+                                      return const SizedBox.shrink();
+                                    }
+                                    final doseRows = doseSnap.data!;
+                                    return Container(
+                                      width: double.infinity,
+                                      margin: const EdgeInsets.only(top: 8),
+                                      padding: const EdgeInsets.all(8),
+                                      decoration: BoxDecoration(
+                                        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                                        children: [
+                                          const Text('مقترحات الجرعات الفردية — للمراجعة والاعتماد',
+                                            textAlign: TextAlign.right,
+                                            style: TextStyle(fontWeight: FontWeight.bold)),
+                                          ...doseRows.map((row) {
+                                            Map<String, dynamic> dose = {};
+                                            try {
+                                              final decoded = jsonDecode(row['dose_json']?.toString() ?? '{}');
+                                              if (decoded is Map) dose = Map<String, dynamic>.from(decoded);
+                                            } catch (_) {}
+                                            final comparison = row['comparison_to_shared']?.toString();
+                                            final comparisonText = comparison == 'same_as_shared'
+                                                ? 'مطابقة للمقترح المشترك'
+                                                : comparison == 'differs_from_shared'
+                                                    ? 'تختلف عن المقترح المشترك'
+                                                    : 'لا توجد جرعة مشتركة للمقارنة';
+                                            return Padding(
+                                              padding: const EdgeInsets.only(top: 6),
+                                              child: Text(
+                                                '${row['athlete_name']} — الهدف: ${row['objective_name']}\\n' +
+                                                ((dose['dose_model'] == 'technical_skill' || dose['dose_model'] == 'tactical_scenario' || dose['dose_model'] == 'live_wrestling')
+                                                    ? '${dose['sets'] ?? '—'} فترات عمل • ${dose['reps'] ?? 'مهمة تدريبية'} • عمل ${dose['work_seconds'] ?? '—'} ث • راحة ${dose['rest_seconds'] ?? '—'} ث\\n' +
+                                                        'نموذج الجرعة: ${dose['dose_model'] == 'technical_skill' ? 'فني' : dose['dose_model'] == 'tactical_scenario' ? 'تكتيكي' : 'منازلات موقفية'}\\n' +
+                                                        '${dose['task_dose_note'] ?? ''}\\n' +
+                                                        'تُسجل المحاولات والقرارات الفعلية أثناء التنفيذ.\\n'
+                                                    : '${dose['sets'] ?? '—'} مجموعات • ${dose['reps'] ?? '—'} • عمل ${dose['work_seconds'] ?? '—'} ث • راحة ${dose['rest_seconds'] ?? '—'} ث\\n' +
+                                                        'الشدة: ${dose['intensity'] ?? 'غير محددة'} — $comparisonText\\n') +
+                                                '${row['context_note'] ?? ''}',
+                                                textAlign: TextAlign.right,
+                                              ),
+                                            );
+                                          }),
+                                        ],
+                                      ),
+                                    );
+                                  },
+                                ),
                               ],
                             ),
                           );
@@ -1518,7 +2041,45 @@ class _TrainingScreenState extends State<TrainingScreen> {
                     }),
                       ],
                     ),
-                    Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()=>_addExerciseToSession(u),icon:const Icon(Icons.add),label:const Text('إضافة تدريب من مكتبة التدريبات'))),
+                    FutureBuilder<List<Map<String, Object?>>>(
+                      future: GeneratedExerciseDraftRepository.instance.getSessionDraftLinks(u['id'] as int),
+                      builder: (context, snapshot) {
+                        final generated = snapshot.data ?? <Map<String, Object?>>[];
+                        if (generated.isEmpty) return const SizedBox.shrink();
+                        return ExpansionTile(
+                          title: Text('التدريبات المولّدة المرتبطة (${generated.length})'),
+                          subtitle: const Text('مسودات اجتازت مراجعة المهمة واعتماد المدرب؛ الجرعات ليست معتمدة تلقائيًا.'),
+                          children: generated.map((draft) {
+                            final exercise = draft['exercise'] as Map<String, Object?>? ?? {};
+                            return ListTile(
+                              title: Text(draft['name']?.toString() ?? 'تدريب مولّد'),
+                              subtitle: Text(
+                                '${draft['section']} • ${exercise['target_capacities'] ?? 'هدف غير محدد'}\\n'
+                                'زمن المهمة المقترح: ${exercise['allocated_seconds'] ?? 'غير محدد'} ثانية (ليس جرعة عمل/راحة).\\n'
+                                '${exercise['task_description'] ?? ''}\\n'
+                                'الجرعة: غير مقننة — ${exercise['dose_note'] ?? 'تحتاج مراجعة مستقلة'}',
+                              ),
+                              isThreeLine: true,
+                              trailing: IconButton(
+                                tooltip: 'إزالة من الوحدة',
+                                icon: const Icon(Icons.remove_circle_outline),
+                                onPressed: () async {
+                                  await GeneratedExerciseDraftRepository.instance.removeSessionDraftLink(draft['link_id'] as int);
+                                  if (mounted) setState(_load);
+                                },
+                              ),
+                            );
+                          }).toList(),
+                        );
+                      },
+                    ),
+                    Align(alignment:Alignment.centerRight,child:Wrap(
+                      spacing: 8,
+                      children: [
+                        TextButton.icon(onPressed:()=>_addExerciseToSession(u),icon:const Icon(Icons.add),label:const Text('إضافة تدريب من المكتبة')),
+                        TextButton.icon(onPressed:()=>_addGeneratedDraftToSession(u),icon:const Icon(Icons.auto_awesome),label:const Text('إضافة تدريب مولّد مراجع')),
+                      ],
+                    )),
                   ]));
                 }),
                 Padding(

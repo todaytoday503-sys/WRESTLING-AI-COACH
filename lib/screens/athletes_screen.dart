@@ -39,6 +39,7 @@ class _AthletesScreenState extends State<AthletesScreen> {
     int? selectedTeamId;
     String wrestlingStyle = 'حرة';
     String trainingLevel = 'متوسط';
+    String? sex;
 
     final saved = await showDialog<bool>(
       context: context,
@@ -86,6 +87,12 @@ class _AthletesScreenState extends State<AthletesScreen> {
                     onChanged: (value) => setDialogState(
                       () => wrestlingStyle = value ?? 'حرة',
                     ),
+                  ),
+                  DropdownButtonFormField<String>(
+                    value: sex,
+                    decoration: const InputDecoration(labelText: 'جنس اللاعب (اختياري)'),
+                    items: const [DropdownMenuItem(value: 'ذكر', child: Text('ذكر')), DropdownMenuItem(value: 'أنثى', child: Text('أنثى'))],
+                    onChanged: (value) => setDialogState(() => sex = value),
                   ),
                   DropdownButtonFormField<String>(
                     value: trainingLevel,
@@ -170,6 +177,7 @@ class _AthletesScreenState extends State<AthletesScreen> {
                     teamId: selectedTeamId,
                     wrestlingStyle: wrestlingStyle,
                     trainingLevel: trainingLevel,
+                    sex: sex,
                   ),
                 );
                 if (dialogContext.mounted) {
@@ -208,6 +216,7 @@ class _AthletesScreenState extends State<AthletesScreen> {
     int? selectedTeamId = athlete.teamId;
     String style = athlete.wrestlingStyle;
     String trainingLevel = athlete.trainingLevel;
+    String? sex = athlete.sex;
     final saved = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -228,6 +237,12 @@ class _AthletesScreenState extends State<AthletesScreen> {
                 decoration: const InputDecoration(labelText: 'نوع المصارعة'),
                 items: const [DropdownMenuItem(value: 'حرة', child: Text('مصارعة حرة')), DropdownMenuItem(value: 'رومانية', child: Text('مصارعة رومانية'))],
                 onChanged: (v) => setDialogState(() => style = v ?? 'حرة'),
+              ),
+              DropdownButtonFormField<String>(
+                value: sex,
+                decoration: const InputDecoration(labelText: 'جنس اللاعب (اختياري)'),
+                items: const [DropdownMenuItem(value: 'ذكر', child: Text('ذكر')), DropdownMenuItem(value: 'أنثى', child: Text('أنثى'))],
+                onChanged: (v) => setDialogState(() => sex = v),
               ),
               DropdownButtonFormField<String>(
                 value: trainingLevel,
@@ -267,7 +282,7 @@ class _AthletesScreenState extends State<AthletesScreen> {
                 trainingExperienceYears: trainingYears,
                 biologicalMaturity: maturity.text.trim().isEmpty ? null : maturity.text.trim(),
                 notes: notes.text.trim().isEmpty ? null : notes.text.trim(),
-                createdAt: athlete.createdAt, teamId: selectedTeamId, wrestlingStyle: style, trainingLevel: trainingLevel,
+                createdAt: athlete.createdAt, teamId: selectedTeamId, wrestlingStyle: style, trainingLevel: trainingLevel, sex: sex,
               ));
               if (dialogContext.mounted) Navigator.pop(dialogContext, true);
             }, child: const Text('حفظ التعديلات')),

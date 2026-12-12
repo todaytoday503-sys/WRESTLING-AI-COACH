@@ -84,8 +84,28 @@ class TrainingIntensityPattern {
     );
     if (mode == 'تلقائي ذكي') return automatic;
     if (mode == 'موجّه') {
-      if (guidedPattern == 'مرتفعان منفصلان' && sessionsPerWeek >= 5 &&
-          phase != 'المرحلة الانتقالية') {
+      if (phase == 'المرحلة الانتقالية') return automatic;
+      final ratios = <String, List<int>>{
+        '1:1': [1, 1],
+        '1:2': [1, 2],
+        '1:3': [1, 3],
+        '2:1': [2, 1],
+      };
+      final ratio = ratios[guidedPattern];
+      if (ratio != null) {
+        final lowCount = ratio[0];
+        final highCount = ratio[1];
+        final cycleLength = lowCount + highCount;
+        final low = lowerIntensity == 'منخفض' ? 'خفيف' : lowerIntensity;
+        final high = higherIntensity == 'عالي' ? 'أقل من الأقصى' : higherIntensity;
+        return List<String>.generate(sessionsPerWeek, (index) {
+          final position = index % cycleLength;
+          final highBefore = position * highCount ~/ cycleLength;
+          final highThrough = (position + 1) * highCount ~/ cycleLength;
+          return highThrough > highBefore ? high : low;
+        });
+      }
+      if (guidedPattern == 'مرتفعان منفصلان' && sessionsPerWeek >= 5) {
         return List<String>.generate(sessionsPerWeek, (index) {
           if (index == sessionsPerWeek - 1) return 'راحة إيجابية';
           if (index == 1 || index == 3) return higherIntensity == 'عالي' ? 'أقل من الأقصى' : higherIntensity;

@@ -95,6 +95,48 @@ void main() {
       expect(automatic, week(3));
     });
 
+    test('guided 1:1 ratio creates equal lower and higher sessions', () {
+      expect(TrainingIntensityPattern.weekPattern(
+        mode: 'موجّه', higherIntensity: 'أقل من الأقصى',
+        lowerIntensity: 'متوسط', sessionsPerWeek: 4,
+        phase: 'الإعداد الخاص', guidedPattern: '1:1',
+      ), ['متوسط', 'أقل من الأقصى', 'متوسط', 'أقل من الأقصى']);
+    });
+
+    test('guided 1:2 ratio preserves one lower to two higher sessions', () {
+      expect(TrainingIntensityPattern.weekPattern(
+        mode: 'موجّه', higherIntensity: 'أقل من الأقصى',
+        lowerIntensity: 'متوسط', sessionsPerWeek: 3,
+        phase: 'الإعداد الخاص', guidedPattern: '1:2',
+      ), ['متوسط', 'أقل من الأقصى', 'أقل من الأقصى']);
+    });
+
+    test('guided 1:3 ratio preserves one lower to three higher sessions', () {
+      expect(TrainingIntensityPattern.weekPattern(
+        mode: 'موجّه', higherIntensity: 'أقصى',
+        lowerIntensity: 'متوسط', sessionsPerWeek: 4,
+        phase: 'الإعداد الخاص', guidedPattern: '1:3',
+      ), ['متوسط', 'أقصى', 'أقصى', 'أقصى']);
+    });
+
+    test('guided 2:1 ratio preserves two lower to one higher session', () {
+      expect(TrainingIntensityPattern.weekPattern(
+        mode: 'موجّه', higherIntensity: 'أقل من الأقصى',
+        lowerIntensity: 'خفيف', sessionsPerWeek: 3,
+        phase: 'الإعداد الخاص', guidedPattern: '2:1',
+      ), ['خفيف', 'خفيف', 'أقل من الأقصى']);
+    });
+
+    test('transition phase suppresses guided high-load ratios', () {
+      final result = TrainingIntensityPattern.weekPattern(
+        mode: 'موجّه', higherIntensity: 'أقصى',
+        lowerIntensity: 'متوسط', sessionsPerWeek: 4,
+        phase: 'المرحلة الانتقالية', guidedPattern: '1:3',
+      );
+      expect(result, ['خفيف', 'متوسط', 'متوسط', 'راحة إيجابية']);
+      expect(result, isNot(contains('أقصى')));
+    });
+
     test('manual pattern warnings identify consecutive high-load units', () {
       final warnings = TrainingIntensityPattern.validateWeek(
         ['أقل من الأقصى', 'أقصى', 'راحة إيجابية'],

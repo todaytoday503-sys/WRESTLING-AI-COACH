@@ -261,6 +261,58 @@ void main() {
       expect(WrestlingLoadDosageEngine.totalSeconds(dose), budget);
     });
 
+
+    test('youth resistance proposal adapts repetitions to age and training experience', () {
+      final noviceTeen = WrestlingLoadDosageEngine.generate(
+        exercise: exercise('قدرات بدنية عامة', 'قوة عضلية'),
+        ageGroup: 'ناشئين',
+        unitIntensity: 'متوسطة',
+        section: 'الجزء الرئيسي',
+        trainingMethod: 'فتري منخفض الشدة',
+        trainingLevel: 'مبتدئ',
+        timeBudgetSeconds: 240,
+      );
+      final experiencedTeen = WrestlingLoadDosageEngine.generate(
+        exercise: exercise('قدرات بدنية عامة', 'قوة عضلية'),
+        ageGroup: 'ناشئين',
+        unitIntensity: 'متوسطة',
+        section: 'الجزء الرئيسي',
+        trainingMethod: 'فتري منخفض الشدة',
+        trainingLevel: 'متقدم',
+        averageExperienceYears: 4,
+        timeBudgetSeconds: 240,
+      );
+      expect(noviceTeen, isNotNull);
+      expect(experiencedTeen, isNotNull);
+      expect(noviceTeen!['sets'], lessThanOrEqualTo(2));
+      expect(experiencedTeen!['sets'], greaterThan(noviceTeen['sets'] as int));
+      expect(noviceTeen['age_group_context'], 'ناشئين');
+      expect(noviceTeen['dose_age_adjustment_note'].toString(), contains('مبتدئة'));
+      expect(WrestlingLoadDosageEngine.totalSeconds(noviceTeen), 240);
+      expect(WrestlingLoadDosageEngine.totalSeconds(experiencedTeen), 240);
+      expect(noviceTeen['dose_evidence_class'], 'experimental_proposed');
+      expect(experiencedTeen['dose_evidence_class'], 'experimental_proposed');
+    });
+
+    test('buds resistance proposal stays within conservative set cap and exposes its age context', () {
+      final dose = WrestlingLoadDosageEngine.generate(
+        exercise: exercise('قدرات بدنية عامة', 'قوة عضلية'),
+        ageGroup: 'براعم',
+        unitIntensity: 'متوسطة',
+        section: 'الجزء الرئيسي',
+        trainingMethod: 'فتري منخفض الشدة',
+        trainingLevel: 'متقدم',
+        averageExperienceYears: 3,
+        timeBudgetSeconds: 240,
+      );
+      expect(dose, isNotNull);
+      expect(dose!['sets'], lessThanOrEqualTo(2));
+      expect(dose['age_group_context'], 'براعم');
+      expect(dose['dose_age_adjustment_note'].toString(), contains('1–2'));
+      expect(dose['dose_evidence_class'], 'experimental_proposed');
+      expect(WrestlingLoadDosageEngine.totalSeconds(dose), 240);
+    });
+
     test('inter-set rest is counted as sets minus one', () {
       final dose = <String, Object?>{
         'sets': 3,

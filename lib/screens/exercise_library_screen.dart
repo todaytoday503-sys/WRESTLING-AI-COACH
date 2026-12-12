@@ -1108,6 +1108,9 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
               ]),
             ),
             Expanded(child: ListView.builder(
+              primary: false,
+              physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: const EdgeInsets.fromLTRB(12, 4, 12, 90),
               itemCount: rows.length,
               itemBuilder: (context, i) {

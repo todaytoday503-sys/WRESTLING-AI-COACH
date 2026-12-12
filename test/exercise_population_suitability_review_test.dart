@@ -25,13 +25,13 @@ void main() {
     );
     final id = record['id'] as int;
 
-    expect(
-      () => appDb.reviewExercisePopulationByCoach(
+    await expectLater(
+      appDb.reviewExercisePopulationByCoach(
         suitabilityId: id,
         approvalStatus: 'coach_approved',
         coachName: 'مدرب الاختبار',
       ),
-      throwsStateError,
+      throwsA(isA<StateError>()),
     );
 
     final sources = await appDb.getExerciseEvidenceSources();
@@ -48,7 +48,7 @@ void main() {
         reviewerName: 'مراجع علمي',
         sourceId: sourceId,
       ),
-      throwsArgumentError,
+      throwsA(isA<ArgumentError>()),
     );
 
     await appDb.reviewExercisePopulationScientifically(
@@ -101,13 +101,13 @@ void main() {
       sourcePage: '12',
     );
 
-    expect(
-      () => appDb.reviewExercisePopulationByCoach(
+    await expectLater(
+      appDb.reviewExercisePopulationByCoach(
         suitabilityId: record['id'] as int,
         approvalStatus: 'coach_approved',
         coachName: 'مدرب الاختبار',
       ),
-      throwsStateError,
+      throwsA(isA<StateError>()),
     );
   });
 }

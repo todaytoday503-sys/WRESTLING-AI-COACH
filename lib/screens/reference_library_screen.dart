@@ -279,7 +279,7 @@ class _ReferenceLibraryScreenState extends State<ReferenceLibraryScreen> {
             title: Text(item['title']?.toString() ?? 'محتوى المرجع'),
             content: SizedBox(
               width: 560,
-              height: MediaQuery.of(dialogContext).size.height * 0.78,
+              height: MediaQuery.of(dialogContext).size.height * 0.66,
               child: Column(children: [
                 TextField(
                   controller: query,

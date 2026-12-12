@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import '../database/app_database.dart';
+import 'generated_exercise_draft_review_screen.dart';
 
 class ExerciseLibraryScreen extends StatefulWidget {
   const ExerciseLibraryScreen({super.key});
@@ -921,6 +922,15 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
     appBar: AppBar(
       title: const Text('مكتبة التدريبات'),
       actions: [
+        IconButton(
+          tooltip: 'مراجعة التدريبات المولّدة',
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => const GeneratedExerciseDraftReviewScreen(),
+            ),
+          ),
+          icon: const Icon(Icons.fact_check_outlined),
+        ),
         IconButton(
           tooltip: 'مسح البحث والتصفية',
           onPressed: _hasActiveFilters || search.isNotEmpty ? _clearFilters : null,

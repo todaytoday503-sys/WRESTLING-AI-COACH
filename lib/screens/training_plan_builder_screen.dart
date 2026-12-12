@@ -1001,65 +1001,138 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                     final scientific = row['scientific_review_status']?.toString() ?? 'pending';
                     final coach = row['coach_approval_status']?.toString() ?? 'pending';
                     String statusText(String value) => value == 'approved' ? 'معتمد' : value == 'rejected' ? 'مرفوض' : 'معلق';
+                    Future<void> collectReview(String reviewType, String decision) async {
+                      final reviewer = TextEditingController();
+                      final rationale = TextEditingController();
+                      final sourceTitle = TextEditingController();
+                      final sourceAuthor = TextEditingController();
+                      final sourceYear = TextEditingController();
+                      final sourcePage = TextEditingController();
+                      final sourceUrl = TextEditingController();
+                      final scientific = reviewType == 'scientific';
+                      final accepted = await showDialog<bool>(
+                        context: context,
+                        builder: (reviewContext) => AlertDialog(
+                          title: Text(scientific
+                            ? 'مراجعة ملاءمة المهمة والسلامة'
+                            : 'اعتماد المدرب'),
+                          content: SizedBox(
+                            width: 520,
+                            child: SingleChildScrollView(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  TextField(
+                                    controller: reviewer,
+                                    decoration: const InputDecoration(labelText: 'اسم المراجع/المدرب *'),
+                                  ),
+                                  TextField(
+                                    controller: rationale,
+                                    minLines: 2,
+                                    maxLines: 4,
+                                    decoration: InputDecoration(
+                                      labelText: decision == 'approved' ? 'مبرر الاعتماد *' : 'سبب الرفض *',
+                                    ),
+                                  ),
+                                  if (scientific) ...[
+                                    const SizedBox(height: 8),
+                                    const Align(
+                                      alignment: Alignment.centerRight,
+                                      child: Text('هذه المراجعة تخص ملاءمة المهمة والسلامة فقط، ولا تعتمد جرعة التدريب.',
+                                        style: TextStyle(fontSize: 12, color: Colors.deepOrange)),
+                                    ),
+                                    TextField(controller: sourceTitle, decoration: const InputDecoration(labelText: 'عنوان المرجع * عند الاعتماد')),
+                                    TextField(controller: sourceAuthor, decoration: const InputDecoration(labelText: 'المؤلف')),
+                                    TextField(
+                                      controller: sourceYear,
+                                      keyboardType: TextInputType.number,
+                                      decoration: const InputDecoration(labelText: 'السنة'),
+                                    ),
+                                    TextField(controller: sourcePage, decoration: const InputDecoration(labelText: 'الصفحة/القسم * عند الاعتماد')),
+                                    TextField(controller: sourceUrl, decoration: const InputDecoration(labelText: 'الرابط/DOI')),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                          actions: [
+                            TextButton(onPressed: () => Navigator.pop(reviewContext, false), child: const Text('إلغاء')),
+                            FilledButton(onPressed: () => Navigator.pop(reviewContext, true), child: const Text('حفظ المراجعة')),
+                          ],
+                        ),
+                      );
+                      if (accepted == true) {
+                        final year = int.tryParse(sourceYear.text.trim());
+                        try {
+                          await GeneratedExerciseDraftRepository.instance.updateReview(
+                            id: id,
+                            reviewType: reviewType,
+                            status: decision,
+                            reviewerName: reviewer.text,
+                            rationale: rationale.text,
+                            sourceTitle: sourceTitle.text,
+                            sourceAuthor: sourceAuthor.text,
+                            sourceYear: year,
+                            sourcePage: sourcePage.text,
+                            sourceUrl: sourceUrl.text,
+                          );
+                          drafts = await GeneratedExerciseDraftRepository.instance.getDrafts(
+                            ageGroup: _ageGroup, wrestlingStyle: _style);
+                          refresh(() {});
+                        } catch (error) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(error.toString())),
+                            );
+                          }
+                        }
+                      }
+                      reviewer.dispose();
+                      rationale.dispose();
+                      sourceTitle.dispose();
+                      sourceAuthor.dispose();
+                      sourceYear.dispose();
+                      sourcePage.dispose();
+                      sourceUrl.dispose();
+                    }
+
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(row['name']?.toString() ?? 'تدريب مولّد', style: const TextStyle(fontWeight: FontWeight.bold)),
                         Text('${row['age_group']} • ${row['wrestling_style']} • مستوى ${row['experience_level']}'),
-                        Text('المراجعة العلمية: ${statusText(scientific)} | اعتماد المدرب: ${statusText(coach)}',
+                        Text('مراجعة ملاءمة المهمة والسلامة: ${statusText(scientific)} | اعتماد المدرب: ${statusText(coach)}',
                           style: const TextStyle(fontSize: 12, color: Colors.blueGrey)),
+                        if ((row['scientific_reviewer_name']?.toString().isNotEmpty ?? false))
+                          Text('المراجع العلمي: ${row['scientific_reviewer_name']} • ${row['scientific_reviewed_at'] ?? ''}',
+                            style: const TextStyle(fontSize: 11)),
+                        if ((row['scientific_source_title']?.toString().isNotEmpty ?? false))
+                          Text('المرجع: ${row['scientific_source_title']} • ${row['scientific_source_page'] ?? 'موضع غير محدد'}',
+                            style: const TextStyle(fontSize: 11)),
                         Text(exercise['task_description']?.toString() ?? '', style: const TextStyle(fontSize: 12)),
                         Wrap(
                           spacing: 6,
                           children: [
                             TextButton(
-                              onPressed: () async {
-                                await GeneratedExerciseDraftRepository.instance.updateReview(
-                                  id: id, reviewType: 'scientific', status: 'approved',
-                                  note: 'مراجعة علمية معتمدة من المستخدم المخول.',
-                                );
-                                drafts = await GeneratedExerciseDraftRepository.instance.getDrafts(ageGroup: _ageGroup, wrestlingStyle: _style);
-                                refresh(() {});
-                              },
-                              child: const Text('اعتماد علمي'),
+                              onPressed: () => collectReview('scientific', 'approved'),
+                              child: const Text('مراجعة ملاءمة وسلامة'),
                             ),
                             TextButton(
-                              onPressed: () async {
-                                await GeneratedExerciseDraftRepository.instance.updateReview(
-                                  id: id, reviewType: 'scientific', status: 'rejected',
-                                  note: 'مرفوض في المراجعة العلمية.',
-                                );
-                                drafts = await GeneratedExerciseDraftRepository.instance.getDrafts(ageGroup: _ageGroup, wrestlingStyle: _style);
-                                refresh(() {});
-                              },
-                              child: const Text('رفض علمي'),
+                              onPressed: () => collectReview('scientific', 'rejected'),
+                              child: const Text('رفض المراجعة العلمية'),
                             ),
                             TextButton(
-                              onPressed: () async {
-                                await GeneratedExerciseDraftRepository.instance.updateReview(
-                                  id: id, reviewType: 'coach', status: 'approved',
-                                  note: 'اعتماد المدرب.',
-                                );
-                                drafts = await GeneratedExerciseDraftRepository.instance.getDrafts(ageGroup: _ageGroup, wrestlingStyle: _style);
-                                refresh(() {});
-                              },
+                              onPressed: () => collectReview('coach', 'approved'),
                               child: const Text('اعتماد المدرب'),
                             ),
                             TextButton(
-                              onPressed: () async {
-                                await GeneratedExerciseDraftRepository.instance.updateReview(
-                                  id: id, reviewType: 'coach', status: 'rejected',
-                                  note: 'رفض المدرب.',
-                                );
-                                drafts = await GeneratedExerciseDraftRepository.instance.getDrafts(ageGroup: _ageGroup, wrestlingStyle: _style);
-                                refresh(() {});
-                              },
+                              onPressed: () => collectReview('coach', 'rejected'),
                               child: const Text('رفض المدرب'),
                             ),
                           ],
                         ),
                         if (scientific == 'approved' && coach == 'approved')
-                          const Text('اجتازت حالتي المراجعة؛ لكنها ما زالت مسودة خارج المكتبة وتحتاج خطوة إدراج منفصلة.',
+                          const Text('اجتازت مراجعة الملاءمة والسلامة واعتماد المدرب؛ الجرعة لا تزال غير معتمدة، والمسودة خارج المكتبة.',
                             style: TextStyle(fontSize: 11, color: Colors.green)),
                       ],
                     );

@@ -49,7 +49,6 @@ class SessionPhaseExerciseSelector {
   static List<Map<String, Object?>> selectCooldown(
     List<Map<String, Object?>> eligibleExercises, {
     required int cooldownSeconds,
-    required int sessionNumber,
   }) {
     final byKey = <String, Map<String, Object?>>{
       for (final exercise in eligibleExercises)

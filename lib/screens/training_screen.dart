@@ -1054,6 +1054,10 @@ class _TrainingScreenState extends State<TrainingScreen> {
     final constraints = TextEditingController(), feedback = TextEditingController(), progression = TextEditingController();
     final qualityCriteria = TextEditingController();
     final regression = TextEditingController(), notes = TextEditingController();
+    final taskOpenness = TextEditingController(), cueSource = TextEditingController();
+    final responseLatencyMs = TextEditingController(), boutType = TextEditingController();
+    final partnerCompatibility = TextEditingController(), competitivePressureRating = TextEditingController();
+    final tacticalObjective = TextEditingController();
     final saved = await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(
       title: Text('تسجيل تنفيذ: ' + (exercise['exercise_name']?.toString() ?? 'التدريب')),
       content: SizedBox(width: 520, child: SingleChildScrollView(child: Column(
@@ -1071,12 +1075,31 @@ class _TrainingScreenState extends State<TrainingScreen> {
             TextField(controller: opportunities, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'فرص اتخاذ القرار')),
             TextField(controller: appropriate, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'القرارات المناسبة')),
             TextField(controller: successfulActions, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'التصرفات الناجحة')),
+            TextField(controller: tacticalObjective, maxLines: 2, decoration: const InputDecoration(labelText: 'المشكلة أو الهدف الخططي (اختياري)')),
+            DropdownButtonFormField<String>(value: null, decoration: const InputDecoration(labelText: 'مصدر المثير/الإشارة (اختياري)'),
+              items: const ['حركة المنافس','استجابة الشريك','إشارة المدرب','إشارة بصرية','موقف اللعب/النتيجة','أكثر من مثير'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+              onChanged: (v) => cueSource.text = v ?? ''),
+            DropdownButtonFormField<String>(value: null, decoration: const InputDecoration(labelText: 'انفتاح المهمة (اختياري)'),
+              items: const ['مغلقة','شبه مفتوحة','مفتوحة'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+              onChanged: (v) => taskOpenness.text = v ?? ''),
+            TextField(controller: responseLatencyMs, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن الاستجابة بالمللي ثانية (إذا قيس فقط)')),
             TextField(controller: quality, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'جودة الأداء (0–10)')),
           ],
           if (taskType == 'live_wrestling') ...[
             TextField(controller: boutSeconds, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مدة المنازلة الفعلية بالثواني')),
             TextField(controller: boutCount, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'عدد المنازلات')),
             TextField(controller: recoverySeconds, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الاستشفاء بين المنازلات بالثواني')),
+            DropdownButtonFormField<String>(value: null, decoration: const InputDecoration(labelText: 'نوع المنازلة (اختياري)'),
+              items: const ['موقف موضعي','موقف مقيد','منازلة موقفية','منازلة كاملة'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+              onChanged: (v) => boutType.text = v ?? ''),
+            TextField(controller: partnerCompatibility, maxLines: 2, decoration: const InputDecoration(labelText: 'ملاءمة الشريك من حيث الوزن والخبرة والأسلوب (اختياري)')),
+            DropdownButtonFormField<String>(value: null, decoration: const InputDecoration(labelText: 'الضغط التنافسي الملاحظ (اختياري)'),
+              items: const ['1 — منخفض جدًا','2 — منخفض','3 — متوسط','4 — مرتفع','5 — مرتفع جدًا'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+              onChanged: (v) => competitivePressureRating.text = v == null ? '' : v.substring(0, 1)),
+            TextField(controller: tacticalObjective, maxLines: 2, decoration: const InputDecoration(labelText: 'الهدف الخططي للمنازلة (اختياري)')),
+            DropdownButtonFormField<String>(value: null, decoration: const InputDecoration(labelText: 'انفتاح المهمة (اختياري)'),
+              items: const ['مغلقة','شبه مفتوحة','مفتوحة'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+              onChanged: (v) => taskOpenness.text = v ?? ''),
           ],
           const Divider(),
           DropdownButtonFormField<String>(value: null, decoration: const InputDecoration(labelText: 'مقاومة الشريك (اختياري)'),
@@ -1106,9 +1129,11 @@ class _TrainingScreenState extends State<TrainingScreen> {
           final valid = taskType == 'technical_skill' ? (number(completed) != null || q != null)
               : taskType == 'tactical_scenario' ? (number(opportunities) != null || q != null)
               : (number(boutSeconds) != null || number(boutCount) != null);
-          final controllers = [planned, completed, successful, opportunities, appropriate, successfulActions, boutSeconds, boutCount, recoverySeconds];
+          final controllers = [planned, completed, successful, opportunities, appropriate, successfulActions, boutSeconds, boutCount, recoverySeconds, responseLatencyMs];
+          final pressure = competitivePressureRating.text.trim().isEmpty ? null : int.tryParse(competitivePressureRating.text.trim());
           if (!valid || controllers.any((c) => c.text.trim().isNotEmpty && number(c) == null) ||
-              (quality.text.trim().isNotEmpty && (q == null || q < 0 || q > 10))) {
+              (quality.text.trim().isNotEmpty && (q == null || q < 0 || q > 10)) ||
+              (competitivePressureRating.text.trim().isNotEmpty && (pressure == null || pressure < 1 || pressure > 5))) {
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('أدخل قياسًا فعليًا صالحًا، وتأكد من أن الجودة بين 0 و10.')));
             return;
           }
@@ -1132,6 +1157,13 @@ class _TrainingScreenState extends State<TrainingScreen> {
           liveBoutDurationSeconds: taskType == 'live_wrestling' ? number(boutSeconds) : null,
           liveBoutCount: taskType == 'live_wrestling' ? number(boutCount) : null,
           liveBoutRecoverySeconds: taskType == 'live_wrestling' ? number(recoverySeconds) : null,
+          taskOpenness: taskOpenness.text.trim().isEmpty ? null : taskOpenness.text.trim(),
+          cueSource: cueSource.text.trim().isEmpty ? null : cueSource.text.trim(),
+          responseLatencyMs: taskType == 'tactical_scenario' ? number(responseLatencyMs) : null,
+          boutType: boutType.text.trim().isEmpty ? null : boutType.text.trim(),
+          partnerCompatibility: partnerCompatibility.text.trim().isEmpty ? null : partnerCompatibility.text.trim(),
+          competitivePressureRating: pressure,
+          tacticalObjective: tacticalObjective.text.trim().isEmpty ? null : tacticalObjective.text.trim(),
           partnerResistance: resistance.text.trim().isEmpty ? null : resistance.text.trim(),
           taskVariability: variability.text.trim().isEmpty ? null : variability.text.trim(),
           constraintsJson: constraints.text.trim().isEmpty ? null : jsonEncode({'description': constraints.text.trim()}),
@@ -1145,7 +1177,8 @@ class _TrainingScreenState extends State<TrainingScreen> {
       } catch (e) { _message('تعذر حفظ قياسات التنفيذ: ' + e.toString()); }
     }
     for (final c in [planned, completed, successful, quality, opportunities, appropriate, successfulActions,
-      boutSeconds, boutCount, recoverySeconds, resistance, variability, constraints, feedback, qualityCriteria, progression, regression, notes]) {
+      boutSeconds, boutCount, recoverySeconds, resistance, variability, constraints, feedback, qualityCriteria, progression, regression, notes,
+      taskOpenness, cueSource, responseLatencyMs, boutType, partnerCompatibility, competitivePressureRating, tacticalObjective]) {
       c.dispose();
     }
   }
@@ -1187,7 +1220,14 @@ class _TrainingScreenState extends State<TrainingScreen> {
                             return ListTile(
                               dense: true,
                               title: Text(athlete['name']?.toString() ?? 'مصارع'),
-                              subtitle: Text(latest == null ? 'لم تسجل قياسات بعد' : 'آخر تسجيل: ' + (latest['recorded_at']?.toString() ?? '—')),
+                              subtitle: Text(latest == null ? 'لم تسجل قياسات بعد' : [
+                                'آخر تسجيل: ' + (latest['recorded_at']?.toString() ?? '—'),
+                                if ((latest['task_openness']?.toString().isNotEmpty ?? false)) 'انفتاح المهمة: ${latest['task_openness']}',
+                                if ((latest['cue_source']?.toString().isNotEmpty ?? false)) 'المثير: ${latest['cue_source']}',
+                                if (latest['response_latency_ms'] != null) 'زمن الاستجابة: ${latest['response_latency_ms']} مللي ثانية',
+                                if ((latest['bout_type']?.toString().isNotEmpty ?? false)) 'نوع المنازلة: ${latest['bout_type']}',
+                                if (latest['competitive_pressure_rating'] != null) 'الضغط التنافسي: ${latest['competitive_pressure_rating']}/5',
+                              ].join(' • ')),
                               trailing: TextButton(
                                 onPressed: () => _recordTaskExecution(unit, athlete, task, type),
                                 child: Text(latest == null ? 'تسجيل' : 'إضافة تسجيل'),

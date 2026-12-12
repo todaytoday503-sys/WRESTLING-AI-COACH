@@ -1031,6 +1031,185 @@ class _TrainingScreenState extends State<TrainingScreen> {
     }
   }
 
+
+  String? _executionTaskType(Map<String, Object?> exercise) {
+    final category = (exercise['category'] ?? '').toString();
+    final focus = (exercise['technical_focus'] ?? '').toString();
+    final situation = (exercise['wrestling_situation'] ?? '').toString();
+    final target = (exercise['target_capacities'] ?? '').toString();
+    final all = '$category $focus $situation $target';
+    if (RegExp(r'منازل|نزال|مباراة|live wrestling', caseSensitive: false).hasMatch(all)) return 'live_wrestling';
+    if (RegExp(r'تكتيك|اتخاذ القرار|فرص القرار|إدارة المسافة|انتقال هجومي|انتقال دفاعي|سيناريو', caseSensitive: false).hasMatch(all)) return 'tactical_scenario';
+    if (RegExp(r'مهار|فني|تقني|technical skill', caseSensitive: false).hasMatch(category) || focus.trim().isNotEmpty) return 'technical_skill';
+    return null;
+  }
+
+  String _taskTypeLabel(String type) {
+    switch (type) {
+      case 'technical_skill': return 'مهارة فنية';
+      case 'tactical_scenario': return 'موقف تكتيكي';
+      case 'live_wrestling': return 'منازلة فعلية';
+      default: return type;
+    }
+  }
+
+  Future<void> _recordTaskExecution(Map<String, Object?> unit, Map<String, Object?> athlete,
+      Map<String, Object?> exercise, String taskType) async {
+    final planned = TextEditingController(), completed = TextEditingController(), successful = TextEditingController();
+    final quality = TextEditingController(), opportunities = TextEditingController(), appropriate = TextEditingController();
+    final successfulActions = TextEditingController(), boutSeconds = TextEditingController(), boutCount = TextEditingController();
+    final recoverySeconds = TextEditingController(), resistance = TextEditingController(), variability = TextEditingController();
+    final constraints = TextEditingController(), feedback = TextEditingController(), progression = TextEditingController();
+    final regression = TextEditingController(), notes = TextEditingController();
+    final saved = await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(
+      title: Text('تسجيل تنفيذ: ' + (exercise['exercise_name']?.toString() ?? 'التدريب')),
+      content: SizedBox(width: 520, child: SingleChildScrollView(child: Column(
+        mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text('المصارع: ' + (athlete['name']?.toString() ?? '—') + ' • ' + _taskTypeLabel(taskType),
+            style: const TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          if (taskType == 'technical_skill') ...[
+            TextField(controller: planned, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'المحاولات المخططة')),
+            TextField(controller: completed, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'المحاولات المكتملة')),
+            TextField(controller: successful, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'المحاولات الناجحة')),
+            TextField(controller: quality, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'جودة الأداء (0–10)')),
+          ],
+          if (taskType == 'tactical_scenario') ...[
+            TextField(controller: opportunities, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'فرص اتخاذ القرار')),
+            TextField(controller: appropriate, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'القرارات المناسبة')),
+            TextField(controller: successfulActions, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'التصرفات الناجحة')),
+            TextField(controller: quality, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'جودة الأداء (0–10)')),
+          ],
+          if (taskType == 'live_wrestling') ...[
+            TextField(controller: boutSeconds, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مدة المنازلة الفعلية بالثواني')),
+            TextField(controller: boutCount, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'عدد المنازلات')),
+            TextField(controller: recoverySeconds, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الاستشفاء بين المنازلات بالثواني')),
+          ],
+          const Divider(),
+          DropdownButtonFormField<String>(value: null, decoration: const InputDecoration(labelText: 'مقاومة الشريك (اختياري)'),
+            items: const ['دون مقاومة','خفيفة','متوسطة','مرتفعة','منافسة فعلية'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+            onChanged: (v) => resistance.text = v ?? ''),
+          DropdownButtonFormField<String>(value: null, decoration: const InputDecoration(labelText: 'تباين المهمة (اختياري)'),
+            items: const ['ثابتة','متغيرة متوقعة','متغيرة غير متوقعة','مفتوحة'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+            onChanged: (v) => variability.text = v ?? ''),
+          TextField(controller: constraints, maxLines: 2, decoration: const InputDecoration(labelText: 'القيود المستخدمة (اختياري)')),
+          DropdownButtonFormField<String>(value: null, decoration: const InputDecoration(labelText: 'تواتر التغذية الراجعة (اختياري)'),
+            items: const ['بعد كل محاولة','متقطعة','عند الحاجة','بعد انتهاء المهمة'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+            onChanged: (v) => feedback.text = v ?? ''),
+          TextField(controller: progression, maxLines: 2, decoration: const InputDecoration(labelText: 'معيار التقدم (اختياري)')),
+          TextField(controller: regression, maxLines: 2, decoration: const InputDecoration(labelText: 'معيار التراجع/التبسيط (اختياري)')),
+          TextField(controller: notes, maxLines: 2, decoration: const InputDecoration(labelText: 'ملاحظات المدرب')),
+          const SizedBox(height: 6),
+          const Text('أدخل القياسات التي رصدتها فعليًا فقط. لا تستخدم المجموعات والتكرارات لقياس المواقف التكتيكية أو المنازلات.',
+            style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
+        ],
+      ))),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
+        FilledButton(onPressed: () {
+          int? number(TextEditingController c) => c.text.trim().isEmpty ? null : int.tryParse(c.text.trim());
+          final q = quality.text.trim().isEmpty ? null : double.tryParse(quality.text.trim());
+          final valid = taskType == 'technical_skill' ? (number(completed) != null || q != null)
+              : taskType == 'tactical_scenario' ? (number(opportunities) != null || q != null)
+              : (number(boutSeconds) != null || number(boutCount) != null);
+          final controllers = [planned, completed, successful, opportunities, appropriate, successfulActions, boutSeconds, boutCount, recoverySeconds];
+          if (!valid || controllers.any((c) => c.text.trim().isNotEmpty && number(c) == null) ||
+              (quality.text.trim().isNotEmpty && (q == null || q < 0 || q > 10))) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('أدخل قياسًا فعليًا صالحًا، وتأكد من أن الجودة بين 0 و10.')));
+            return;
+          }
+          Navigator.pop(dialogContext, true);
+        }, child: const Text('حفظ القياسات')),
+      ],
+    ));
+    if (saved == true) {
+      int? number(TextEditingController c) => c.text.trim().isEmpty ? null : int.parse(c.text.trim());
+      try {
+        await AppDatabase.instance.saveTaskExecutionRecord(
+          sessionId: unit['id'] as int, sessionExerciseId: exercise['id'] as int,
+          athleteId: athlete['id'] as int, taskType: taskType,
+          attemptsPlanned: taskType == 'technical_skill' ? number(planned) : null,
+          attemptsCompleted: taskType == 'technical_skill' ? number(completed) : null,
+          successfulAttempts: taskType == 'technical_skill' ? number(successful) : null,
+          qualityScore: quality.text.trim().isEmpty ? null : double.parse(quality.text.trim()),
+          decisionOpportunities: taskType == 'tactical_scenario' ? number(opportunities) : null,
+          appropriateDecisions: taskType == 'tactical_scenario' ? number(appropriate) : null,
+          successfulActions: taskType == 'tactical_scenario' ? number(successfulActions) : null,
+          liveBoutDurationSeconds: taskType == 'live_wrestling' ? number(boutSeconds) : null,
+          liveBoutCount: taskType == 'live_wrestling' ? number(boutCount) : null,
+          liveBoutRecoverySeconds: taskType == 'live_wrestling' ? number(recoverySeconds) : null,
+          partnerResistance: resistance.text.trim().isEmpty ? null : resistance.text.trim(),
+          taskVariability: variability.text.trim().isEmpty ? null : variability.text.trim(),
+          constraintsJson: constraints.text.trim().isEmpty ? null : jsonEncode({'description': constraints.text.trim()}),
+          feedbackFrequency: feedback.text.trim().isEmpty ? null : feedback.text.trim(),
+          progressionCriteria: progression.text.trim().isEmpty ? null : progression.text.trim(),
+          regressionCriteria: regression.text.trim().isEmpty ? null : regression.text.trim(),
+          coachNotes: notes.text.trim().isEmpty ? null : notes.text.trim(),
+        );
+        if (mounted) { setState(() {}); _message('تم حفظ قياسات التنفيذ الفعلية.'); }
+      } catch (e) { _message('تعذر حفظ قياسات التنفيذ: ' + e.toString()); }
+    }
+    for (final c in [planned, completed, successful, quality, opportunities, appropriate, successfulActions,
+      boutSeconds, boutCount, recoverySeconds, resistance, variability, constraints, feedback, progression, regression, notes]) {
+      c.dispose();
+    }
+  }
+
+  Widget _taskExecutionSection(Map<String, Object?> unit, List<Map<String, Object?>> athletes) {
+    final sessionId = unit['id'] as int;
+    return FutureBuilder<List<Map<String, Object?>>>(
+      future: AppDatabase.instance.getSessionExercises(sessionId),
+      builder: (context, exercisesSnap) {
+        if (exercisesSnap.connectionState != ConnectionState.done) return const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator());
+        if (exercisesSnap.hasError) return Text('تعذر تحميل تدريبات الوحدة: ' + exercisesSnap.error.toString());
+        final tasks = (exercisesSnap.data ?? []).where((e) => _executionTaskType(e) != null).toList();
+        if (tasks.isEmpty) return const Text('لا توجد في هذه الوحدة تدريبات مصنفة كمهارات فنية أو مواقف تكتيكية أو منازلات لتسجيل نتائجها.');
+        return FutureBuilder<List<Map<String, Object?>>>(
+          future: AppDatabase.instance.getSessionTaskExecutionRecords(sessionId),
+          builder: (context, recordsSnap) {
+            if (recordsSnap.connectionState != ConnectionState.done) return const LinearProgressIndicator();
+            if (recordsSnap.hasError) return Text('تعذر تحميل قياسات التنفيذ: ' + recordsSnap.error.toString());
+            final records = recordsSnap.data ?? [];
+            return ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: Text('قياسات تنفيذ المهارات والمواقف (' + tasks.length.toString() + ')', style: const TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: const Text('تسجيل منفصل لكل مصارع وتدريب بعد اكتمال الوحدة'),
+              children: [
+                for (final task in tasks)
+                  Builder(builder: (context) {
+                    final type = _executionTaskType(task)!;
+                    final taskRecords = records.where((r) => r['session_exercise_id'] == task['id']).toList();
+                    return ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      title: Text(task['exercise_name']?.toString() ?? 'تدريب'),
+                      subtitle: Text(_taskTypeLabel(type) + ' • سجلات محفوظة: ' + taskRecords.length.toString()),
+                      children: [
+                        for (final athlete in athletes)
+                          Builder(builder: (context) {
+                            final athleteId = athlete['id'] as int;
+                            final previous = taskRecords.where((r) => r['athlete_id'] == athleteId).toList();
+                            final latest = previous.isEmpty ? null : previous.first;
+                            return ListTile(
+                              dense: true,
+                              title: Text(athlete['name']?.toString() ?? 'مصارع'),
+                              subtitle: Text(latest == null ? 'لم تسجل قياسات بعد' : 'آخر تسجيل: ' + (latest['recorded_at']?.toString() ?? '—')),
+                              trailing: TextButton(
+                                onPressed: () => _recordTaskExecution(unit, athlete, task, type),
+                                child: Text(latest == null ? 'تسجيل' : 'إضافة تسجيل'),
+                              ),
+                            );
+                          }),
+                      ],
+                    );
+                  }),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
   Widget _unitExecutionPanel(Map<String, Object?> unit, Map<String, Object?>? nextUnit) {
     if ((unit['completed'] as int? ?? 0) != 1) {
       return const Padding(
@@ -1144,6 +1323,8 @@ class _TrainingScreenState extends State<TrainingScreen> {
                       'تعتمد التوصية على شدة الوحدة المنفذة ومتوسط RPE؛ ويظل اعتماد الشدة وتغييرها بقرار المدرب. لا يرفع النظام التوصية تلقائيًا إلى الشدة القصوى.',
                       style: TextStyle(fontSize: 12, color: Colors.blueGrey),
                     ),
+                    const Divider(),
+                    _taskExecutionSection(unit, athletes),
                   ],
                 ),
               ),

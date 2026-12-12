@@ -274,19 +274,45 @@ class WrestlingLoadDosageEngine {
               (sets - 1) * restBetweenSets;
           if (total != timeBudgetSeconds) continue;
 
-          final repsLabel = trainingMethod == 'مستمر' && !isWarmup && !isCooldown
-              ? 'أداء مستمر لمدة $workPerSet ثانية'
-              : trainingMethod == 'تنافسي' && !isWarmup && !isCooldown
-                  ? 'جولة موقف تنافسي لمدة $repWorkSeconds ثانية'
-                  : trainingMethod == 'مواقف مقيدة' && !isWarmup && !isCooldown
-                      ? 'مهمة مقيدة لمدة $repWorkSeconds ثانية'
-                      : '$repsCount تكرارات × $repWorkSeconds ثانية'
-                          ' (راحة بين التكرارات: 0 ثانية)';
+          final taskModel = isSkill
+              ? (trainingMethod == 'تنافسي' ? 'live_wrestling' : 'technical_skill')
+              : isTactical
+                  ? (trainingMethod == 'تنافسي' ? 'live_wrestling' : 'tactical_scenario')
+                  : null;
+          final repsLabel = taskModel != null
+              ? trainingMethod == 'تنافسي'
+                  ? 'جولة مصارعة موقفية لمدة $workPerSet ثانية؛ تُسجل المحاولات والقرارات وجودة التنفيذ منفصلة'
+                  : trainingMethod == 'مواقف مقيدة'
+                      ? 'مهمة فنية/تكتيكية مقيدة لمدة $workPerSet ثانية؛ لا يُفترض عدد محاولات مسبق'
+                      : 'فترة ممارسة فنية/تكتيكية لمدة $workPerSet ثانية؛ عدد المحاولات الفعلية يُسجل أثناء التنفيذ'
+              : trainingMethod == 'مستمر' && !isWarmup && !isCooldown
+                  ? 'أداء مستمر لمدة $workPerSet ثانية'
+                  : trainingMethod == 'تنافسي' && !isWarmup && !isCooldown
+                      ? 'جولة موقف تنافسي لمدة $repWorkSeconds ثانية'
+                      : trainingMethod == 'مواقف مقيدة' && !isWarmup && !isCooldown
+                          ? 'مهمة مقيدة لمدة $repWorkSeconds ثانية'
+                          : '$repsCount تكرارات × $repWorkSeconds ثانية'
+                              ' (راحة بين التكرارات: 0 ثانية)';
           return <String, Object?>{
             'sets': sets,
             'reps': repsLabel,
-            'reps_count': repsCount,
-            'rep_work_seconds': repWorkSeconds,
+            'reps_count': taskModel == null ? repsCount : null,
+            'rep_work_seconds': taskModel == null ? repWorkSeconds : null,
+            'dose_model': taskModel,
+            'task_attempts_planned': null,
+            'task_attempts_completed': null,
+            'task_successful_attempts': null,
+            'task_quality_score': null,
+            'task_decision_opportunities': null,
+            'task_appropriate_decisions': null,
+            'task_successful_actions': null,
+            'task_dose_note': taskModel == 'technical_skill'
+                ? 'تُقاس الجرعة بالمحاولات المكتملة وجودة التنفيذ ومقاومة الشريك. عدد المحاولات المستهدف غير محدد ما لم يقرره المدرب أو يثبته بروتوكول مطابق.'
+                : taskModel == 'tactical_scenario'
+                    ? 'تُقاس الجرعة بفرص اتخاذ القرار ودقته ونجاح التصرف والقيود المستخدمة. لا تُعاملها كتكرارات بدنية تلقائيًا.'
+                    : taskModel == 'live_wrestling'
+                        ? 'تُقاس الجرعة بالتعرض للمنازلات الموقفية وزمنها والراحة والمقاومة. هذه ليست جرعة مباراة معيارية مثبتة.'
+                        : null,
             'work_seconds': workPerSet,
             'rest_seconds': restBetweenSets,
             'rest_between_sets_seconds': restBetweenSets,

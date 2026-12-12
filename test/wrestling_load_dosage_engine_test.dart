@@ -313,6 +313,59 @@ void main() {
       expect(WrestlingLoadDosageEngine.totalSeconds(dose), 240);
     });
 
+    test('technical skill dose tracks practice exposure without inventing repetitions', () {
+      final dose = WrestlingLoadDosageEngine.generate(
+        exercise: exercise('مهارات فنية', 'تنفيذ مهارة هجومية'),
+        ageGroup: ageGroup,
+        unitIntensity: 'متوسطة',
+        section: 'الجزء الرئيسي',
+        trainingMethod: 'مواقف مقيدة',
+        timeBudgetSeconds: 120,
+      );
+      expect(dose, isNotNull);
+      expect(dose!['dose_model'], 'technical_skill');
+      expect(dose['reps_count'], isNull);
+      expect(dose['task_attempts_planned'], isNull);
+      expect(dose['task_successful_attempts'], isNull);
+      expect(dose['reps'].toString(), contains('لا يُفترض عدد محاولات مسبق'));
+      expect(dose['task_dose_note'].toString(), contains('جودة التنفيذ'));
+      expect(WrestlingLoadDosageEngine.totalSeconds(dose), 120);
+    });
+
+    test('tactical scenarios measure decision opportunities rather than physical repetitions', () {
+      final dose = WrestlingLoadDosageEngine.generate(
+        exercise: exercise('تدريبات تكتيكية', 'اتخاذ القرار الخططي'),
+        ageGroup: ageGroup,
+        unitIntensity: 'متوسطة',
+        section: 'الجزء الرئيسي',
+        trainingMethod: 'مواقف مقيدة',
+        timeBudgetSeconds: 120,
+      );
+      expect(dose, isNotNull);
+      expect(dose!['dose_model'], 'tactical_scenario');
+      expect(dose['reps_count'], isNull);
+      expect(dose['task_decision_opportunities'], isNull);
+      expect(dose['task_appropriate_decisions'], isNull);
+      expect(dose['task_dose_note'].toString(), contains('فرص اتخاذ القرار'));
+      expect(WrestlingLoadDosageEngine.totalSeconds(dose), 120);
+    });
+
+    test('competitive technical tasks are identified as live-wrestling exposure', () {
+      final dose = WrestlingLoadDosageEngine.generate(
+        exercise: exercise('مهارات فنية', 'تنفيذ مهارة هجومية'),
+        ageGroup: ageGroup,
+        unitIntensity: 'متوسطة',
+        section: 'الجزء الرئيسي',
+        trainingMethod: 'تنافسي',
+        timeBudgetSeconds: 120,
+      );
+      expect(dose, isNotNull);
+      expect(dose!['dose_model'], 'live_wrestling');
+      expect(dose['reps_count'], isNull);
+      expect(dose['task_dose_note'].toString(), contains('زمنها والراحة'));
+      expect(WrestlingLoadDosageEngine.totalSeconds(dose), 120);
+    });
+
     test('inter-set rest is counted as sets minus one', () {
       final dose = <String, Object?>{
         'sets': 3,

@@ -188,6 +188,13 @@ class WrestlingLoadDosageEngine {
       intensity = 'منخفضة جدًا؛ استشفاء وعودة تدريجية للهدوء';
     }
 
+    // Re-apply the youth/novice set ceiling after training-method and wave
+    // overrides, which may otherwise restore a generic three-set template.
+    if (!isWarmup && !isCooldown && isYouth &&
+        (isBeginners || noviceExperience)) {
+      preferredSets = preferredSets.clamp(1, 2).toInt();
+    }
+
     // Find an exact integer-second prescription. Rest between sets is counted
     // only between sets (sets - 1). Inter-repetition rest is explicitly zero
     // in this proposal; it is not silently omitted from the arithmetic.

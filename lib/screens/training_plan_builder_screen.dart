@@ -1687,8 +1687,8 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               }
             }
           }
-          if (chosen.isEmpty && generatedMissingDrafts.isNotEmpty) {
-            throw StateError('لم توجد تدريبات معتمدة تطابق الاختيارات المحددة. أنشأ النظام مسودات متوافقة وحفظها للمراجعة: ' + generatedMissingDrafts.join('؛ ') + '. افتح «عرض ومراجعة مسودات التدريبات المولّدة»، ثم أعد إنشاء البرنامج بعد المراجعة والاعتماد. لم يُدرج تدريب غير معتمد في وحدة قابلة للتنفيذ.');
+          if (missingBlocks.isNotEmpty) {
+            throw StateError('لا يمكن إنشاء وحدة تنفيذية ناقصة عن اختيارات المدرب. التصنيفات/الأهداف التي لم تجد تدريبًا معتمدًا: ' + missingBlocks.map((block) => block['category'].toString() + (block['purpose']?.toString().isNotEmpty == true ? ' — ' + block['purpose'].toString() : '')).join('؛ ') + '. المسودات التي أُنشئت: ' + generatedMissingDrafts.join('؛ ') + '. افتح «عرض ومراجعة مسودات التدريبات المولّدة»، وراجع واعتمد التدريبات أولًا، ثم أعد إنشاء البرنامج. لم يُدرج أي تدريب مولّد غير معتمد في وحدة قابلة للتنفيذ.');
           }
           final missingIndividualTargets = <String>[];
           for (final entry in individualDevelopmentTargets.entries) {

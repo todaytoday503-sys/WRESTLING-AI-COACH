@@ -164,7 +164,7 @@ void main() {
       ),
     )!;
     expect(finalOriginalLibraryCount, originalLibraryCount);
-    expect(await generatedCatalogCount(), 1);
+    expect(await generatedCatalogCount(), generatedCountBefore + 1);
 
     final history = await repository.getReviewHistory(fullyApprovedId);
     expect(history.length, 3);

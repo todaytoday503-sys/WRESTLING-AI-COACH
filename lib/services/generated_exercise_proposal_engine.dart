@@ -55,6 +55,33 @@ class GeneratedExerciseProposalEngine {
   static const _allowedLevels = {'مبتدئ', 'متوسط', 'متقدم'};
   static const _allowedStyles = {'حرة', 'رومانية', 'حرة ورومانية'};
 
+  /// Creates a category-preserving review draft when a coach-selected block has no eligible library match.
+  static GeneratedExerciseProposal generateForMissingSelection({
+    required String category, required String purpose, required String targetCapacity,
+    required String objective, required String ageGroup, required String experienceLevel,
+    required String wrestlingStyle, required int allocatedSeconds,
+  }) {
+    final cleanCategory = category.trim();
+    final target = targetCapacity.trim().isNotEmpty ? targetCapacity.trim()
+        : (purpose.trim().isNotEmpty ? purpose.trim() : objective.trim());
+    final task = switch (cleanCategory) {
+      'مهارات فنية' => 'مسودة مهمة فنية فردية دون شريك: يتدرب اللاعب على مسار الحركة والوقفة والانتقال المرتبط بهدف ' + target + ' ببطء وتحكم، دون إسقاط أو مقاومة أو تحميل على الرأس والرقبة. يحدد المدرب المهارة الدقيقة قبل التنفيذ.',
+      'تدريبات تكتيكية' => 'مسودة مهمة قرار تكتيكي فردية: يستجيب اللاعب لإشارات لفظية أو بصرية متفق عليها من المدرب باختيار استجابة مرتبطة بهدف ' + target + '، دون احتكاك أو منافسة. يحدد المدرب الموقف التكتيكي الدقيق قبل التنفيذ.',
+      'قدرات بدنية عامة' => 'مسودة مهمة بدنية عامة بوزن الجسم فقط: أداء نمط حركي أساسي منخفض التعقيد مرتبط بهدف ' + target + '، مع مدى مريح وتحكم في المحاذاة، ودون قفزات عالية أو مقاومة خارجية.',
+      'قدرات بدنية خاصة' => 'مسودة مهمة إعداد بدني خاص بالمصارعة دون شريك أو أدوات إضافية: محاكاة حركية مضبوطة لنمط الجهد المرتبط بهدف ' + target + '، مع تجنب الاندفاع أو التصادم أو الحركات عالية الخطورة.',
+      'تدريبات وظيفية' => 'مسودة مهمة حركية وظيفية فردية: تنفيذ انتقالات مضبوطة بين الوقفة وتغيير المستوى والحركة في الاتجاهات المرتبطة بهدف ' + target + '، دون مقاومة خارجية أو تماس.',
+      'استشفاء ووقاية' => 'مسودة مهمة استعادة منخفضة الشدة: حركة مريحة وتنفس هادئ وتنقل لطيف للمفاصل المرتبطة بهدف ' + target + '، دون ألم أو إطالة قسرية.',
+      _ => 'مسودة مهمة فردية بسيطة ومضبوطة مرتبطة بهدف ' + target + '، دون شريك أو أدوات إضافية أو مقاومة خارجية؛ يحدد المدرب تفاصيل الأداء قبل التنفيذ.',
+    };
+    return generate(GeneratedExerciseRequest(
+      name: 'مقترح مولّد — ' + target, objective: objective.trim().isEmpty ? target : objective.trim(),
+      category: cleanCategory, targetCapacity: target, ageGroup: ageGroup,
+      experienceLevel: experienceLevel, wrestlingStyle: wrestlingStyle,
+      taskDescription: task, availableEquipment: 'بساط المصارعة فقط',
+      partnerAvailable: false, painOrInjuryReported: false,
+      allocatedSeconds: allocatedSeconds < 30 ? 30 : allocatedSeconds,
+    ));
+  }
   static GeneratedExerciseProposal generate(GeneratedExerciseRequest request) {
     final missing = <String>[];
     final warnings = <String>[];

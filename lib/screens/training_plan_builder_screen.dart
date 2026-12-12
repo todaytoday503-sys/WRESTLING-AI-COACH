@@ -1243,14 +1243,13 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           wrestlingStyle: _style,
           suitability: suitability,
         );
-        if (!populationDecision.mayCoachReview) {
+        if (!populationDecision.mayAutoGenerate) {
           if (populationDecision.status == 'not_recommended') {
             notRecommendedPopulationCount++;
+          } else {
+            awaitingPopulationReviewCount++;
           }
           continue;
-        }
-        if (!populationDecision.mayAutoGenerate) {
-          awaitingPopulationReviewCount++;
         }
         suitableExercises.add({
           ...exercise,
@@ -1263,14 +1262,14 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           '_population_review_reasons': populationDecision.reasons.join('؛ '),
         });
       }
-      // Exercise-library approval remains mandatory; age suitability is an
-      // additional, separate gate and never upgrades scientific evidence.
-      final eligibleExercises = suitableExercises.where((exercise) =>
-        exercise['review_status'] == 'coach_approved').toList();
+      // Routine generation uses the age/style/safety eligibility decision.
+      // Manual coach review of every catalog entry is optional; this does not
+      // promote the evidence class or turn a proposed dose into a proven dose.
+      final eligibleExercises = suitableExercises;
       if (eligibleExercises.isEmpty) {
-        throw StateError('لا توجد تدريبات معتمدة من المدرب وذات سجل ملاءمة عمري قابل للمراجعة لهذه الفئة والأسلوب. المستبعدة بسبب عدم التوصية: $notRecommendedPopulationCount؛ سجلات الملاءمة المفقودة: $missingPopulationSuitabilityCount. راجع المكتبة وسجلات الملاءمة أولًا.');
+        throw StateError('لا توجد تدريبات اجتازت ضوابط الملاءمة والسلامة للفئة والأسلوب المحددين. المستبعدة لعدم التوصية: $notRecommendedPopulationCount؛ سجلات الملاءمة المفقودة: $missingPopulationSuitabilityCount؛ سجلات الملاءمة غير المكتملة: $awaitingPopulationReviewCount. راجع ضوابط الملاءمة في المكتبة.');
       }
-      final awaitingCoachReviewCount = suitableExercises.length - eligibleExercises.length;
+      const awaitingCoachReviewCount = 0;
       final rules = await db.getKnowledgeRules(
         reviewStatus: 'approved',
         ageGroup: _ageGroup,
@@ -2056,7 +2055,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             '$methodologyNote\n$weeklyMethodologyNote\n$timingNote\n$unitMethodologyNote\n\n'
             'مراجعة التغطية الأسبوعية (مؤشر تنظيمي للمراجعة):\n$weeklyCoverageLines\n'
             'الإجمالي: وحدات بلا تدريبات $totalEmptyUnits، وأجزاء بلا تدريب مطابق $totalMissingBlocks.\n\n'
-            '${suitableExercises.isEmpty ? 'تنبيه: لم توجد تدريبات ملائمة في مكتبة المصارعة للفئة والأسلوب المحددين.' : eligibleExercises.isEmpty ? 'تنبيه: توجد تدريبات بالمكتبة، لكن لا يوجد تدريب معتمد من المدرب يمكن إدراجه في الوحدات. راجع المكتبة واستكمل التحقق من المصدر ثم اعتماد المدرب.' : awaitingCoachReviewCount > 0 ? 'تنبيه: استُبعدت التدريبات غير المعتمدة من التوليد، ويمكن مراجعتها واعتمادها من شاشة المكتبة. استكمل جرعات التدريبات قبل التنفيذ.' : 'استكمل جرعات التدريبات داخل كل وحدة؛ لا يمكن تسجيل تنفيذ الوحدة حتى يساوي مجموع أزمنة العمل والراحة زمنها الكلي.'}\n\n'
+            '${suitableExercises.isEmpty ? 'تنبيه: لم توجد تدريبات ملائمة في مكتبة المصارعة للفئة والأسلوب المحددين.' : eligibleExercises.isEmpty ? 'تنبيه: لا توجد تدريبات اجتازت ضوابط الملاءمة والسلامة لهذه الفئة والأسلوب.' : 'استكمل جرعات التدريبات داخل كل وحدة؛ لا يمكن تسجيل تنفيذ الوحدة حتى يساوي مجموع أزمنة العمل والراحة زمنها الكلي.'}\n\n'
             'تُعرض التقييمات المهارية المسجلة بوصفها بيانات وصفية للمراجعة فقط؛ لا يصدر النظام توصيات آلية أو تصنيفًا للمستوى دون سلم تقييم موثق ومعتمد. تظل ملاءمة التدريبات والجرعات والشدة والتدرج وإجراءات السلامة مسؤولية المدرب قبل التطبيق.',
           ),
           actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('حسنًا'))],

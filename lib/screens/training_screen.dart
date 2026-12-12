@@ -1041,7 +1041,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
     final situation = (exercise['wrestling_situation'] ?? '').toString();
     if (category == 'مهارات فنية') return 'technical_skill';
     if (category == 'تدريبات تكتيكية') {
-      final liveBout = RegExp(r'منازلة|نزال حي|مباراة فعلية|live wrestling', caseSensitive: false)
+      final liveBout = RegExp(r'منازلة\s+(مفتوحة|حرة\s+مفتوحة)|منازلة\s+فعلية\s+مفتوحة|نزال\s+حي|مباراة\s+فعلية|live wrestling', caseSensitive: false)
           .hasMatch('$name $situation');
       return liveBout ? 'live_wrestling' : 'tactical_scenario';
     }

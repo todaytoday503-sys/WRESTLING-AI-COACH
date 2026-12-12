@@ -374,6 +374,40 @@ void main() {
       expect(WrestlingLoadDosageEngine.totalSeconds(dose), 120);
     });
 
+    test('functional wrestling stance tasks use their recorded technical focus', () {
+      final task = exercise('تدريبات وظيفية', 'الوقفة والتحرك المصارعي')
+        ..['technical_focus'] = 'الوقفة والتحرك المصارعي';
+      final dose = WrestlingLoadDosageEngine.generate(
+        exercise: task,
+        ageGroup: ageGroup,
+        unitIntensity: 'متوسطة',
+        section: 'الجزء الرئيسي',
+        trainingMethod: 'مواقف مقيدة',
+        timeBudgetSeconds: 120,
+      );
+      expect(dose, isNotNull);
+      expect(dose!['dose_model'], 'technical_skill');
+      expect(dose['reps_count'], isNull);
+      expect(WrestlingLoadDosageEngine.totalSeconds(dose), 120);
+    });
+
+    test('functional distance and reaction tasks use a tactical scenario model', () {
+      final task = exercise('تدريبات وظيفية', 'سرعة الاستجابة الحركية')
+        ..['technical_focus'] = 'سرعة الاستجابة الحركية';
+      final dose = WrestlingLoadDosageEngine.generate(
+        exercise: task,
+        ageGroup: ageGroup,
+        unitIntensity: 'متوسطة',
+        section: 'الجزء الرئيسي',
+        trainingMethod: 'مواقف مقيدة',
+        timeBudgetSeconds: 120,
+      );
+      expect(dose, isNotNull);
+      expect(dose!['dose_model'], 'tactical_scenario');
+      expect(dose['task_decision_opportunities'], isNull);
+      expect(WrestlingLoadDosageEngine.totalSeconds(dose), 120);
+    });
+
     test('physical conditioning dose is not mislabeled as a technical or tactical task', () {
       final dose = WrestlingLoadDosageEngine.generate(
         exercise: exercise('قدرات بدنية عامة', 'قوة عضلية'),

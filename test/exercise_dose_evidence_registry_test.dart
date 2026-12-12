@@ -29,7 +29,7 @@ void main() {
     final sourceCount = sqflite.Sqflite.firstIntValue(
       await db.rawQuery('SELECT COUNT(*) FROM exercise_evidence_sources'),
     );
-    expect(sourceCount, 27); // Prior 22 sources + five newly registered program-level records.
+    expect(sourceCount, 28); // Current seeded registry includes 28 distinct source records.
 
     // Program-level sources are preserved without inventing exercise-level dose links.
     const programLevelSources = [

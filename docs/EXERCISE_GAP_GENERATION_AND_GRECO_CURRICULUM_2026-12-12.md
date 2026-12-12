@@ -10,6 +10,7 @@ This change is additive to the HYBRID development branch. It does not modify the
 - When explicit development targets are selected, a same-category exercise that does not match any selected target is not silently substituted.
 - A deterministic, category-specific proposal is generated for each uncovered main-section block.
 - Proposals are persisted in `generated_exercise_drafts`, not in the approved exercise catalogue.
+- Once both the scientific reviewer and coach approve a draft, it is promoted into `exercise_library` with a new stable catalog key; the draft retains its review history and promoted exercise ID.
 - A stable fingerprint prevents repeated generation of the same category/target/population/style/task draft.
 - If no approved main-part exercise remains, program creation stops with a clear message. The coach reviews the generated draft(s), then regenerates the program after scientific review and coach approval.
 - Generated drafts are labelled `experimental_proposed`; dose basis remains `not_established`. The generator does not invent a research dose.

@@ -21,7 +21,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach_hybrid.db');
     _database = await openDatabase(
       dbPath,
-      version: 45,
+      version: 46,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -42,6 +42,7 @@ class AppDatabase {
         await _ensureReferenceFileColumns(db);
         await _ensureApprovalSnapshotColumns(db);
         await _ensureApprovalHistoryTable(db);
+        await _ensurePopulationSuitabilityReviewColumns(db);
       },
     );
 
@@ -455,16 +456,44 @@ class AppDatabase {
         progression_guidance TEXT NOT NULL,
         rationale TEXT NOT NULL,
         evidence_basis TEXT NOT NULL DEFAULT 'scientific_principles_inference',
+        source_id TEXT,
+        source_page TEXT,
+        source_section TEXT,
         review_status TEXT NOT NULL DEFAULT 'pending_scientific_review',
         coach_approval_status TEXT NOT NULL DEFAULT 'pending_coach_review',
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
-        FOREIGN KEY(exercise_id) REFERENCES exercise_library(id) ON DELETE CASCADE
+        FOREIGN KEY(exercise_id) REFERENCES exercise_library(id) ON DELETE CASCADE,
+        FOREIGN KEY(source_id) REFERENCES exercise_evidence_sources(source_id) ON DELETE RESTRICT
       )
     ''');
     await db.execute('''
       CREATE INDEX IF NOT EXISTS idx_exercise_population_suitability
       ON exercise_population_suitability(exercise_id, age_group, review_status)
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS exercise_population_review_history(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        suitability_id INTEGER NOT NULL,
+        exercise_id INTEGER NOT NULL,
+        age_group TEXT NOT NULL,
+        review_stage TEXT NOT NULL CHECK(review_stage IN ('scientific','coach')),
+        reviewer_name TEXT NOT NULL,
+        previous_status TEXT NOT NULL,
+        new_status TEXT NOT NULL,
+        source_id TEXT,
+        source_page TEXT,
+        source_section TEXT,
+        notes TEXT,
+        reviewed_at TEXT NOT NULL,
+        FOREIGN KEY(suitability_id) REFERENCES exercise_population_suitability(id) ON DELETE CASCADE,
+        FOREIGN KEY(exercise_id) REFERENCES exercise_library(id) ON DELETE CASCADE,
+        FOREIGN KEY(source_id) REFERENCES exercise_evidence_sources(source_id) ON DELETE RESTRICT
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_population_review_history
+      ON exercise_population_review_history(suitability_id, reviewed_at DESC, id DESC)
     ''');
     await db.execute('''
       CREATE TABLE IF NOT EXISTS exercise_review_history(
@@ -1003,6 +1032,46 @@ class AppDatabase {
       'updated_at': DateTime.now().toIso8601String(),
     }, where: 'id = ?', whereArgs: [id]);
     if (count == 0) throw ArgumentError('اقتراح الربط غير موجود');
+  }
+
+  Future<void> _ensurePopulationSuitabilityReviewColumns(DatabaseExecutor db) async {
+    final rows = await db.rawQuery('PRAGMA table_info(exercise_population_suitability)');
+    if (rows.isEmpty) return;
+    final columns = rows.map((row) => row['name'] as String).toSet();
+    const additions = <String, String>{
+      'source_id': 'TEXT',
+      'source_page': 'TEXT',
+      'source_section': 'TEXT',
+    };
+    for (final entry in additions.entries) {
+      if (!columns.contains(entry.key)) {
+        await db.execute('ALTER TABLE exercise_population_suitability ADD COLUMN ${entry.key} ${entry.value}');
+      }
+    }
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS exercise_population_review_history(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        suitability_id INTEGER NOT NULL,
+        exercise_id INTEGER NOT NULL,
+        age_group TEXT NOT NULL,
+        review_stage TEXT NOT NULL CHECK(review_stage IN ('scientific','coach')),
+        reviewer_name TEXT NOT NULL,
+        previous_status TEXT NOT NULL,
+        new_status TEXT NOT NULL,
+        source_id TEXT,
+        source_page TEXT,
+        source_section TEXT,
+        notes TEXT,
+        reviewed_at TEXT NOT NULL,
+        FOREIGN KEY(suitability_id) REFERENCES exercise_population_suitability(id) ON DELETE CASCADE,
+        FOREIGN KEY(exercise_id) REFERENCES exercise_library(id) ON DELETE CASCADE,
+        FOREIGN KEY(source_id) REFERENCES exercise_evidence_sources(source_id) ON DELETE RESTRICT
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_population_review_history
+      ON exercise_population_review_history(suitability_id, reviewed_at DESC, id DESC)
+    ''');
   }
 
   Future<void> _ensureAthleteColumns(DatabaseExecutor db) async {
@@ -4798,6 +4867,133 @@ class AppDatabase {
       ${clauses.isEmpty ? '' : 'WHERE ${clauses.join(' AND ')}'}
       ORDER BY e.exercise_name COLLATE NOCASE, p.age_group
     ''', args);
+  }
+
+  /// Scientific review is independent from exercise-library review and coach approval.
+  /// Approval requires a registered source and a precise page or section locator.
+  Future<int> reviewExercisePopulationScientifically({
+    required int suitabilityId,
+    required String reviewStatus,
+    required String reviewerName,
+    required String sourceId,
+    String? sourcePage,
+    String? sourceSection,
+    String? notes,
+  }) async {
+    const allowed = {'scientifically_approved','scientific_rejected'};
+    if (!allowed.contains(reviewStatus)) throw ArgumentError('حالة المراجعة العلمية غير صحيحة');
+    if (reviewerName.trim().isEmpty) throw ArgumentError('اسم المراجع العلمي مطلوب');
+    if (sourceId.trim().isEmpty) throw ArgumentError('المصدر العلمي مطلوب');
+    if ((sourcePage?.trim().isNotEmpty != true) &&
+        (sourceSection?.trim().isNotEmpty != true)) {
+      throw ArgumentError('رقم الصفحة أو القسم المحدد في المصدر مطلوب');
+    }
+    final db = await database;
+    return db.transaction((txn) async {
+      final rows = await txn.query('exercise_population_suitability',
+        where: 'id = ?', whereArgs: [suitabilityId], limit: 1);
+      if (rows.isEmpty) throw StateError('سجل الملاءمة العمرية غير موجود');
+      final record = rows.first;
+      final sourceRows = await txn.query('exercise_evidence_sources',
+        where: 'source_id = ?', whereArgs: [sourceId.trim()], limit: 1);
+      if (sourceRows.isEmpty) throw StateError('المصدر العلمي غير مسجل في فهرس المراجع');
+      final source = sourceRows.first;
+      if (source['title']?.toString().trim().isNotEmpty != true ||
+          source['authors']?.toString().trim().isNotEmpty != true ||
+          source['year'] == null) {
+        throw StateError('بيانات المصدر غير مكتملة: يلزم العنوان والمؤلفون وسنة النشر');
+      }
+      final now = DateTime.now().toIso8601String();
+      final previous = record['review_status']?.toString() ?? 'pending_scientific_review';
+      final changed = await txn.update('exercise_population_suitability', {
+        'review_status': reviewStatus,
+        'coach_approval_status': 'pending_coach_review',
+        'source_id': sourceId.trim(),
+        'source_page': sourcePage?.trim(),
+        'source_section': sourceSection?.trim(),
+        'updated_at': now,
+      }, where: 'id = ?', whereArgs: [suitabilityId]);
+      if (changed > 0) {
+        await txn.insert('exercise_population_review_history', {
+          'suitability_id': suitabilityId,
+          'exercise_id': record['exercise_id'],
+          'age_group': record['age_group'],
+          'review_stage': 'scientific',
+          'reviewer_name': reviewerName.trim(),
+          'previous_status': previous,
+          'new_status': reviewStatus,
+          'source_id': sourceId.trim(),
+          'source_page': sourcePage?.trim(),
+          'source_section': sourceSection?.trim(),
+          'notes': notes,
+          'reviewed_at': now,
+        });
+      }
+      return changed;
+    });
+  }
+
+  /// Coach approval is blocked until scientific approval and suitability conditions are met.
+  Future<int> reviewExercisePopulationByCoach({
+    required int suitabilityId,
+    required String approvalStatus,
+    required String coachName,
+    String? notes,
+  }) async {
+    const allowed = {'coach_approved','coach_rejected'};
+    if (!allowed.contains(approvalStatus)) throw ArgumentError('حالة اعتماد المدرب غير صحيحة');
+    if (coachName.trim().isEmpty) throw ArgumentError('اسم المدرب مطلوب');
+    final db = await database;
+    return db.transaction((txn) async {
+      final rows = await txn.query('exercise_population_suitability',
+        where: 'id = ?', whereArgs: [suitabilityId], limit: 1);
+      if (rows.isEmpty) throw StateError('سجل الملاءمة العمرية غير موجود');
+      final record = rows.first;
+      if (record['review_status'] != 'scientifically_approved') {
+        throw StateError('لا يمكن اعتماد المدرب قبل الموافقة العلمية على الملاءمة العمرية');
+      }
+      if (record['source_id']?.toString().trim().isNotEmpty != true ||
+          ((record['source_page']?.toString().trim().isNotEmpty != true) &&
+           (record['source_section']?.toString().trim().isNotEmpty != true))) {
+        throw StateError('سجل الملاءمة يفتقد مرجعًا علميًا محددًا');
+      }
+      if (approvalStatus == 'coach_approved' &&
+          record['suitability_status'] == 'غير موصى به حاليًا') {
+        throw StateError('لا يمكن اعتماد تدريب مصنفًا غير موصى به حاليًا');
+      }
+      final now = DateTime.now().toIso8601String();
+      final previous = record['coach_approval_status']?.toString() ?? 'pending_coach_review';
+      final changed = await txn.update('exercise_population_suitability', {
+        'coach_approval_status': approvalStatus,
+        'updated_at': now,
+      }, where: 'id = ?', whereArgs: [suitabilityId]);
+      if (changed > 0) {
+        await txn.insert('exercise_population_review_history', {
+          'suitability_id': suitabilityId,
+          'exercise_id': record['exercise_id'],
+          'age_group': record['age_group'],
+          'review_stage': 'coach',
+          'reviewer_name': coachName.trim(),
+          'previous_status': previous,
+          'new_status': approvalStatus,
+          'source_id': record['source_id'],
+          'source_page': record['source_page'],
+          'source_section': record['source_section'],
+          'notes': notes,
+          'reviewed_at': now,
+        });
+      }
+      return changed;
+    });
+  }
+
+  Future<List<Map<String, Object?>>> getExercisePopulationReviewHistory(int suitabilityId) async {
+    return (await database).query(
+      'exercise_population_review_history',
+      where: 'suitability_id = ?',
+      whereArgs: [suitabilityId],
+      orderBy: 'reviewed_at DESC, id DESC',
+    );
   }
 
   Future<List<Map<String, Object?>>> getExerciseEvidenceSources() async {

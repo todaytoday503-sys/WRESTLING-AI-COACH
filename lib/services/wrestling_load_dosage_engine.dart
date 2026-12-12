@@ -18,13 +18,21 @@ class WrestlingLoadDosageEngine {
 
     final category = exercise['category']?.toString() ?? '';
     final target = exercise['target_capacities']?.toString() ?? '';
-    final text = '$category $target';
+    final technicalFocus = exercise['technical_focus']?.toString() ?? '';
+    final text = '$category $target $technicalFocus';
     final isBeginners = ageGroup.contains('براعم');
     final isYouth = isBeginners || ageGroup.contains('ناشئين');
-    final isSkill = category == 'مهارات فنية' ||
-        text.contains('مهاري') || text.contains('مهارة');
+    // Functional wrestling tasks are routed by their existing technical-focus
+    // metadata; the category alone is not enough to prescribe a task model.
     final isTactical = category == 'تدريبات تكتيكية' ||
-        text.contains('تكتيك') || text.contains('قرار');
+        text.contains('تكتيك') || text.contains('قرار') ||
+        (category == 'تدريبات وظيفية' &&
+            (technicalFocus.contains('إدارة المسافة') ||
+             technicalFocus.contains('سرعة الاستجابة')));
+    final isSkill = category == 'مهارات فنية' ||
+        text.contains('مهاري') || text.contains('مهارة') ||
+        (category == 'تدريبات وظيفية' &&
+            technicalFocus.trim().isNotEmpty && !isTactical);
     final isSpeedPower = text.contains('سرعة') || text.contains('قدرة') ||
         text.contains('انفجارية') || text.contains('قوة مميزة بالسرعة');
     final isStrength = text.contains('قوة') && !isSpeedPower;

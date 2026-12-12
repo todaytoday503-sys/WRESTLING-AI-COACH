@@ -279,7 +279,7 @@ class _ReferenceLibraryScreenState extends State<ReferenceLibraryScreen> {
             title: Text(item['title']?.toString() ?? 'محتوى المرجع'),
             content: SizedBox(
               width: 560,
-              height: 480,
+              height: MediaQuery.of(dialogContext).size.height * 0.78,
               child: Column(children: [
                 TextField(
                   controller: query,
@@ -301,7 +301,12 @@ class _ReferenceLibraryScreenState extends State<ReferenceLibraryScreen> {
                       ? Center(child: Text('تعذر تحميل الصفحات: $error'))
                       : pages.isEmpty
                         ? const Center(child: Text('لا توجد صفحات نصية قابلة للعرض أو لا توجد نتائج مطابقة. قد يحتاج الملف المصور إلى OCR.'))
-                        : ListView.builder(
+                        : Scrollbar(
+                            thumbVisibility: true,
+                            child: ListView.builder(
+                            primary: false,
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                             itemCount: pages.length,
                             itemBuilder: (_, index) {
                               final page = pages[index];
@@ -343,6 +348,7 @@ class _ReferenceLibraryScreenState extends State<ReferenceLibraryScreen> {
                                 ),
                               );
                             },
+                          ),
                           ),
                 ),
               ]),

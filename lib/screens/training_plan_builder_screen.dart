@@ -1140,8 +1140,8 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                             ),
                           ],
                         ),
-                        if (scientific == 'approved' && coach == 'approved')
-                          const Text('اجتازت مراجعة الملاءمة والسلامة واعتماد المدرب؛ الجرعة لا تزال غير معتمدة، والمسودة خارج المكتبة.',
+                        if (scientific == 'approved' && coach == 'approved' && row['catalog_exercise_id'] is int)
+                          const Text('أُضيف التدريب إلى المكتبة بعد المراجعتين؛ الجرعة لا تزال غير مثبتة وتحتاج تقنينًا مستقلًا.',
                             style: TextStyle(fontSize: 11, color: Colors.green)),
                       ],
                     );

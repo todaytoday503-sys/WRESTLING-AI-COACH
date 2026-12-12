@@ -39,9 +39,10 @@ void main() {
           'prerequisites': 'إشراف مباشر وإتقان الحركة.',
         },
       );
-      expect(result.mayAutoGenerate, isFalse);
+      expect(result.mayAutoGenerate, isTrue);
       expect(result.mayCoachReview, isTrue);
-      expect(result.status, 'review_pending');
+      expect(result.status, 'auto_eligible_conditional');
+      expect(result.reasons.join(' '), contains('المراجعة اليدوية اختيارية'));
     });
 
     test('allows only matching age and style after both approvals', () {

@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 
 import '../services/generated_exercise_draft_repository.dart';
@@ -225,8 +223,8 @@ class _GeneratedExerciseDraftReviewScreenState
 
   Widget _statusChip(String title, Object? status) => Chip(
         label: Text('$title: ${_statusLabel(status)}'),
-        backgroundColor: _statusColor(status).withValues(alpha: 0.12),
-        side: BorderSide(color: _statusColor(status).withValues(alpha: 0.4)),
+        backgroundColor: _statusColor(status).withOpacity(0.12),
+        side: BorderSide(color: _statusColor(status).withOpacity(0.4)),
       );
 
   Widget _draftCard(Map<String, Object?> draft) {

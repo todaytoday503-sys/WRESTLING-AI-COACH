@@ -306,6 +306,16 @@ class WrestlingLoadDosageEngine {
             'task_decision_opportunities': null,
             'task_appropriate_decisions': null,
             'task_successful_actions': null,
+            'task_quality_criteria': null,
+            'task_partner_resistance': null,
+            'task_variability': null,
+            'task_constraints': null,
+            'task_feedback_frequency': null,
+            'live_bout_duration_seconds': null,
+            'live_bout_count': null,
+            'live_bout_recovery_seconds': null,
+            'task_progression_criteria': null,
+            'task_regression_criteria': null,
             'task_dose_note': taskModel == 'technical_skill'
                 ? 'تُقاس الجرعة بالمحاولات المكتملة وجودة التنفيذ ومقاومة الشريك. عدد المحاولات المستهدف غير محدد ما لم يقرره المدرب أو يثبته بروتوكول مطابق.'
                 : taskModel == 'tactical_scenario'

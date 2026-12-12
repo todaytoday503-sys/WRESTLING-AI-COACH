@@ -3,7 +3,31 @@ import 'package:wrestling_ai_coach/services/exercise_execution_task_classifier.d
 
 void main() {
   group('ExerciseExecutionTaskClassifier', () {
-    test('routes reviewed functional technical tasks to technical execution', () {
+    test('warm-up and cool-down drills are excluded from technical/tactical execution records', () {
+    expect(
+      ExerciseExecutionTaskClassifier.classify({
+        'category': 'مهارات فنية',
+        'section': 'الإحماء',
+      }),
+      isNull,
+    );
+    expect(
+      ExerciseExecutionTaskClassifier.classify({
+        'category': 'مهارات فنية',
+        'section': 'التهدئة',
+      }),
+      isNull,
+    );
+    expect(
+      ExerciseExecutionTaskClassifier.classify({
+        'category': 'مهارات فنية',
+        'section': 'الجزء الرئيسي',
+      }),
+      'technical_skill',
+    );
+  });
+
+  test('routes reviewed functional technical tasks to technical execution', () {
       for (final key in [
         'WAC-EX-081', 'WAC-EX-082', 'WAC-EX-083', 'WAC-EX-088',
         'WAC-EX-089', 'WAC-EX-091', 'WAC-EX-092', 'WAC-EX-093',

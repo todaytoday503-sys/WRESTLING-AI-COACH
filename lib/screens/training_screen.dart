@@ -1033,14 +1033,18 @@ class _TrainingScreenState extends State<TrainingScreen> {
 
 
   String? _executionTaskType(Map<String, Object?> exercise) {
-    final category = (exercise['category'] ?? '').toString();
-    final focus = (exercise['technical_focus'] ?? '').toString();
+    // Classification is anchored to the library's explicit category. A populated
+    // technical_focus or a word in free-text notes must not turn a physical drill
+    // into a technical task.
+    final category = (exercise['category'] ?? '').toString().trim();
+    final name = (exercise['exercise_name'] ?? '').toString();
     final situation = (exercise['wrestling_situation'] ?? '').toString();
-    final target = (exercise['target_capacities'] ?? '').toString();
-    final all = '$category $focus $situation $target';
-    if (RegExp(r'منازل|نزال|مباراة|live wrestling', caseSensitive: false).hasMatch(all)) return 'live_wrestling';
-    if (RegExp(r'تكتيك|اتخاذ القرار|فرص القرار|إدارة المسافة|انتقال هجومي|انتقال دفاعي|سيناريو', caseSensitive: false).hasMatch(all)) return 'tactical_scenario';
-    if (RegExp(r'مهار|فني|تقني|technical skill', caseSensitive: false).hasMatch(category) || focus.trim().isNotEmpty) return 'technical_skill';
+    if (category == 'مهارات فنية') return 'technical_skill';
+    if (category == 'تدريبات تكتيكية') {
+      final liveBout = RegExp(r'منازلة|نزال حي|مباراة فعلية|live wrestling', caseSensitive: false)
+          .hasMatch('$name $situation');
+      return liveBout ? 'live_wrestling' : 'tactical_scenario';
+    }
     return null;
   }
 

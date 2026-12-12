@@ -82,8 +82,14 @@ class WrestlingLoadDosageEngine {
       preferredRest = 45;
     }
 
-    if (isBeginners || (averageExperienceYears != null && averageExperienceYears < 1)) {
+    final noviceExperience = trainingLevel == 'مبتدئ' ||
+        (averageExperienceYears != null && averageExperienceYears < 1);
+    if (isBeginners || noviceExperience) {
       preferredSets = preferredSets.clamp(1, 2).toInt();
+      // Conservative youth resistance starting point. The repetition range
+      // follows general youth resistance guidance; it is not a wrestling-
+      // specific dose and remains a proposal pending review.
+      if (isStrength) preferredReps = 8;
       if (isSpeedPower) preferredRest = preferredRest < 60 ? 60 : preferredRest;
     }
     if (effectiveIntensity == 'أقصى' || effectiveIntensity == 'قصوى') {
@@ -246,12 +252,13 @@ class WrestlingLoadDosageEngine {
           if (!validRatio) continue;
         }
 
-        final repOptions = (!isWarmup && !isCooldown &&
-                trainingMethod != 'تكراري')
-            ? <int>[1]
-            : <int>[
-                preferredReps, 6, 5, 4, 3, 2, 1,
-              ].toSet().toList();
+            final usesRepetitionCount = isStrength || isSpeedPower ||
+            isAgility || isEndurance || trainingMethod == 'تكراري';
+        final repOptions = (!isWarmup && !isCooldown && usesRepetitionCount)
+            ? <int>[
+                preferredReps, 12, 10, 8, 6, 5, 4, 3, 2, 1,
+              ].toSet().toList()
+            : <int>[1];
         for (final repsCount in repOptions) {
           if (repsCount < 1 || workPerSet % repsCount != 0) continue;
           final repWorkSeconds = workPerSet ~/ repsCount;

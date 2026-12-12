@@ -804,6 +804,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
     final target = TextEditingController();
     final task = TextEditingController();
     final equipment = TextEditingController(text: 'بدون أدوات');
+    final duration = TextEditingController(text: '60');
     String category = 'مهارات فنية';
     String level = 'متوسط';
     bool partnerAvailable = true;
@@ -846,6 +847,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                     onChanged: (v) => refresh(() { level = v ?? level; proposal = null; }),
                   ),
                   TextField(controller: equipment, decoration: const InputDecoration(labelText: 'الأدوات المتاحة')),
+                  TextField(controller: duration, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الزمن المخصص للمهمة بالثواني *')),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('يتطلب توفر شريك'),
@@ -933,7 +935,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                     availableEquipment: equipment.text,
                     partnerAvailable: partnerAvailable,
                     painOrInjuryReported: painReported,
-                    allocatedSeconds: 60,
+                    allocatedSeconds: int.tryParse(duration.text.trim()) ?? 0,
                   ),
                 );
                 refresh(() => proposal = result);
@@ -970,6 +972,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
     target.dispose();
     task.dispose();
     equipment.dispose();
+    duration.dispose();
   }
 
   Future<void> _showGeneratedExerciseDrafts() async {

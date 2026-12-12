@@ -46,6 +46,9 @@ class ExerciseExecutionTaskClassifier {
   };
 
   static String? classify(Map<String, Object?> exercise) {
+    final section = (exercise['section'] ?? '').toString().trim();
+    if (section.contains('إحم') || section.contains('تهد')) return null;
+
     final category = (exercise['category'] ?? '').toString().trim();
     final catalogKey = (exercise['catalog_key'] ?? '').toString().trim();
 

@@ -82,6 +82,59 @@ class GeneratedExerciseProposalEngine {
       allocatedSeconds: allocatedSeconds < 30 ? 30 : allocatedSeconds,
     ));
   }
+  /// Generates a phase-specific review draft when the approved library lacks a
+  /// suitable warm-up or cool-down entry. It never supplies an executable dose.
+  static GeneratedExerciseProposal generateForMissingPhase({
+    required String phase,
+    required String targetCapacity,
+    required String ageGroup,
+    required String experienceLevel,
+    required String wrestlingStyle,
+    required int allocatedSeconds,
+  }) {
+    final isWarmupMobility = phase == 'إحماء — تحريك ديناميكي';
+    final isWarmupWrestling = phase == 'إحماء — حركة مصارعية تدريجية';
+    final isCooldown = phase == 'تهدئة واستعادة';
+    if (!isWarmupMobility && !isWarmupWrestling && !isCooldown) {
+      return const GeneratedExerciseProposal(
+        status: 'needs_information', exercise: null,
+        missingInformation: ['نوع المرحلة غير معروف.'],
+        warnings: [],
+      );
+    }
+    final category = isWarmupMobility ? 'قدرات بدنية عامة'
+        : isWarmupWrestling ? 'مهارات فنية' : 'استشفاء ووقاية';
+    final task = isWarmupMobility
+        ? 'مقترح إحماء: تحريك ديناميكي لطيف للمفاصل والعضلات المستخدمة في المصارعة، يبدأ بمدى صغير مريح ثم يتدرج دون إطالة قسرية أو ألم. الهدف: $targetCapacity.'
+        : isWarmupWrestling
+            ? 'مقترح إحماء خاص بالمصارعة: حركة وقفة مصارعية فردية للأمام والخلف والجانبين مع تغيير مستوى تدريجي، دون مقاومة أو تماس أو سرعة قصوى. الهدف: $targetCapacity.'
+            : 'مقترح تهدئة: خفض تدريجي لسرعة الحركة مع تنفس هادئ وحركة مفصلية مريحة للعضلات المستخدمة، دون إطالة قسرية أو ألم. الهدف: $targetCapacity.';
+    final result = generate(GeneratedExerciseRequest(
+      name: 'مقترح مولّد — $phase',
+      objective: targetCapacity,
+      category: category,
+      targetCapacity: targetCapacity,
+      ageGroup: ageGroup,
+      experienceLevel: experienceLevel,
+      wrestlingStyle: wrestlingStyle,
+      taskDescription: task,
+      availableEquipment: 'بساط المصارعة فقط',
+      partnerAvailable: false,
+      painOrInjuryReported: false,
+      allocatedSeconds: allocatedSeconds < 30 ? 30 : allocatedSeconds,
+    ));
+    if (!result.isReadyForCoachReview) return result;
+    final exercise = Map<String, Object?>.from(result.exercise!)
+      ..['session_phase'] = phase
+      ..['dose_note'] = 'هذه مسودة مرحلة وليست جرعة منشورة. لا تُستخدم في وحدة تنفيذية قبل المراجعة العلمية واعتماد المدرب، ويجب أن يساوي زمنها الجزء المخصص عند إدراجها لاحقًا.';
+    return GeneratedExerciseProposal(
+      status: result.status,
+      exercise: exercise,
+      missingInformation: result.missingInformation,
+      warnings: result.warnings,
+    );
+  }
+
   static GeneratedExerciseProposal generate(GeneratedExerciseRequest request) {
     final missing = <String>[];
     final warnings = <String>[];

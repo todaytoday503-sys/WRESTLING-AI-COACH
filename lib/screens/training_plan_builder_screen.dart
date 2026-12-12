@@ -1572,7 +1572,6 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           final cooldownPool = SessionPhaseExerciseSelector.selectCooldown(
             eligibleExercises,
             cooldownSeconds: cooldownMinutes * 60,
-            sessionNumber: sessionNumber,
           );
           if (warmupPool.length != 2 || cooldownPool.isEmpty) {
             throw StateError(

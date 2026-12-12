@@ -67,6 +67,8 @@ class GeneratedExerciseDraftRepository {
       'scientific_source_url': 'TEXT',
       'coach_reviewer_name': 'TEXT',
       'coach_reviewed_at': 'TEXT',
+      'catalog_exercise_id': 'INTEGER',
+      'promoted_at': 'TEXT',
     };
     for (final entry in additions.entries) {
       if (!existing.contains(entry.key)) {
@@ -311,6 +313,171 @@ class GeneratedExerciseDraftRepository {
         'source_url': reviewType == 'scientific' ? sourceUrl?.trim() : null,
         'reviewed_at': now,
       });
+    });
+    final reviewState = await db.query(
+      'generated_exercise_drafts',
+      columns: ['scientific_review_status', 'coach_approval_status'],
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    if (reviewState.isNotEmpty &&
+        reviewState.single['scientific_review_status'] == 'approved' &&
+        reviewState.single['coach_approval_status'] == 'approved') {
+      await promoteApprovedDraftToLibrary(id);
+    }
+  }
+
+  /// Promotes a generated draft only after BOTH review stages approve it.
+  /// The promoted catalogue entry keeps an unestablished dose unless a
+  /// separately verified dose protocol is entered and linked.
+  Future<int?> promoteApprovedDraftToLibrary(int draftId) async {
+    final db = await _database();
+    final rows = await db.query(
+      'generated_exercise_drafts',
+      where: 'id = ?',
+      whereArgs: [draftId],
+      limit: 1,
+    );
+    if (rows.isEmpty) throw StateError('المسودة غير موجودة.');
+    final draft = rows.single;
+    if (draft['scientific_review_status'] != 'approved' ||
+        draft['coach_approval_status'] != 'approved') {
+      throw StateError('لا يمكن إضافة التدريب إلى المكتبة قبل اعتماد المراجعة العلمية والمدرب معًا.');
+    }
+    final existingId = draft['catalog_exercise_id'];
+    if (existingId is int) return existingId;
+
+    final exercise = Map<String, Object?>.from(
+      jsonDecode(draft['payload_json']?.toString() ?? '{}') as Map,
+    );
+    final ageGroup = exercise['age_group']?.toString() ?? '';
+    final style = exercise['wrestling_style']?.toString() ?? '';
+    final category = exercise['category']?.toString().trim() ?? '';
+    final target = exercise['target_capacities']?.toString().trim() ?? '';
+    final name = exercise['name']?.toString().trim() ?? '';
+    if (!{'براعم', 'ناشئين'}.contains(ageGroup) ||
+        style.isEmpty || category.isEmpty || target.isEmpty || name.isEmpty) {
+      throw StateError('بيانات التدريب المولّد غير مكتملة ولا يمكن إضافته للمكتبة.');
+    }
+
+    final sourceId = 'generated_draft_review:$draftId';
+    final sourceTitle = draft['scientific_source_title']?.toString().trim() ?? '';
+    final sourceAuthor = draft['scientific_source_author']?.toString().trim();
+    final sourceYear = (draft['scientific_source_year'] as num?)?.toInt();
+    final sourcePage = draft['scientific_source_page']?.toString().trim() ?? '';
+    final sourceUrl = draft['scientific_source_url']?.toString().trim();
+    if (sourceTitle.isEmpty || sourcePage.isEmpty) {
+      throw StateError('يلزم ربط المراجعة العلمية بعنوان مرجع وصفحة/قسم محدد قبل الإضافة للمكتبة.');
+    }
+
+    final now = DateTime.now().toIso8601String();
+    final catalogKey = 'WAC-GEN-DRAFT-$draftId';
+    return db.transaction<int>((txn) async {
+      final alreadyPromoted = await txn.query(
+        'exercise_library',
+        columns: ['id'],
+        where: 'catalog_key = ?',
+        whereArgs: [catalogKey],
+        limit: 1,
+      );
+      if (alreadyPromoted.isNotEmpty) {
+        final exerciseId = alreadyPromoted.single['id'] as int;
+        await txn.update('generated_exercise_drafts', {
+          'catalog_exercise_id': exerciseId,
+          'promoted_at': now,
+          'updated_at': now,
+        }, where: 'id = ?', whereArgs: [draftId]);
+        return exerciseId;
+      }
+
+      await txn.insert('exercise_evidence_sources', {
+        'source_id': sourceId,
+        'title': sourceTitle,
+        'authors': sourceAuthor,
+        'year': sourceYear,
+        'doi': null,
+        'url': sourceUrl,
+        'source_type': 'reviewer_attested_generated_exercise_reference',
+        'peer_reviewed': 0,
+        'quality_assessment': 'Reference metadata entered during the scientific review of a generated exercise. Peer-review status and bibliographic details are not independently certified by this record; inspect the cited source before treating it as a peer-reviewed study.',
+        'metadata_json': jsonEncode({
+          'draft_id': draftId,
+          'scientific_reviewer': draft['scientific_reviewer_name'],
+          'scientific_rationale': draft['scientific_review_rationale'],
+          'coach_reviewer': draft['coach_reviewer_name'],
+          'coach_rationale': draft['coach_note'],
+        }),
+        'created_at': now,
+        'updated_at': now,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+
+      final exerciseId = await txn.insert('exercise_library', {
+        'catalog_key': catalogKey,
+        'exercise_name': name,
+        'category': category,
+        'description': exercise['objective']?.toString() ?? '',
+        'execution_steps': exercise['task_description']?.toString() ?? '',
+        'target_capacities': target,
+        'age_group': ageGroup,
+        'wrestling_style': style,
+        'equipment': exercise['equipment']?.toString() ?? 'غير محدد',
+        'dosage_notes': exercise['dose_note']?.toString() ??
+            'لا توجد جرعة مباشرة مثبتة لهذا التدريب؛ لا تُستنتج جرعة من المراجعة.',
+        'recommended_sets': null,
+        'recommended_reps': null,
+        'recommended_work_seconds': null,
+        'recommended_rest_seconds': null,
+        'recommended_intensity': null,
+        'safety_notes': exercise['safety_note']?.toString() ?? 'راجع السلامة والملاءمة قبل التنفيذ.',
+        'source_title': sourceTitle,
+        'source_author': sourceAuthor,
+        'source_year': sourceYear,
+        'source_page': sourcePage,
+        'source_url': sourceUrl,
+        'review_status': 'approved',
+        'coach_notes': 'أُنشئ هذا المدخل من مسودة مولّدة ثم اجتاز المراجعة العلمية واعتماد المدرب. لا يعني ذلك أن الجرعة أصبحت منشورة أو مثبتة.',
+        'wrestling_situation': exercise['task_description']?.toString() ?? '',
+        'technical_focus': target,
+        'common_errors': exercise['common_errors']?.toString(),
+        'progression': exercise['progression']?.toString(),
+        'regression': exercise['regression']?.toString(),
+        'contraindications': exercise['safety_note']?.toString(),
+        'evidence_class': 'coach_adaptation',
+        'evidence_note': 'تدريب مولّد آليًا ومراجع علميًا ومدربيًا من حيث وصف المهمة وملاءمتها؛ هذا الاعتماد لا يثبت جرعة تدريبية مباشرة.',
+        'dose_basis': 'not_reported',
+        'dose_evidence_class': 'not_established',
+        'dose_evidence_note': 'لا توجد جرعة مباشرة موثقة لهذا المدخل. يجب تقنين الجرعة منفصلًا وربطها ببروتوكول مطابق إن توفر.',
+        'created_at': now,
+        'updated_at': now,
+      });
+
+      await txn.insert('exercise_population_suitability', {
+        'suitability_key': 'generated_draft:$draftId:$ageGroup:v1',
+        'exercise_id': exerciseId,
+        'age_group': ageGroup,
+        'suitability_status': 'مناسب بشروط',
+        'training_level_guidance': exercise['training_level']?.toString() ?? 'يحدده المدرب بعد التقييم',
+        'prerequisites': 'مراجعة علمية واعتماد مدرب مكتملان؛ مراجعة الحالة الفردية والألم والإصابة والإمكانات قبل التنفيذ.',
+        'regression_guidance': 'تقليل سرعة المهمة أو مداها أو مقاومتها، أو أداؤها دون شريك وفق طبيعتها.',
+        'progression_guidance': 'زيادة تعقيد القرار أو المقاومة أو السرعة تدريجيًا بعد ثبات جودة الأداء وبقرار المدرب.',
+        'rationale': draft['scientific_review_rationale']?.toString() ?? 'مسودة مولّدة اجتازت المراجعتين المطلوبتين.',
+        'evidence_basis': 'approved_generated_adaptation',
+        'source_id': sourceId,
+        'source_page': sourcePage,
+        'source_section': 'مراجعة علمية لمسودة مولّدة',
+        'review_status': 'scientifically_approved',
+        'coach_approval_status': 'coach_approved',
+        'created_at': now,
+        'updated_at': now,
+      });
+
+      await txn.update('generated_exercise_drafts', {
+        'catalog_exercise_id': exerciseId,
+        'promoted_at': now,
+        'updated_at': now,
+      }, where: 'id = ?', whereArgs: [draftId]);
+      return exerciseId;
     });
   }
 

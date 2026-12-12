@@ -374,6 +374,22 @@ void main() {
       expect(WrestlingLoadDosageEngine.totalSeconds(dose), 120);
     });
 
+    test('physical conditioning dose is not mislabeled as a technical or tactical task', () {
+      final dose = WrestlingLoadDosageEngine.generate(
+        exercise: exercise('قدرات بدنية عامة', 'قوة عضلية'),
+        ageGroup: ageGroup,
+        unitIntensity: 'متوسطة',
+        section: 'الجزء الرئيسي',
+        trainingMethod: 'فتري منخفض الشدة',
+        timeBudgetSeconds: 240,
+      );
+      expect(dose, isNotNull);
+      expect(dose!['dose_model'], isNull);
+      expect(dose['task_attempts_planned'], isNull);
+      expect(dose['live_bout_count'], isNull);
+      expect(WrestlingLoadDosageEngine.totalSeconds(dose), 240);
+    });
+
     test('inter-set rest is counted as sets minus one', () {
       final dose = <String, Object?>{
         'sets': 3,

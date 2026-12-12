@@ -9,6 +9,7 @@ import '../services/individual_exercise_assignment_planner.dart';
 import '../services/wrestling_exercise_selection_engine.dart';
 import '../services/wrestling_load_dosage_engine.dart';
 import '../services/individual_exercise_dose_planner.dart';
+import '../services/session_phase_exercise_selector.dart';
 import '../services/training_section_time_allocator.dart';
 import '../services/training_intensity_pattern.dart';
 import '../services/training_unit_load_analyzer.dart';
@@ -1561,36 +1562,29 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               ? baseObjective
               : '$baseObjective — تركيز الأسبوع ${week + 1}: $weekFocus';
           final unitBlocks = _unitBlocks(unitTemplate, phase);
-          final warmupNames = <String>[
-            'جري في المكان مع دوران الكتفين',
-            'تحريك مفصل الورك والكتف قبل الوحدة',
-            'اتزان ديناميكي على خط',
-            'Pummeling إحمائي',
-            'تحريك لوح الكتف والذراع',
-          ];
-          final cooldownNames = <String>[
-            'تنفس واستعادة بعد الجهد',
-            'حركة مرونة للورك في وضع نصف ركوع',
-            'مد ساق واحدة مع تلامس باطني القدمين',
-          ];
-          List<Map<String, Object?>> namedPhaseExercises(List<String> names) {
-            final found = eligibleExercises.where((exercise) =>
-              names.contains(exercise['exercise_name']?.toString())).toList();
-            found.sort((a, b) => names.indexOf(a['exercise_name'].toString())
-                .compareTo(names.indexOf(b['exercise_name'].toString())));
-            return found;
+          // Select phase drills by stable catalog keys and their reviewed age/style
+          // eligibility, not by display names that may be edited or translated.
+          // Warm-up is progressive: dynamic mobility, then wrestling stance movement.
+          final warmupPool = SessionPhaseExerciseSelector.selectWarmup(
+            eligibleExercises,
+            sessionNumber: sessionNumber,
+          );
+          final cooldownPool = SessionPhaseExerciseSelector.selectCooldown(
+            eligibleExercises,
+            cooldownSeconds: cooldownMinutes * 60,
+            sessionNumber: sessionNumber,
+          );
+          if (warmupPool.length != 2 || cooldownPool.isEmpty) {
+            throw StateError(
+              'تعذر تكوين تسلسل إحماء وتهدئة آمن لهذه الفئة والأسلوب. '
+              'يلزم وجود تدريب تحريك ديناميكي وتدريب حركة مصارعية للإحماء، '
+              'وتدريب استعادة/تنفس للتهدئة، مع استيفاء سجلات الملاءمة العمرية.',
+            );
           }
-          final warmupPool = namedPhaseExercises(warmupNames);
-          final cooldownPool = namedPhaseExercises(cooldownNames);
-          if (warmupPool.isEmpty || cooldownPool.isEmpty) {
-            throw StateError('لا تتوفر تدريبات إحماء أو تهدئة مناسبة في المكتبة؛ أضف تدريبًا مناسبًا قبل التوليد.');
-          }
-          // The warm-up contains one or two genuine warm-up drills at most;
-          // the cool-down normally contains one recovery drill.
           final warmupChosen = _allocatePhaseTime(
-            warmupPool.take(2).toList(), warmupMinutes * 60);
+            warmupPool, warmupMinutes * 60);
           final cooldownChosen = _allocatePhaseTime(
-            cooldownPool.take(1).toList(), cooldownMinutes * 60);
+            cooldownPool, cooldownMinutes * 60);
           final reservedPhaseIds = <int>{
             ...warmupChosen.map((item) => item['id'] as int),
             ...cooldownChosen.map((item) => item['id'] as int),
@@ -1838,6 +1832,20 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           final templateMain = (unitTemplate?['main_content'] ?? unitTemplate?['main'] ?? '').toString().trim();
           final templateWarmup = (unitTemplate?['warmup_content'] ?? unitTemplate?['warmup'] ?? '').toString().trim();
           final templateCooldown = (unitTemplate?['cooldown_content'] ?? unitTemplate?['cooldown'] ?? '').toString().trim();
+          final warmupSequence = warmupChosen
+              .map((exercise) => exercise['exercise_name']?.toString() ?? 'تدريب إحماء')
+              .join(' ثم ');
+          final cooldownSequence = cooldownChosen
+              .map((exercise) => exercise['exercise_name']?.toString() ?? 'تدريب تهدئة')
+              .join(' ثم ');
+          final warmupSessionText = [
+            if (templateWarmup.isNotEmpty) templateWarmup,
+            'تسلسل الإحماء المختار: $warmupSequence. يبدأ بتحريك ديناميكي مريح ثم ينتقل إلى حركة الوقفة المصارعية تدريجيًا، دون مقاومة عالية أو ألم.',
+          ].join('\\n');
+          final cooldownSessionText = [
+            if (templateCooldown.isNotEmpty) templateCooldown,
+            'تسلسل التهدئة المختار: $cooldownSequence. خفض تدريجي لسرعة الحركة، وتنفس هادئ، وحركة مرونة مريحة دون ضغط أو ألم.',
+          ].join('\\n');
           final content = [
             if (weekFocus.isNotEmpty) 'تركيز الأسبوع ${week + 1}: $weekFocus',
             if (templateMain.isNotEmpty) 'محتوى الجزء الرئيسي وفق نموذج الوحدة المعتمد:\n$templateMain',
@@ -1868,13 +1876,9 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             objective: objective,
             durationMinutes: minutes,
             intensity: unitIntensity,
-            warmup: templateWarmup.isEmpty
-                ? 'يحدد المدرب الإحماء العام والخاص بما يتناسب مع هدف الوحدة وحالة المصارعين.'
-                : templateWarmup,
+            warmup: warmupSessionText,
             mainContent: content,
-            cooldown: templateCooldown.isEmpty
-                ? 'تهدئة واستعادة تدريجية؛ يحدد المدرب الوسائل المناسبة.'
-                : templateCooldown,
+            cooldown: cooldownSessionText,
             warmupMinutes: timeDistribution?['warmup'],
             mainMinutes: timeDistribution?['main'],
             cooldownMinutes: timeDistribution?['cooldown'],

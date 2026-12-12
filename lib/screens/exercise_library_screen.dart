@@ -497,8 +497,8 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
 
   String statusText(String? s) {
     if (s == 'source_verified') return 'تم التحقق من المصدر';
-    if (s == 'coach_approved') return 'اعتماد المدرب';
-    return 'يحتاج إلى مراجعة';
+    if (s == 'coach_approved') return 'راجع المدرب هذا التدريب';
+    return 'المراجعة اليدوية اختيارية؛ التوليد يخضع لضوابط الفئة والسلامة';
   }
 
   Future<void> review(Map<String, Object?> item) async {

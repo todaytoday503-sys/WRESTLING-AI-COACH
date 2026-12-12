@@ -1862,6 +1862,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                               title: Text(draft['name']?.toString() ?? 'تدريب مولّد'),
                               subtitle: Text(
                                 '${draft['section']} • ${exercise['target_capacities'] ?? 'هدف غير محدد'}\\n'
+                                'زمن المهمة المقترح: ${exercise['allocated_seconds'] ?? 'غير محدد'} ثانية (ليس جرعة عمل/راحة).\\n'
                                 '${exercise['task_description'] ?? ''}\\n'
                                 'الجرعة: غير مقننة — ${exercise['dose_note'] ?? 'تحتاج مراجعة مستقلة'}',
                               ),

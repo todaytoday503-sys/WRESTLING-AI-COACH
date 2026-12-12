@@ -85,17 +85,15 @@ class ExercisePopulationAdaptationEngine {
       suitability['coach_approval_status'],
       {'approved', 'coach_approved', 'معتمد من المدرب', 'معتمد'},
     );
+    // Manual scientific/coach review is optional for routine generation when
+    // the explicit age/style suitability decision is already "suitable".
+    // This is an operational eligibility decision, NOT a claim that the
+    // exercise or its dose has been scientifically approved.
     if (!scientificApproved || !coachApproved) {
-      reasons.add('سجل الملاءمة لم يجتز بعد المراجعة العلمية واعتماد المدرب معًا.');
-      if ((suitability['prerequisites']?.toString() ?? '').isNotEmpty) {
-        reasons.add('اشتراطات التنفيذ: ${suitability['prerequisites']}');
-      }
-      return ExercisePopulationDecision(
-        mayAutoGenerate: false,
-        mayCoachReview: true,
-        status: 'review_pending',
-        reasons: reasons,
-      );
+      reasons.add('متاح للتوليد وفق ضوابط الملاءمة والسلامة؛ المراجعة اليدوية اختيارية ولا تعني اعتماد الجرعة.');
+    }
+    if ((suitability['prerequisites']?.toString() ?? '').isNotEmpty) {
+      reasons.add('اشتراطات التنفيذ: ${suitability['prerequisites']}');
     }
     if (suitabilityStatus != 'مناسب' && suitabilityStatus != 'مناسب بشروط') {
       return const ExercisePopulationDecision(
@@ -114,7 +112,11 @@ class ExercisePopulationAdaptationEngine {
     return ExercisePopulationDecision(
       mayAutoGenerate: true,
       mayCoachReview: true,
-      status: suitabilityStatus == 'مناسب بشروط' ? 'approved_conditional' : 'approved',
+      status: suitabilityStatus == 'مناسب بشروط'
+          ? 'auto_eligible_conditional'
+          : (!scientificApproved || !coachApproved
+              ? 'auto_eligible_optional_review'
+              : 'approved'),
       reasons: reasons,
     );
   }

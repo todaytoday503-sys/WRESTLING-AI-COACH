@@ -444,14 +444,6 @@ class _ExercisePopulationReviewScreenState
     );
   }
 }
-).hasMatch(locator.text.trim())
-              ? locator.text.trim()
-              : (locator.text.trim().startsWith('ص ')
-                  ? locator.text.trim().substring(2)
-                  : null),
-          sourceSection: RegExp(r'^\\d+(?:[-–]\\d+)?
-          notes: notes.text,
-        );
         _message('تم حفظ نتيجة المراجعة العلمية وتسجيلها في السجل.');
         _refresh();
       } catch (error) {
@@ -1363,14 +1355,6 @@ class _ExercisePopulationReviewScreenState
     );
   }
 }
-).hasMatch(locator.text.trim())
-              ? locator.text.trim()
-              : (locator.text.trim().startsWith('ص ')
-                  ? locator.text.trim().substring(2)
-                  : null),
-          sourceSection: RegExp(r'^\\d+(?:[-–]\\d+)?
-          notes: notes.text,
-        );
         _message('تم حفظ نتيجة المراجعة العلمية وتسجيلها في السجل.');
         _refresh();
       } catch (error) {

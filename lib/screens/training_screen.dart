@@ -1929,4 +1929,194 @@ class _TrainingScreenState extends State<TrainingScreen> {
       ]);
     }),
   );
+}                                                textAlign: TextAlign.right,
+                                              ),
+                                            );
+                                          }),
+                                        ],
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ],
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    );
+                  }
+                  return Padding(padding:const EdgeInsets.fromLTRB(12,0,12,8),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+                    if(attached.isNotEmpty) _unitExerciseSummary(attached, u),
+                    sectionTable('الإحماء'),
+                    sectionTable('الجزء الرئيسي'),
+                    sectionTable('التهدئة'),
+                    if(attached.isEmpty) Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.info_outline, color: Colors.deepOrange),
+                        title: const Text('لم تُضف تدريبات لهذه الوحدة بعد'),
+                        subtitle: const Text('افتح مكتبة التدريبات وأضف التدريبات المناسبة، ثم أكمل الجرعات حتى يتطابق زمنها مع زمن الوحدة.'),
+                      ),
+                    ),
+                    if(attached.isNotEmpty) ExpansionTile(
+                      title: const Text('تفاصيل التدريبات والجرعات — افتح التدريب لعرض بياناته'),
+                      children: [
+                      ...attached.asMap().entries.map((entry) {
+                      final index = entry.key, e = entry.value;
+                      return Card(
+                        margin: const EdgeInsets.symmetric(vertical: 4),
+                        child: ExpansionTile(
+                          leading: CircleAvatar(radius: 14, child: Text('${index + 1}')),
+                          title: Text('${normalizeSection(e['section'])} — ${e['exercise_name']}'),
+                          subtitle: Text(
+                            'التصنيف: ${e['category'] ?? 'غير محدد'} • الزمن: ${e['allocated_seconds'] == null ? 'غير محدد' : '${e['allocated_seconds']} ثانية'}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+                          children: [
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: Text(
+                                [
+                                  'جزء الوحدة: ${normalizeSection(e['section'])}',
+                                  'التصنيف: ${e['category'] ?? 'غير محدد'}',
+                                  'الموقف المصارعي: ${e['wrestling_situation']?.toString().trim().isNotEmpty == true ? e['wrestling_situation'] : 'غير محدد'}',
+                                  'التركيز الفني: ${e['technical_focus']?.toString().trim().isNotEmpty == true ? e['technical_focus'] : 'غير محدد'}',
+                                  'الزمن المخصص: ${e['allocated_seconds'] == null ? 'غير محدد' : '${e['allocated_seconds']} ثانية'}',
+                                  'الجرعة: ${e['sets'] ?? '—'} مجموعات • ${e['reps'] ?? '—'} تكرارات',
+                                  'زمن العمل: ${e['work_seconds'] ?? '—'} ثانية • الراحة: ${e['rest_seconds'] ?? '—'} ثانية',
+                                  'نسبة الراحة: ${_restPercentage(e)?.toStringAsFixed(1) ?? '—'}%',
+                                  'زمن الجرعة الفعلي: ${_exerciseDurationSeconds(e) == null ? 'غير مكتمل' : '${_exerciseDurationSeconds(e)} ثانية'}',
+                                  'الشدة: ${e['intensity'] ?? 'غير محددة'}',
+                                  if (e['objective_link']?.toString().trim().isNotEmpty == true) 'الهدف: ${e['objective_link']}',
+                                  if (e['individual_athlete_names']?.toString().trim().isNotEmpty == true) 'تدريب فردي للمصارعين: ${e['individual_athlete_names']}' else 'النطاق: تدريب مشترك',
+                                  if (e['execution_steps']?.toString().trim().isNotEmpty == true) 'طريقة الأداء: ${e['execution_steps']}',
+                                  if (e['dosage_notes']?.toString().trim().isNotEmpty == true) 'ملاحظات الجرعة بالمكتبة: ${e['dosage_notes']}',
+                                  if (e['safety_notes']?.toString().trim().isNotEmpty == true) 'السلامة: ${e['safety_notes']}',
+                                  if (e['source_title']?.toString().trim().isNotEmpty == true) 'المرجع: ${e['source_title']} — ${e['source_author'] ?? ''} (${e['source_year'] ?? 'د.ت'}) — الصفحة/القسم: ${e['source_page'] ?? 'غير محدد'}',
+                                ].join('\n'),
+                                textAlign: TextAlign.right,
+                              ),
+                            ),
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: PopupMenuButton<String>(
+                                onSelected: (action) async {
+                                  if (action == 'edit') await _editSessionExercise(e);
+                                  if (action == 'individual') await _assignExerciseToAthletes(u, e);
+                                  if (action == 'up' && index > 0) await _moveSessionExercise(u, index, index - 1);
+                                  if (action == 'down' && index < attached.length - 1) await _moveSessionExercise(u, index, index + 1);
+                                  if (action == 'remove') {
+                                    final yes = await showDialog<bool>(
+                                      context: context,
+                                      builder: (ctx) => AlertDialog(
+                                        title: const Text('إزالة التدريب من الوحدة'),
+                                        content: Text('إزالة «${e['exercise_name']}» من هذه الوحدة؟ سيظل محفوظًا في المكتبة.'),
+                                        actions: [
+                                          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+                                          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('إزالة')),
+                                        ],
+                                      ),
+                                    );
+                                    if (yes == true) {
+                                      await AppDatabase.instance.removeExerciseFromSession(e['id'] as int);
+                                      if (mounted) setState(_load);
+                                    }
+                                  }
+                                },
+                                itemBuilder: (ctx) => [
+                                  const PopupMenuItem(value: 'edit', child: Text('تعديل الجرعة والهدف')),
+                                  const PopupMenuItem(value: 'individual', child: Text('تخصيص التدريب لمصارعين محددين')),
+                                  PopupMenuItem(value: 'up', enabled: index > 0, child: const Text('تحريك لأعلى')),
+                                  PopupMenuItem(value: 'down', enabled: index < attached.length - 1, child: const Text('تحريك لأسفل')),
+                                  const PopupMenuItem(value: 'remove', child: Text('إزالة من الوحدة')),
+                                ],
+                                child: const Padding(
+                                  padding: EdgeInsets.all(8),
+                                  child: Text('إجراءات التدريب'),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                      ],
+                    ),
+                    FutureBuilder<List<Map<String, Object?>>>(
+                      future: GeneratedExerciseDraftRepository.instance.getSessionDraftLinks(u['id'] as int),
+                      builder: (context, snapshot) {
+                        final generated = snapshot.data ?? <Map<String, Object?>>[];
+                        if (generated.isEmpty) return const SizedBox.shrink();
+                        return ExpansionTile(
+                          title: Text('التدريبات المولّدة المرتبطة (${generated.length})'),
+                          subtitle: const Text('مسودات اجتازت مراجعة المهمة واعتماد المدرب؛ الجرعات ليست معتمدة تلقائيًا.'),
+                          children: generated.map((draft) {
+                            final exercise = draft['exercise'] as Map<String, Object?>? ?? {};
+                            return ListTile(
+                              title: Text(draft['name']?.toString() ?? 'تدريب مولّد'),
+                              subtitle: Text(
+                                '${draft['section']} • ${exercise['target_capacities'] ?? 'هدف غير محدد'}\\n'
+                                'زمن المهمة المقترح: ${exercise['allocated_seconds'] ?? 'غير محدد'} ثانية (ليس جرعة عمل/راحة).\\n'
+                                '${exercise['task_description'] ?? ''}\\n'
+                                'الجرعة: غير مقننة — ${exercise['dose_note'] ?? 'تحتاج مراجعة مستقلة'}',
+                              ),
+                              isThreeLine: true,
+                              trailing: IconButton(
+                                tooltip: 'إزالة من الوحدة',
+                                icon: const Icon(Icons.remove_circle_outline),
+                                onPressed: () async {
+                                  await GeneratedExerciseDraftRepository.instance.removeSessionDraftLink(draft['link_id'] as int);
+                                  if (mounted) setState(_load);
+                                },
+                              ),
+                            );
+                          }).toList(),
+                        );
+                      },
+                    ),
+                    Align(alignment:Alignment.centerRight,child:Wrap(
+                      spacing: 8,
+                      children: [
+                        TextButton.icon(onPressed:()=>_addExerciseToSession(u),icon:const Icon(Icons.add),label:const Text('إضافة تدريب من المكتبة')),
+                        TextButton.icon(onPressed:()=>_addGeneratedDraftToSession(u),icon:const Icon(Icons.auto_awesome),label:const Text('إضافة تدريب مولّد مراجع')),
+                      ],
+                    )),
+                  ]));
+                }),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: (u['completed'] as int? ?? 0) == 1
+                              ? null
+                              : () {
+                                  _toggle(u, false);
+                                  _message('لم تُسجل الوحدة كمنفذة؛ ستظل بانتظار التنفيذ.');
+                                },
+                          icon: const Icon(Icons.pause_circle_outline),
+                          label: const Text('لا، لم تُنفذ'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: (u['completed'] as int? ?? 0) == 1 ? null : () => _toggle(u, true),
+                          icon: Icon((u['completed'] as int? ?? 0) == 1 ? Icons.check_circle : Icons.play_arrow),
+                          label: Text((u['completed'] as int? ?? 0) == 1 ? 'تم تنفيذ الوحدة' : 'نعم، تم التنفيذ'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                _unitExecutionPanel(u, nextUnit),
+              ])]));}).toList(),]);
+            }),
+          ],
+        ))),
+      ]);
+    }),
+  );
 }

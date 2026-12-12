@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wrestling_ai_coach/services/exercise_execution_task_classifier.dart';
+import '../lib/data/wrestling_exercise_seed.dart';
 
 void main() {
   group('ExerciseExecutionTaskClassifier', () {
@@ -91,6 +92,14 @@ void main() {
       );
       expect(
         ExerciseExecutionTaskClassifier.classify({
+          'catalog_key': 'WAC-EX-242',
+          'category': 'تدريبات تكتيكية',
+          'exercise_name': 'منازلة Pummel قصيرة إلى نقطة في الوقوف',
+        }),
+        'live_wrestling',
+      );
+      expect(
+        ExerciseExecutionTaskClassifier.classify({
           'catalog_key': 'WAC-EX-999',
           'category': 'تدريبات تكتيكية',
           'exercise_name': 'منازلة مفتوحة',
@@ -109,4 +118,56 @@ void main() {
       );
     });
   });
+  test('routes the ten additive Greco curriculum tasks by their actual task structure', () {
+    for (final key in [
+      'WAC-EX-233', 'WAC-EX-234', 'WAC-EX-235', 'WAC-EX-236',
+      'WAC-EX-237', 'WAC-EX-238', 'WAC-EX-239', 'WAC-EX-240',
+      'WAC-EX-241',
+    ]) {
+      expect(
+        ExerciseExecutionTaskClassifier.classify({
+          'catalog_key': key,
+          'category': 'مهارات فنية',
+          'section': 'الجزء الرئيسي',
+        }),
+        'technical_skill',
+        reason: key,
+      );
+    }
+    expect(
+      ExerciseExecutionTaskClassifier.classify({
+        'catalog_key': 'WAC-EX-242',
+        'category': 'تدريبات تكتيكية',
+        'section': 'الجزء الرئيسي',
+      }),
+      'live_wrestling',
+    );
+  });
+
+  test('current phase-three catalog coverage remains explicit and non-numeric', () {
+    final phaseThree = WrestlingExerciseSeed.entries.where((exercise) =>
+      const {'مهارات فنية', 'تدريبات تكتيكية', 'تدريبات وظيفية'}
+          .contains(exercise['category'])).toList();
+    final technical = phaseThree.where((e) => e['category'] == 'مهارات فنية').toList();
+    final tactical = phaseThree.where((e) => e['category'] == 'تدريبات تكتيكية').toList();
+    final functional = phaseThree.where((e) => e['category'] == 'تدريبات وظيفية').toList();
+
+    expect(WrestlingExerciseSeed.catalogVersion, 4);
+    expect(WrestlingExerciseSeed.entries.length, 242);
+    expect(phaseThree.length, 142);
+    expect(technical.length, 75);
+    expect(tactical.length, 26);
+    expect(functional.length, 41);
+    expect(technical.every((e) => ExerciseExecutionTaskClassifier.classify(e) == 'technical_skill'), isTrue);
+    expect(tactical.every((e) => ExerciseExecutionTaskClassifier.classify(e) != null), isTrue);
+    expect(functional.where((e) => ExerciseExecutionTaskClassifier.classify(e) != null).length, 35);
+    expect(functional.where((e) => ExerciseExecutionTaskClassifier.classify(e) == null).length, 6);
+    expect(phaseThree.every((e) =>
+      e['recommended_sets'] == null &&
+      e['recommended_reps'] == null &&
+      e['recommended_work_seconds'] == null &&
+      e['recommended_rest_seconds'] == null &&
+      e['recommended_intensity'] == null), isTrue);
+  });
+
 }

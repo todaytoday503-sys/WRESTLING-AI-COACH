@@ -4861,9 +4861,12 @@ class AppDatabase {
       args.add(reviewStatus);
     }
     return (await database).rawQuery('''
-      SELECT p.*, e.exercise_name, e.catalog_key
+      SELECT p.*, e.exercise_name, e.catalog_key,
+             s.title AS source_title, s.authors AS source_authors,
+             s.year AS source_year, s.doi AS source_doi, s.url AS source_url
       FROM exercise_population_suitability p
       JOIN exercise_library e ON e.id = p.exercise_id
+      LEFT JOIN exercise_evidence_sources s ON s.source_id = p.source_id
       ${clauses.isEmpty ? '' : 'WHERE ${clauses.join(' AND ')}'}
       ORDER BY e.exercise_name COLLATE NOCASE, p.age_group
     ''', args);

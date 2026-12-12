@@ -866,7 +866,9 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                         ? 'تدريب مولّد بالذكاء الاصطناعي — مسودة تحتاج مراجعة'
                         : proposal!.status == 'safety_review_required'
                           ? 'يلزم تقييم السلامة قبل إنشاء التدريب'
-                          : 'استكمل البيانات التالية',
+                          : proposal!.status == 'library_match_found'
+                            ? 'عُثر على تدريب قريب في المكتبة؛ لا تنشئ نسخة مكررة'
+                            : 'استكمل البيانات التالية',
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                     if (proposal!.missingInformation.isNotEmpty)

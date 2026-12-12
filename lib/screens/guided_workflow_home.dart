@@ -15,6 +15,7 @@ import 'training_load_screen.dart';
 import 'progress_screen.dart';
 import 'reports_screen.dart';
 import 'team_reports_screen.dart';
+import 'exercise_population_review_screen.dart';
 
 /// A focused six-step workflow over the app's existing screens and database.
 /// The saved index is navigation progress only; it never claims a task is complete.
@@ -224,6 +225,12 @@ class _GuidedWorkflowHomeState extends State<GuidedWorkflowHome> {
             onPressed: () => _open(const TeamReportsScreen()),
             icon: const Icon(Icons.summarize_rounded),
             label: const Text('تقارير الفرق'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () => _open(const ExercisePopulationReviewScreen()),
+            icon: const Icon(Icons.fact_check_outlined),
+            label: const Text('المراجعة العلمية للملاءمة العمرية'),
           ),
         ],
       ),

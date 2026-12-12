@@ -261,12 +261,17 @@ class GeneratedExerciseDraftRepository {
     final db = await _database();
     final current = await db.query(
       'generated_exercise_drafts',
-      columns: [statusColumn],
+      columns: [statusColumn, 'catalog_exercise_id'],
       where: 'id = ?',
       whereArgs: [id],
       limit: 1,
     );
     if (current.isEmpty) throw StateError('المسودة غير موجودة.');
+    if (current.single['catalog_exercise_id'] != null && status != 'approved') {
+      throw StateError(
+        'أُضيف هذا التدريب إلى المكتبة بعد اكتمال الاعتمادين؛ لا يمكن سحب الاعتماد من شاشة المسودات. استخدم مسار مراجعة المكتبة المخصص لتغيير حالة المدخل.',
+      );
+    }
     final previousStatus = current.single[statusColumn]?.toString() ?? 'pending';
     final now = DateTime.now().toIso8601String();
     final values = <String, Object?>{

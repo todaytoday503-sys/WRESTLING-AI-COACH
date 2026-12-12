@@ -305,6 +305,12 @@ class WrestlingLoadDosageEngine {
             'density': 'عمل $workPerSet ثانية لكل مجموعة مقابل راحة $restBetweenSets ثانية بين المجموعات',
             'total_seconds': total,
             'dose_basis': 'rule_based_generated_proposal',
+            'age_group_context': ageGroup,
+            'dose_age_adjustment_note': isBeginners
+                ? 'تم تقييد المجموعات إلى 1–2، واستخدام 8 تكرارات مبدئيًا في تدريبات القوة؛ هذا تكييف عام محافظ وليس بروتوكولًا خاصًا بالمصارعة أو حكمًا نهائيًا على النضج.'
+                : noviceExperience
+                    ? 'تم تقييد المجموعات إلى 1–2 بسبب مستوى/خبرة التدريب المبتدئة، مع 8 تكرارات مبدئيًا في تدريبات القوة؛ الخبرة الفنية أهم من العمر وحده.'
+                    : 'جرعة الناشئين تتحدد أيضًا بمستوى الخبرة والكفاءة الفنية؛ لا تُرفع الجرعة لمجرد الفئة العمرية.' ,
             'dose_evidence_class': 'experimental_proposed',
             'dose_has_direct_source_protocol': false,
             'dose_label': 'جرعة تجريبية مقترحة آليًا؛ لم يُعثر على بروتوكول منشور مطابق لهذا التدريب والجرعة.',

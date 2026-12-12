@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../services/exercise_population_adaptation_engine.dart';
 
 import 'package:flutter/material.dart';
 import '../database/app_database.dart';
@@ -863,16 +864,61 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
         wrestlingStyle: _style,
         ageGroup: _ageGroup,
       );
-      // Load all age/style-matched library entries for transparent eligibility counts.
-      // Only entries that passed source verification and coach approval are scheduled.
-      final suitableExercises = exercises;
-      // Only coach-approved, source-verified library entries may enter a
-      // generated unit. Unreviewed entries remain visible in the library and
-      // are counted for the coach, but are not silently scheduled.
+      // Load age-specific suitability separately from exercise/source approval.
+      // A not-recommended entry cannot enter the automatic candidate pool,
+      // even if its sets, repetitions or intensity could be reduced.
+      final populationRows = await db.getExercisePopulationSuitability(
+        ageGroup: _ageGroup,
+      );
+      final suitabilityByExerciseId = <int, Map<String, Object?>>{
+        for (final row in populationRows)
+          if (row['exercise_id'] is int) row['exercise_id'] as int: row,
+      };
+      final suitableExercises = <Map<String, Object?>>[];
+      var missingPopulationSuitabilityCount = 0;
+      var notRecommendedPopulationCount = 0;
+      var awaitingPopulationReviewCount = 0;
+      for (final exercise in exercises) {
+        final exerciseId = exercise['id'];
+        final suitability = exerciseId is int
+            ? suitabilityByExerciseId[exerciseId]
+            : null;
+        if (suitability == null) {
+          missingPopulationSuitabilityCount++;
+          continue;
+        }
+        final populationDecision = ExercisePopulationAdaptationEngine.assess(
+          exercise: exercise,
+          ageGroup: _ageGroup,
+          wrestlingStyle: _style,
+          suitability: suitability,
+        );
+        if (!populationDecision.mayCoachReview) {
+          if (populationDecision.status == 'not_recommended') {
+            notRecommendedPopulationCount++;
+          }
+          continue;
+        }
+        if (!populationDecision.mayAutoGenerate) {
+          awaitingPopulationReviewCount++;
+        }
+        suitableExercises.add({
+          ...exercise,
+          '_population_suitability_status': suitability['suitability_status'],
+          '_population_review_status': suitability['review_status'],
+          '_population_coach_approval_status': suitability['coach_approval_status'],
+          '_population_prerequisites': suitability['prerequisites'],
+          '_population_regression': suitability['regression_guidance'],
+          '_population_progression': suitability['progression_guidance'],
+          '_population_review_reasons': populationDecision.reasons.join('؛ '),
+        });
+      }
+      // Exercise-library approval remains mandatory; age suitability is an
+      // additional, separate gate and never upgrades scientific evidence.
       final eligibleExercises = suitableExercises.where((exercise) =>
         exercise['review_status'] == 'coach_approved').toList();
       if (eligibleExercises.isEmpty) {
-        throw StateError('لا توجد تدريبات اجتازت التحقق من المصدر واعتماد المدرب للفئة والأسلوب المحددين. التدريبات غير المعتمدة محفوظة في المكتبة؛ راجعها ثم أعد التوليد.');
+        throw StateError('لا توجد تدريبات معتمدة من المدرب وذات سجل ملاءمة عمري قابل للمراجعة لهذه الفئة والأسلوب. المستبعدة بسبب عدم التوصية: $notRecommendedPopulationCount؛ سجلات الملاءمة المفقودة: $missingPopulationSuitabilityCount. راجع المكتبة وسجلات الملاءمة أولًا.');
       }
       final awaitingCoachReviewCount = suitableExercises.length - eligibleExercises.length;
       final rules = await db.getKnowledgeRules(
@@ -1434,6 +1480,11 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                 ' — التركيز الفني: ${exercise['technical_focus']}'
                 ' — المستهدف: ${exercise['target_capacities'] ?? 'غير محدد'}'
                 ' — الزمن المخصص داخل الجزء الرئيسي: $allocatedSeconds ثانية'
+                ' — ملاءمة الفئة: ${exercise['_population_suitability_status'] ?? 'غير محدد'}'
+                ' — حالة المراجعة العلمية: ${exercise['_population_review_status'] ?? 'غير متاحة'}'
+                ' — حالة اعتماد المدرب للملاءمة: ${exercise['_population_coach_approval_status'] ?? 'غير متاحة'}'
+                '${(exercise['_population_prerequisites']?.toString().trim().isNotEmpty ?? false) ? ' — اشتراطات الفئة: ${exercise['_population_prerequisites']}' : ''}'
+                '${(exercise['_population_review_reasons']?.toString().trim().isNotEmpty ?? false) ? ' — تنبيه المراجعة: ${exercise['_population_review_reasons']}' : ''}'
                 ' — الدليل: $evidence — الجرعة المقترحة: $doseText — شدة الوحدة: $unitIntensity';
           }).join('\\n');
           final templateMain = (unitTemplate?['main_content'] ?? unitTemplate?['main'] ?? '').toString().trim();
@@ -1453,6 +1504,12 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             if (chosenPrioritySkills.isNotEmpty) 'ارتباط أولي بأولويات مشتركة في التقييم: ${chosenPrioritySkills.join('، ')}. تحقق من ملاءمة هذا الارتباط قبل الاعتماد.',
             if (individualDevelopmentTargets.isNotEmpty) 'التدريبات الفردية المخصصة في هذه الوحدة تظهر بأسماء المصارعين وأهدافهم؛ راجع التخصيص قبل الاعتماد.',
             if (missingIndividualTargets.isNotEmpty) 'لم يتوفر تدريب مطابق للأهداف الفردية التالية: ${missingIndividualTargets.join('، ')}. لم يُنشأ بديل غير موثق؛ استكمل المكتبة أو اختر تدريبًا يدويًا.',
+            if (awaitingPopulationReviewCount > 0)
+              'تنبيه ملاءمة الفئة: يوجد $awaitingPopulationReviewCount تدريب/تدريبات اجتازت اعتماد المكتبة لكن سجل ملاءمتها العمرية ما زال بانتظار المراجعة العلمية أو اعتماد المدرب. ما يظهر هنا مسودة للمراجعة فقط، ولا يعني أن الملاءمة أو الجرعة قد اعتُمدت.',
+            if (notRecommendedPopulationCount > 0)
+              'استُبعد $notRecommendedPopulationCount تدريب/تدريبات من التوليد لهذه الفئة لأنها مصنفة «غير موصى به حاليًا»؛ لا يمكن تجاوز هذا الاستبعاد بخفض الشدة أو التكرارات فقط.',
+            if (missingPopulationSuitabilityCount > 0)
+              'استُبعد $missingPopulationSuitabilityCount تدريب/تدريبات لعدم وجود سجل ملاءمة عمري؛ يلزم استكمال المراجعة قبل التوليد.',
             'راجع ترتيب التدريبات والجرعات والأحمال قبل الاعتماد.',
           ].join('\n\n');
           final ruleNotes = rules.take(2).map((r) => '• ${r['title']}: ${r['rule_text']}').join('\n');

@@ -1573,21 +1573,46 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           // Select phase drills by stable catalog keys and their reviewed age/style
           // eligibility, not by display names that may be edited or translated.
           // Warm-up is progressive: dynamic mobility, then wrestling stance movement.
-          final warmupPool = SessionPhaseExerciseSelector.selectWarmup(
-            eligibleExercises,
-            sessionNumber: sessionNumber,
-          );
+          final warmupMobilityPool = SessionPhaseExerciseSelector.selectWarmupMobility(
+            eligibleExercises, sessionNumber: sessionNumber);
+          final warmupWrestlingPool = SessionPhaseExerciseSelector.selectWarmupWrestlingMovement(
+            eligibleExercises, sessionNumber: sessionNumber);
           final cooldownPool = SessionPhaseExerciseSelector.selectCooldown(
-            eligibleExercises,
-            cooldownSeconds: cooldownMinutes * 60,
-          );
-          if (warmupPool.length != 2 || cooldownPool.isEmpty) {
-            throw StateError(
-              'تعذر تكوين تسلسل إحماء وتهدئة آمن لهذه الفئة والأسلوب. '
-              'يلزم وجود تدريب تحريك ديناميكي وتدريب حركة مصارعية للإحماء، '
-              'وتدريب استعادة/تنفس للتهدئة، مع استيفاء سجلات الملاءمة العمرية.',
+            eligibleExercises, cooldownSeconds: cooldownMinutes * 60);
+          final phaseDrafts = <String>[];
+          final athleteLevelsForPhase = selectedAthletes.map((athlete) => athlete.trainingLevel).toSet();
+          final phaseLevel = athleteLevelsForPhase.contains('مبتدئ') ? 'مبتدئ'
+              : (athleteLevelsForPhase.contains('متوسط') || athleteLevelsForPhase.length > 1 || athleteLevelsForPhase.isEmpty)
+                  ? 'متوسط' : athleteLevelsForPhase.first;
+          final missingPhases = <String>[
+            if (warmupMobilityPool.isEmpty) 'إحماء — تحريك ديناميكي',
+            if (warmupWrestlingPool.isEmpty) 'إحماء — حركة مصارعية تدريجية',
+            if (cooldownPool.isEmpty) 'تهدئة واستعادة',
+          ];
+          for (final missingPhase in missingPhases) {
+            final proposal = GeneratedExerciseProposalEngine.generateForMissingPhase(
+              phase: missingPhase,
+              targetCapacity: missingPhase.contains('تهدئة') ? 'خفض تدريجي للجهد والاستعادة'
+                  : missingPhase.contains('تحريك') ? 'التهيئة الحركية للمفاصل'
+                  : 'التهيئة التدريجية لحركة المصارعة',
+              ageGroup: _ageGroup, experienceLevel: phaseLevel, wrestlingStyle: _style,
+              allocatedSeconds: (missingPhase.contains('تهدئة') ? cooldownMinutes
+                  : warmupMinutes) * 60,
             );
+            if (proposal.isReadyForCoachReview) {
+              final phaseDraftId = await GeneratedExerciseDraftRepository.instance.saveDraft(proposal.exercise!);
+              phaseDrafts.add(missingPhase + ': مسودة رقم ' + phaseDraftId.toString());
+            } else {
+              phaseDrafts.add(missingPhase + ': تعذر التوليد — ' +
+                  [...proposal.missingInformation, ...proposal.warnings].join('؛ '));
+            }
           }
+          if (missingPhases.isNotEmpty) {
+            throw StateError('لا تتوفر تدريبات معتمدة كافية للإحماء/التهدئة لهذه الفئة والأسلوب. '
+              'أنشأ النظام مسودات مطابقة للمراحل الناقصة: ' + phaseDrafts.join('؛ ') +
+              '. راجعها علميًا واعتمدها كمدرب قبل إعادة إنشاء البرنامج. لم تُدرج المسودات في وحدة تنفيذية.');
+          }
+          final warmupPool = [...warmupMobilityPool, ...warmupWrestlingPool];
           final warmupChosen = _allocatePhaseTime(
             warmupPool, warmupMinutes * 60);
           final cooldownChosen = _allocatePhaseTime(

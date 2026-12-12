@@ -134,4 +134,31 @@ void main() {
     expect(result.exercise?['evidence_class'], 'experimental_proposed');
   });
 
+  test('missing warm-up and cool-down phase creates correctly tagged review drafts', () {
+    final warmup = GeneratedExerciseProposalEngine.generateForMissingPhase(
+      phase: 'إحماء — حركة مصارعية تدريجية',
+      targetCapacity: 'التهيئة التدريجية لحركة المصارعة',
+      ageGroup: 'ناشئين',
+      experienceLevel: 'متوسط',
+      wrestlingStyle: 'رومانية',
+      allocatedSeconds: 300,
+    );
+    final cooldown = GeneratedExerciseProposalEngine.generateForMissingPhase(
+      phase: 'تهدئة واستعادة',
+      targetCapacity: 'خفض تدريجي للجهد والاستعادة',
+      ageGroup: 'براعم',
+      experienceLevel: 'متقدم',
+      wrestlingStyle: 'حرة',
+      allocatedSeconds: 180,
+    );
+    expect(warmup.status, 'generated_draft');
+    expect(warmup.exercise?['session_phase'], 'إحماء — حركة مصارعية تدريجية');
+    expect(warmup.exercise?['category'], 'مهارات فنية');
+    expect(cooldown.status, 'generated_draft');
+    expect(cooldown.exercise?['session_phase'], 'تهدئة واستعادة');
+    expect(cooldown.exercise?['category'], 'استشفاء ووقاية');
+    expect(cooldown.exercise?['dose_basis'], 'not_established');
+    expect(cooldown.warnings.join(' '), contains('البراعم'));
+  });
+
 }

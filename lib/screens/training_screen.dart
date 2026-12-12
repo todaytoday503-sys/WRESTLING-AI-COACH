@@ -1058,7 +1058,10 @@ class _TrainingScreenState extends State<TrainingScreen> {
     final responseLatencyMs = TextEditingController(), boutType = TextEditingController();
     final partnerCompatibility = TextEditingController(), competitivePressureRating = TextEditingController();
     final tacticalObjective = TextEditingController();
-    final saved = await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(
+    String? taskOpennessValue, cueSourceValue, boutTypeValue, pressureValue;
+    String? resistanceValue, variabilityValue, feedbackValue;
+    final saved = await showDialog<bool>(context: context, builder: (dialogContext) =>
+      StatefulBuilder(builder: (dialogContext, setDialog) => AlertDialog(
       title: Text('تسجيل تنفيذ: ' + (exercise['exercise_name']?.toString() ?? 'التدريب')),
       content: SizedBox(width: 520, child: SingleChildScrollView(child: Column(
         mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -1076,12 +1079,12 @@ class _TrainingScreenState extends State<TrainingScreen> {
             TextField(controller: appropriate, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'القرارات المناسبة')),
             TextField(controller: successfulActions, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'التصرفات الناجحة')),
             TextField(controller: tacticalObjective, maxLines: 2, decoration: const InputDecoration(labelText: 'المشكلة أو الهدف الخططي (اختياري)')),
-            DropdownButtonFormField<String>(value: null, decoration: const InputDecoration(labelText: 'مصدر المثير/الإشارة (اختياري)'),
+            DropdownButtonFormField<String>(value: cueSourceValue, decoration: const InputDecoration(labelText: 'مصدر المثير/الإشارة (اختياري)'),
               items: const ['حركة المنافس','استجابة الشريك','إشارة المدرب','إشارة بصرية','موقف اللعب/النتيجة','أكثر من مثير'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
-              onChanged: (v) => cueSource.text = v ?? ''),
-            DropdownButtonFormField<String>(value: null, decoration: const InputDecoration(labelText: 'انفتاح المهمة (اختياري)'),
+              onChanged: (v) => setDialog(() { cueSourceValue = v; cueSource.text = v ?? ''; })),
+            DropdownButtonFormField<String>(value: taskOpennessValue, decoration: const InputDecoration(labelText: 'انفتاح المهمة (اختياري)'),
               items: const ['مغلقة','شبه مفتوحة','مفتوحة'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
-              onChanged: (v) => taskOpenness.text = v ?? ''),
+              onChanged: (v) => setDialog(() { taskOpennessValue = v; taskOpenness.text = v ?? ''; })),
             TextField(controller: responseLatencyMs, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن الاستجابة بالمللي ثانية (إذا قيس فقط)')),
             TextField(controller: quality, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'جودة الأداء (0–10)')),
           ],
@@ -1089,29 +1092,29 @@ class _TrainingScreenState extends State<TrainingScreen> {
             TextField(controller: boutSeconds, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مدة المنازلة الفعلية بالثواني')),
             TextField(controller: boutCount, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'عدد المنازلات')),
             TextField(controller: recoverySeconds, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الاستشفاء بين المنازلات بالثواني')),
-            DropdownButtonFormField<String>(value: null, decoration: const InputDecoration(labelText: 'نوع المنازلة (اختياري)'),
+            DropdownButtonFormField<String>(value: boutTypeValue, decoration: const InputDecoration(labelText: 'نوع المنازلة (اختياري)'),
               items: const ['موقف موضعي','موقف مقيد','منازلة موقفية','منازلة كاملة'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
-              onChanged: (v) => boutType.text = v ?? ''),
+              onChanged: (v) => setDialog(() { boutTypeValue = v; boutType.text = v ?? ''; })),
             TextField(controller: partnerCompatibility, maxLines: 2, decoration: const InputDecoration(labelText: 'ملاءمة الشريك من حيث الوزن والخبرة والأسلوب (اختياري)')),
-            DropdownButtonFormField<String>(value: null, decoration: const InputDecoration(labelText: 'الضغط التنافسي الملاحظ (اختياري)'),
+            DropdownButtonFormField<String>(value: pressureValue, decoration: const InputDecoration(labelText: 'الضغط التنافسي الملاحظ (اختياري)'),
               items: const ['1 — منخفض جدًا','2 — منخفض','3 — متوسط','4 — مرتفع','5 — مرتفع جدًا'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
-              onChanged: (v) => competitivePressureRating.text = v == null ? '' : v.substring(0, 1)),
+              onChanged: (v) => setDialog(() { pressureValue = v; competitivePressureRating.text = v == null ? '' : v.substring(0, 1); })),
             TextField(controller: tacticalObjective, maxLines: 2, decoration: const InputDecoration(labelText: 'الهدف الخططي للمنازلة (اختياري)')),
-            DropdownButtonFormField<String>(value: null, decoration: const InputDecoration(labelText: 'انفتاح المهمة (اختياري)'),
+            DropdownButtonFormField<String>(value: taskOpennessValue, decoration: const InputDecoration(labelText: 'انفتاح المهمة (اختياري)'),
               items: const ['مغلقة','شبه مفتوحة','مفتوحة'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
-              onChanged: (v) => taskOpenness.text = v ?? ''),
+              onChanged: (v) => setDialog(() { taskOpennessValue = v; taskOpenness.text = v ?? ''; })),
           ],
           const Divider(),
-          DropdownButtonFormField<String>(value: null, decoration: const InputDecoration(labelText: 'مقاومة الشريك (اختياري)'),
+          DropdownButtonFormField<String>(value: resistanceValue, decoration: const InputDecoration(labelText: 'مقاومة الشريك (اختياري)'),
             items: const ['دون مقاومة','خفيفة','متوسطة','مرتفعة','منافسة فعلية'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
-            onChanged: (v) => resistance.text = v ?? ''),
-          DropdownButtonFormField<String>(value: null, decoration: const InputDecoration(labelText: 'تباين المهمة (اختياري)'),
+            onChanged: (v) => setDialog(() { resistanceValue = v; resistance.text = v ?? ''; })),
+          DropdownButtonFormField<String>(value: variabilityValue, decoration: const InputDecoration(labelText: 'تباين المهمة (اختياري)'),
             items: const ['ثابتة','متغيرة متوقعة','متغيرة غير متوقعة','مفتوحة'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
-            onChanged: (v) => variability.text = v ?? ''),
+            onChanged: (v) => setDialog(() { variabilityValue = v; variability.text = v ?? ''; })),
           TextField(controller: constraints, maxLines: 2, decoration: const InputDecoration(labelText: 'القيود المستخدمة (اختياري)')),
-          DropdownButtonFormField<String>(value: null, decoration: const InputDecoration(labelText: 'تواتر التغذية الراجعة (اختياري)'),
+          DropdownButtonFormField<String>(value: feedbackValue, decoration: const InputDecoration(labelText: 'تواتر التغذية الراجعة (اختياري)'),
             items: const ['بعد كل محاولة','متقطعة','عند الحاجة','بعد انتهاء المهمة'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
-            onChanged: (v) => feedback.text = v ?? ''),
+            onChanged: (v) => setDialog(() { feedbackValue = v; feedback.text = v ?? ''; })),
           TextField(controller: qualityCriteria, maxLines: 3, decoration: const InputDecoration(labelText: 'معايير جودة الأداء المرصودة (اختياري)', helperText: 'اكتب مؤشرات الملاحظة الفنية أو التكتيكية التي استخدمتها للحكم على جودة التنفيذ.')),
           TextField(controller: progression, maxLines: 2, decoration: const InputDecoration(labelText: 'معيار التقدم (اختياري)')),
           TextField(controller: regression, maxLines: 2, decoration: const InputDecoration(labelText: 'معيار التراجع/التبسيط (اختياري)')),
@@ -1140,7 +1143,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
           Navigator.pop(dialogContext, true);
         }, child: const Text('حفظ القياسات')),
       ],
-    ));
+    )));
     if (saved == true) {
       int? number(TextEditingController c) => c.text.trim().isEmpty ? null : int.parse(c.text.trim());
       try {

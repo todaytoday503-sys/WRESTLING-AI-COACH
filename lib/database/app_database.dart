@@ -52,6 +52,7 @@ class AppDatabase {
     await ensureLoadRegulationReferenceEntries();
     await ensureWrestlingExerciseSeed();
     await ensureYouthResistanceInferenceBatchV1();
+    await ensureYouthTrunkAndCarryInferenceBatchV1();
     await ensureWrestlingPlusDoseEvidenceEnrichment();
     await ensureWrestlingPlusDoseEvidenceRecords();
     await ensureAdditionalYouthDoseEvidenceRecords();
@@ -7098,6 +7099,100 @@ class AppDatabase {
           'created_at': now,
           'updated_at': now,
         }, conflictAlgorithm: ConflictAlgorithm.ignore);
+        insertedDoses++;
+      }
+    });
+    return insertedSuitability + insertedDoses;
+  }
+
+
+  /// Conservative first-pass prescriptions for trunk-control and carry movements.
+  /// These are explicitly inferred starting points, not protocols reported by AAP.
+  Future<int> ensureYouthTrunkAndCarryInferenceBatchV1() async {
+    final db = await database;
+    final now = DateTime.now().toIso8601String();
+    const sourceId = 'doi:10.1542/peds.2020-1011';
+    const items = <Map<String, Object?>>[
+      {'key':'WAC-EX-017','name':'حمل المزارع','ageStatus':'مناسب بشروط','levels':'براعم: مبتدئ/متوسط بحمل خفيف ومسافة قصيرة؛ ناشئون: جميع المستويات مع ضبط الحمل','pre':'المشي دون حمل أولًا، جذع ثابت وخطوات متزنة؛ مسار خالٍ.','reg':'تقليل الحمل والمسافة أو المشي دون حمل.','prog':'زيادة الحمل أو المسافة تدريجيًا، وليس الاثنين معًا.','why':'حمل خارجي أثناء المشي؛ يتطلب اتزانًا وقبضة وقدرة على تثبيت الجذع.','sets':1,'reps':'10–15 مترًا','work':null,'rest':60,'dose':'مجموعة واحدة لمسافة قصيرة كبداية؛ يكرر مرة ثانية فقط عند ثبات الوضع.','intensity':'حمل خفيف يمكن حمله مع وضعية سليمة ودون حبس النفس؛ لا اختبار أقصى.'},
+      {'key':'WAC-EX-018','name':'حمل حقيبة أحادي','ageStatus':'مناسب بشروط','levels':'براعم: متوسط/متقدم بعد إتقان الحمل الثنائي؛ ناشئون: متوسط/متقدم مع منع ميل الجذع','pre':'إتقان حمل المزارع الثنائي وعدم ميل الجذع أو الحوض.','reg':'العودة للحمل الثنائي أو تقليل الحمل والمسافة.','prog':'زيادة المسافة أولًا ثم الحمل تدريجيًا مع ثبات الجذع.','why':'عدم تماثل الحمل يزيد متطلبات مقاومة الميل الجانبي؛ يتطلب قاعدة تحكم قبل التدرج.','sets':1,'reps':'8–12 مترًا لكل جانب','work':null,'rest':60,'dose':'مجموعة واحدة قصيرة لكل جانب؛ لا يزاد الحمل قبل ثبات الجذع.','intensity':'حمل خفيف جدًا يسمح بالمشي دون ميل أو تعويض.'},
+      {'key':'WAC-EX-019','name':'ثبات البلانك الأمامي','ageStatus':'مناسب','levels':'جميع المستويات مع تعديل الرافعة وزمن الثبات','pre':'محاذاة الرأس والجذع والحوض مع تنفس مستمر.','reg':'بلانك على الركبتين أو على سطح مرتفع.','prog':'زيادة زمن قصير أو خفض الارتكاز تدريجيًا؛ لا يصل للفشل.','why':'ثبات جذع منخفض التعقيد نسبيًا ويمكن ضبطه بتغيير الرافعة والزمن.','sets':1,'reps':'10–20 ثانية','work':20,'rest':45,'dose':'ثبات قصير مع جودة كاملة؛ تنتهي المجموعة قبل اهتزاز واضح أو فقد المحاذاة.','intensity':'جهد منخفض إلى متوسط مع استمرار التنفس وعدم الوصول للفشل.'},
+      {'key':'WAC-EX-020','name':'بلانك جانبي','ageStatus':'مناسب بشروط','levels':'براعم: يبدأ بنسخة الركبتين؛ ناشئون: حسب التحكم الجانبي','pre':'تحمل البلانك الأمامي الأساسي وعدم ألم الكتف أو الجذع.','reg':'بلانك جانبي على الركبتين أو زمن أقصر.','prog':'زيادة زمن الثبات قليلًا أو الانتقال للارتكاز على القدمين بعد الإتقان.','why':'يتطلب تحكمًا جانبيًا وحملًا على الكتف؛ تدرج الرافعة أساسي.','sets':1,'reps':'8–15 ثانية لكل جانب','work':15,'rest':45,'dose':'ثبات قصير لكل جانب، مع إنهاء المجموعة عند فقد محاذاة الحوض.','intensity':'جهد منخفض إلى متوسط؛ لا وصول للفشل أو ألم الكتف.'},
+      {'key':'WAC-EX-021','name':'Dead bug متبادل','ageStatus':'مناسب','levels':'جميع المستويات مع تقليل مدى الطرفين عند الحاجة','pre':'القدرة على تثبيت الجذع والتنفس أثناء حركة طرف واحد.','reg':'تحريك الذراعين فقط أو الكعب على الأرض بمدى قصير.','prog':'زيادة مدى الطرفين المتعاكسين مع بقاء أسفل الظهر مستقرًا.','why':'تدريب تحكم حركي للجذع بأحمال خارجية منخفضة؛ التدرج عبر مدى الحركة.','sets':1,'reps':'6–8 لكل جانب','work':null,'rest':45,'dose':'مجموعة واحدة من تكرارات بطيئة متحكم بها لكل جانب.','intensity':'تحكم تقني دون إجهاد أقصى؛ يوقف التكرار عند فقد ثبات الجذع.'},
+      {'key':'WAC-EX-022','name':'Bird dog متبادل','ageStatus':'مناسب','levels':'جميع المستويات مع زيادة مدى الحركة تدريجيًا','pre':'ثبات الجذع والحوض في وضع الارتكاز الرباعي.','reg':'مد ذراع واحدة أو رجل واحدة فقط.','prog':'زيادة مدى الطرفين المتعاكسين ثم تثبيت قصير دون دوران.','why':'مهمة تحكم مضاد للدوران؛ صعوبتها تضبط بمدى الحركة والرافعة.','sets':1,'reps':'6–8 لكل جانب','work':null,'rest':45,'dose':'مجموعة واحدة من تكرارات بطيئة لكل جانب؛ لا تضاف مقاومة خارجية في البداية.','intensity':'جهد منخفض؛ الأولوية لمنع دوران الحوض والجذع.'},
+      {'key':'WAC-EX-023','name':'ثبات الجسم المجوف','ageStatus':'مناسب بشروط','levels':'براعم: نسخة مثنية الركبتين؛ ناشئون: حسب ثبات أسفل الظهر','pre':'القدرة على تثبيت أسفل الظهر دون ألم أو حبس النفس.','reg':'ثبات مثني الركبتين والذراعين بجانب الجسم.','prog':'إبعاد الذراعين أو مد رجل واحدة تدريجيًا قبل مد الطرفين.','why':'رافعة طويلة نسبيًا تزيد متطلبات الجذع؛ النسخة الكاملة ليست نقطة بداية لكل لاعب.','sets':1,'reps':'8–12 ثانية','work':12,'rest':45,'dose':'ثبات قصير بالنسخة التي تحافظ على وضع الظهر؛ ينتهي قبل فقد السيطرة.','intensity':'جهد منخفض إلى متوسط مع تنفس مستمر ودون ألم أسفل الظهر.'}
+    ];
+    var insertedSuitability = 0;
+    var insertedDoses = 0;
+    await db.transaction((txn) async {
+      for (final item in items) {
+        final rows = await txn.query('exercise_library', columns:['id'],
+          where:'catalog_key = ?', whereArgs:[item['key']], limit:1);
+        if (rows.isEmpty) continue;
+        final exerciseId = rows.first['id'] as int;
+        for (final age in const ['براعم','ناشئين']) {
+          final key = '${item['key']}:$age:suitability:v1';
+          final exists = await txn.query('exercise_population_suitability',
+            columns:['id'], where:'suitability_key = ?', whereArgs:[key], limit:1);
+          if (exists.isNotEmpty) continue;
+          final isYoung = age == 'براعم';
+          await txn.insert('exercise_population_suitability', {
+            'suitability_key':key,'exercise_id':exerciseId,'age_group':age,
+            'suitability_status':item['ageStatus'],
+            'training_level_guidance':item['levels'],
+            'prerequisites':item['pre'],'regression_guidance':item['reg'],
+            'progression_guidance':item['prog'],'rationale':item['why'],
+            'evidence_basis':'scientific_principles_inference',
+            'review_status':'pending_scientific_review',
+            'coach_approval_status':'pending_coach_review',
+            'created_at':now,'updated_at':now,
+          }, conflictAlgorithm:ConflictAlgorithm.ignore);
+          insertedSuitability++;
+        }
+        final evidenceKey = 'youth_trunk_carry_inferred_v1:${item['key']}';
+        final exists = await txn.query('exercise_dose_evidence',
+          columns:['id'], where:'evidence_key = ?', whereArgs:[evidenceKey], limit:1);
+        if (exists.isNotEmpty) continue;
+        final existingDose = await txn.query('exercise_library',
+          columns:['recommended_sets','recommended_reps','recommended_work_seconds',
+            'recommended_rest_seconds','recommended_intensity','dose_basis'],
+          where:'id = ?',whereArgs:[exerciseId],limit:1);
+        if(existingDose.isEmpty) continue;
+        final original = existingDose.first;
+        final hasCoachDose = original['recommended_sets'] != null ||
+          original['recommended_reps'] != null || original['recommended_work_seconds'] != null ||
+          original['recommended_rest_seconds'] != null || original['recommended_intensity'] != null ||
+          (original['dose_basis'] != null && original['dose_basis'] != 'not_reported');
+        if(hasCoachDose) continue;
+        await txn.insert('exercise_dose_evidence', {
+          'evidence_key':evidenceKey,'exercise_id':exerciseId,
+          'candidate_exercise_name':item['name'],'source_id':sourceId,
+          'dose_class':'scientifically_inferred','age_group':'براعم وناشئون',
+          'sex':'غير محدد','wrestling_style':'كلاهما','training_level':'مبتدئ',
+          'goal':'تحسين التحكم بالجذع أو القدرة على حمل مقاومة خفيفة مع المحافظة على الوضع',
+          'sets':item['sets'],'reps':item['reps'],'work_seconds':item['work'],
+          'rest_between_sets_seconds':item['rest'],
+          'rest_protocol_text':'راحة أولية 45–60 ثانية؛ تمدد إذا لم يستعد اللاعب التحكم والتنفس.',
+          'sets_protocol_text':item['dose'],
+          'intensity_method':item['intensity'],
+          'frequency_per_week':2,
+          'progression_description':item['prog'],
+          'execution_protocol':item['pre'],
+          'reported_fields_json':jsonEncode(['general_youth_resistance_training_principles','supervision_and_technical_competence','gradual_progression']),
+          'derived_fields_json':jsonEncode(['movement_specific_set_count','movement_specific_time_or_repetitions','rest_interval','technical_stop_rule']),
+          'unreported_fields_json':jsonEncode(['exact_dose_for_this_catalog_movement','wrestling_specific_protocol','individual_maturation_thresholds','optimal_frequency_for_this_exact_movement']),
+          'applicability_json':jsonEncode({
+            'age_groups':['براعم','ناشئون'],
+            'training_levels':['مبتدئ'],
+            'conditions':'جرعة بداية استدلالية للمبتدئ فقط؛ لا تُعمم على المتوسط أو المتقدم. ملاءمة التدريب العمرية مسجلة بشكل مستقل لكل فئة.',
+            'style':['حرة','رومانية'],'sex':'غير محدد؛ تضبط المقاومة فرديًا.',
+            'restrictions':'لا تطبق مع الألم أو ضعف السيطرة أو غياب الإشراف المناسب.'
+          }),
+          'limitations':'المرجع يدعم مبادئ تدريب المقاومة للشباب ولا يذكر جرعة هذا التدريب بعينه. أزمنة الثبات/المسافة/التكرارات هنا استدلالات محافظة مبنية على متطلبات الحركة وليست جرعات منشورة.',
+          'safety_constraints':'إشراف مناسب، تنفس مستمر، إنهاء المجموعة قبل فقد المحاذاة، وإيقاف الأداء عند الألم أو الدوار.',
+          'inference_rationale':'استُخدمت مبادئ AAP العامة في الإشراف والتدرج وإتقان التقنية، ثم اختيرت جرعة أولية قصيرة خاصة بطبيعة الحركة. الأرقام الحركية مستنبطة وليست واردة في التقرير.',
+          'review_status':'pending_scientific_review','coach_approval_status':'pending_coach_review',
+          'created_at':now,'updated_at':now
+        }, conflictAlgorithm:ConflictAlgorithm.ignore);
         insertedDoses++;
       }
     });

@@ -6643,6 +6643,9 @@ class AppDatabase {
     if (appropriateDecisions != null && decisionOpportunities != null && appropriateDecisions > decisionOpportunities) {
       throw ArgumentError('القرارات المناسبة لا تتجاوز فرص القرار');
     }
+    if (successfulActions != null && decisionOpportunities != null && successfulActions > decisionOpportunities) {
+      throw ArgumentError('التصرفات الناجحة لا تتجاوز فرص القرار المسجلة');
+    }
     final db = await database;
     final now = DateTime.now().toIso8601String();
     return db.transaction((txn) async {

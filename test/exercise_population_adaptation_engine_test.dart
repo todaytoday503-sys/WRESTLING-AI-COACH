@@ -116,5 +116,31 @@ void main() {
         allocatedSeconds: 120,
       ), throwsArgumentError);
     });
+
+    test('requires both scientific and coach approval for curriculum-derived drills', () {
+      final pending = ExercisePopulationAdaptationEngine.assess(
+        exercise: baseExercise, ageGroup: 'ناشئين', wrestlingStyle: 'رومانية',
+        suitability: {
+          'age_group': 'ناشئين', 'suitability_status': 'مناسب بشروط',
+          'review_status': 'pending_scientific_review',
+          'coach_approval_status': 'pending_coach_review',
+          'evidence_basis': 'curriculum_pending_review',
+        },
+      );
+      expect(pending.mayAutoGenerate, isFalse);
+      expect(pending.mayCoachReview, isTrue);
+      expect(pending.status, 'awaiting_required_review');
+
+      final approved = ExercisePopulationAdaptationEngine.assess(
+        exercise: baseExercise, ageGroup: 'ناشئين', wrestlingStyle: 'رومانية',
+        suitability: {
+          'age_group': 'ناشئين', 'suitability_status': 'مناسب بشروط',
+          'review_status': 'scientifically_approved',
+          'coach_approval_status': 'coach_approved',
+          'evidence_basis': 'curriculum_pending_review',
+        },
+      );
+      expect(approved.mayAutoGenerate, isTrue);
+    });
   });
 }

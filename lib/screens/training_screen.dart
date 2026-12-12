@@ -1731,8 +1731,13 @@ class _TrainingScreenState extends State<TrainingScreen> {
                                               padding: const EdgeInsets.only(top: 6),
                                               child: Text(
                                                 '${row['athlete_name']} — الهدف: ${row['objective_name']}\n'
-                                                '${dose['sets'] ?? '—'} مجموعات • ${dose['reps'] ?? '—'} • عمل ${dose['work_seconds'] ?? '—'} ث • راحة ${dose['rest_seconds'] ?? '—'} ث\n'
-                                                'الشدة: ${dose['intensity'] ?? 'غير محددة'} — $comparisonText\n'
+                                                (dose['dose_model'] == 'technical_skill' || dose['dose_model'] == 'tactical_scenario' || dose['dose_model'] == 'live_wrestling')
+                                                    ? '${dose['sets'] ?? '—'} فترات عمل • ${dose['reps'] ?? 'مهمة تدريبية'} • عمل ${dose['work_seconds'] ?? '—'} ث • راحة ${dose['rest_seconds'] ?? '—'} ث\\n'
+                                                        'نموذج الجرعة: ${dose['dose_model'] == 'technical_skill' ? 'فني' : dose['dose_model'] == 'tactical_scenario' ? 'تكتيكي' : 'منازلات موقفية'}\\n'
+                                                        '${dose['task_dose_note'] ?? ''}\\n'
+                                                        'تُسجل المحاولات والقرارات الفعلية أثناء التنفيذ.\\n'
+                                                    : '${dose['sets'] ?? '—'} مجموعات • ${dose['reps'] ?? '—'} • عمل ${dose['work_seconds'] ?? '—'} ث • راحة ${dose['rest_seconds'] ?? '—'} ث\\n'
+                                                        'الشدة: ${dose['intensity'] ?? 'غير محددة'} — $comparisonText\\n'
                                                 '${row['context_note'] ?? ''}',
                                                 textAlign: TextAlign.right,
                                               ),

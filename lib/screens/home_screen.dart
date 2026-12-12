@@ -13,6 +13,7 @@ import 'training_load_screen.dart';
 import 'athlete_response_screen.dart';
 import 'training_monitoring_screen.dart';
 import 'exercise_library_screen.dart';
+import 'exercise_population_review_screen.dart';
 import 'reference_library_screen.dart';
 import 'knowledge_base_screen.dart';
 import 'athlete_assessment_screen.dart';
@@ -153,6 +154,7 @@ class HomeScreen extends StatelessWidget {
             items: [
               _NavItem('البرامج والوحدات التدريبية', 'إنشاء البرامج وتخطيط الوحدات', Icons.calendar_month, () => _open(context, const TrainingScreen())),
               _NavItem('مكتبة التدريبات', 'تنظيم التدريبات ومراجعتها', Icons.library_books, () => _open(context, const ExerciseLibraryScreen())),
+              _NavItem('مراجعة الملاءمة العمرية', 'مراجعة علمية ثم اعتماد المدرب لكل فئة', Icons.fact_check_outlined, () => _open(context, const ExercisePopulationReviewScreen())),
               _NavItem('النماذج التطبيقية والتجريبية', 'محاكاة برنامج ووحدة وتوزيع زمني', Icons.science, () => _open(context, const DemoTrainingModelsScreen())),
               _NavItem('نماذج المنهجية التدريبية', 'إدارة واعتماد نماذج البرامج والوحدات', Icons.account_tree, () => _open(context, const MethodologyTemplatesScreen())),
             ],

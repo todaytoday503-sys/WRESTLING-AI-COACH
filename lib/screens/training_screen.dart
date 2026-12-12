@@ -1165,7 +1165,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
           responseLatencyMs: taskType == 'tactical_scenario' ? number(responseLatencyMs) : null,
           boutType: boutType.text.trim().isEmpty ? null : boutType.text.trim(),
           partnerCompatibility: partnerCompatibility.text.trim().isEmpty ? null : partnerCompatibility.text.trim(),
-          competitivePressureRating: pressure,
+          competitivePressureRating: competitivePressureRating.text.trim().isEmpty ? null : int.parse(competitivePressureRating.text.trim()),
           tacticalObjective: tacticalObjective.text.trim().isEmpty ? null : tacticalObjective.text.trim(),
           partnerResistance: resistance.text.trim().isEmpty ? null : resistance.text.trim(),
           taskVariability: variability.text.trim().isEmpty ? null : variability.text.trim(),

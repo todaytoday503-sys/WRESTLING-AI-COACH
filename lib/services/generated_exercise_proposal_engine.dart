@@ -115,7 +115,7 @@ class GeneratedExerciseProposalEngine {
       'wrestling_style': request.wrestlingStyle,
       'task_description': request.taskDescription.trim(),
       'equipment': request.availableEquipment.trim().isEmpty ? 'بدون أدوات' : request.availableEquipment.trim(),
-      'partner_required': request.partnerAvailable,
+      'partner_available': request.partnerAvailable,
       'allocated_seconds': request.allocatedSeconds,
       'generation_origin': 'ai_generated_draft',
       'evidence_class': 'experimental_proposed',

@@ -55,7 +55,6 @@ void main() {
         SessionPhaseExerciseSelector.selectCooldown(
           eligible,
           cooldownSeconds: 300,
-          sessionNumber: 0,
         ).map((e) => e['catalog_key']),
         ['WAC-EX-230'],
       );
@@ -63,7 +62,6 @@ void main() {
         SessionPhaseExerciseSelector.selectCooldown(
           eligible,
           cooldownSeconds: 420,
-          sessionNumber: 1,
         ).map((e) => e['catalog_key']),
         ['WAC-EX-230', 'WAC-EX-231'],
       );
@@ -73,7 +71,6 @@ void main() {
       final result = SessionPhaseExerciseSelector.selectCooldown(
         [exercise('WAC-EX-231')],
         cooldownSeconds: 240,
-        sessionNumber: 0,
       );
       expect(result.single['catalog_key'], 'WAC-EX-231');
     });

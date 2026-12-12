@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../services/exercise_population_adaptation_engine.dart';
 
 import 'package:flutter/material.dart';
 import '../models/athlete.dart';
@@ -369,12 +370,38 @@ class _TrainingScreenState extends State<TrainingScreen> {
     );
     if (ok == true) {
       try {
+        final adjustedDose = ExercisePopulationAdaptationEngine.adjustDose(
+          baseDose: {
+            'sets': exercise['sets'],
+            'reps': exercise['reps'],
+            'work_seconds': exercise['work_seconds'],
+            'rest_seconds': exercise['rest_seconds'],
+            'intensity': exercise['intensity'] ?? 'متوسط',
+            'dose_evidence_class': exercise['dose_evidence_class'] ?? 'experimental_proposed',
+          },
+          sets: int.tryParse(sets.text),
+          reps: reps.text.trim(),
+          workSeconds: int.tryParse(work.text),
+          restBetweenSetsSeconds: int.tryParse(rest.text),
+          intensity: intensity == 'اختر الشدة' ? null : intensity,
+          allocatedSeconds: (exercise['allocated_seconds'] as num?)?.toInt(),
+        );
+        final doseWasChanged =
+            adjustedDose['coach_adjustments'] is Map &&
+            (adjustedDose['coach_adjustments'] as Map).isNotEmpty;
+        final recordedCoachNotes = [
+          notes.text.trim(),
+          if (doseWasChanged)
+            'تعديل جرعة بواسطة المدرب: ${adjustedDose['sets']} مجموعات؛ ${adjustedDose['reps']}؛ عمل ${adjustedDose['work_seconds']} ث؛ راحة ${adjustedDose['rest_between_sets_seconds']} ث؛ شدة ${adjustedDose['intensity']}؛ الزمن المحسوب ${adjustedDose['total_seconds']} ث. هذا التعديل لا يغير تصنيف الدليل ولا يحول الجرعة إلى بروتوكول منشور.',
+        ].where((value) => value.isNotEmpty).join('\n');
         await AppDatabase.instance.updateSessionExercise(exercise['id'] as int,
           objectiveLink: objective.text, section: section, sets: int.tryParse(sets.text), reps: reps.text.trim().isEmpty ? null : reps.text,
           workSeconds: int.tryParse(work.text), restSeconds: int.tryParse(rest.text),
-          intensity: intensity == 'اختر الشدة' ? null : intensity, coachNotes: notes.text);
+          intensity: intensity == 'اختر الشدة' ? null : intensity, coachNotes: recordedCoachNotes);
         if (mounted) setState(_load);
-        _message('تم تحديث بيانات التدريب في الوحدة');
+        _message(doseWasChanged
+            ? 'تم تحديث الجرعة وتسجيل تعديل المدرب؛ لم يتغير تصنيف الدليل.'
+            : 'تم تحديث بيانات التدريب في الوحدة');
       } catch (e) { _message('تعذر تحديث التدريب: $e'); }
     }
     objective.dispose(); sets.dispose(); reps.dispose(); work.dispose(); rest.dispose(); notes.dispose();
@@ -396,7 +423,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
       throw StateError('تعذر العثور على بيانات البرنامج لتحديد الفئة العمرية.');
     }
     final season = matchingPrograms.first['season']?.toString() ?? '';
-    const ageGroups = ['براعم', 'ناشئين', 'المتقدمين'];
+    const ageGroups = ['براعم', 'ناشئين'];
     final matchingAgeGroups = ageGroups.where((value) => season.contains(value)).toList();
     if (matchingAgeGroups.length != 1) {
       throw StateError('الفئة العمرية غير محددة بوضوح في بيانات البرنامج؛ لم تُفترض فئة بديلة.');

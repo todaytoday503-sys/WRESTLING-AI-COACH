@@ -1269,7 +1269,6 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       if (eligibleExercises.isEmpty) {
         throw StateError('لا توجد تدريبات اجتازت ضوابط الملاءمة والسلامة للفئة والأسلوب المحددين. المستبعدة لعدم التوصية: $notRecommendedPopulationCount؛ سجلات الملاءمة المفقودة: $missingPopulationSuitabilityCount؛ سجلات الملاءمة غير المكتملة: $awaitingPopulationReviewCount. راجع ضوابط الملاءمة في المكتبة.');
       }
-      const awaitingCoachReviewCount = 0;
       final rules = await db.getKnowledgeRules(
         reviewStatus: 'approved',
         ageGroup: _ageGroup,

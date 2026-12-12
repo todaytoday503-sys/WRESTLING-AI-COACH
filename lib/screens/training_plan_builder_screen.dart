@@ -13,6 +13,8 @@ import '../services/training_section_time_allocator.dart';
 import '../services/training_intensity_pattern.dart';
 import '../services/training_unit_load_analyzer.dart';
 import '../services/training_unit_load_compatibility.dart';
+import '../services/generated_exercise_proposal_engine.dart';
+import '../services/generated_exercise_draft_repository.dart';
 import '../services/training_weekly_load_analyzer.dart';
 
 /// Creates an editable draft schedule from coach-selected constraints.
@@ -793,6 +795,247 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
         },
       ),
     ) ?? false;
+  }
+
+
+  Future<void> _createGeneratedExerciseDraft() async {
+    final name = TextEditingController();
+    final objective = TextEditingController();
+    final target = TextEditingController();
+    final task = TextEditingController();
+    final equipment = TextEditingController(text: 'بدون أدوات');
+    String category = 'مهارات فنية';
+    String level = 'متوسط';
+    bool partnerAvailable = true;
+    bool painReported = false;
+    GeneratedExerciseProposal? proposal;
+    bool saving = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, refresh) => AlertDialog(
+          title: const Text('إنشاء تدريب غير موجود بالمكتبة'),
+          content: SizedBox(
+            width: 560,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'يبحث التطبيق في المكتبة أولًا. هذه الشاشة تنشئ مسودة مستقلة عند عدم وجود تدريب مناسب؛ ولا تضيفها إلى المكتبة المعتمدة.',
+                    style: TextStyle(fontSize: 12, color: Colors.blueGrey),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(controller: name, decoration: const InputDecoration(labelText: 'اسم التدريب (اختياري)')),
+                  TextField(controller: objective, decoration: const InputDecoration(labelText: 'الهدف التدريبي *')),
+                  DropdownButtonFormField<String>(
+                    value: category,
+                    decoration: const InputDecoration(labelText: 'تصنيف التدريب *'),
+                    items: const ['مهارات فنية','تدريبات تكتيكية','تدريبات وظيفية','قدرات بدنية عامة','قدرات بدنية خاصة','استشفاء ووقاية']
+                      .map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+                    onChanged: (v) => refresh(() { category = v ?? category; proposal = null; }),
+                  ),
+                  TextField(controller: target, decoration: const InputDecoration(labelText: 'القدرة أو المهارة المستهدفة *')),
+                  TextField(controller: task, maxLines: 3, decoration: const InputDecoration(labelText: 'وصف المهمة الحركية بالتفصيل *')),
+                  DropdownButtonFormField<String>(
+                    value: level,
+                    decoration: const InputDecoration(labelText: 'مستوى الخبرة'),
+                    items: const ['مبتدئ','متوسط','متقدم'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+                    onChanged: (v) => refresh(() { level = v ?? level; proposal = null; }),
+                  ),
+                  TextField(controller: equipment, decoration: const InputDecoration(labelText: 'الأدوات المتاحة')),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('يتطلب توفر شريك'),
+                    value: partnerAvailable,
+                    onChanged: (v) => refresh(() { partnerAvailable = v; proposal = null; }),
+                  ),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('يوجد ألم أو إصابة مُبلغ عنها'),
+                    value: painReported,
+                    onChanged: (v) => refresh(() { painReported = v == true; proposal = null; }),
+                  ),
+                  const SizedBox(height: 8),
+                  if (proposal != null) ...[
+                    const Divider(),
+                    Text(
+                      proposal!.status == 'generated_draft'
+                        ? 'تدريب مولّد بالذكاء الاصطناعي — مسودة تحتاج مراجعة'
+                        : proposal!.status == 'safety_review_required'
+                          ? 'يلزم تقييم السلامة قبل إنشاء التدريب'
+                          : 'استكمل البيانات التالية',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    if (proposal!.missingInformation.isNotEmpty)
+                      ...proposal!.missingInformation.map((v) => Text('• $v', style: const TextStyle(color: Colors.deepOrange))),
+                    if (proposal!.warnings.isNotEmpty)
+                      ...proposal!.warnings.map((v) => Text('• $v', style: const TextStyle(fontSize: 12))),
+                    if (proposal!.isReadyForCoachReview) ...[
+                      const SizedBox(height: 6),
+                      Text('الاسم: ${proposal!.exercise!['name']}'),
+                      Text('الدليل: مقترح تجريبي غير مثبت — الجرعة غير محددة علميًا.'),
+                      const Text('المراجعة العلمية: معلقة • اعتماد المدرب: معلق • غير مضافة للمكتبة.',
+                        style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
+                    ],
+                  ],
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: saving ? null : () => Navigator.pop(dialogContext), child: const Text('إغلاق')),
+            OutlinedButton(
+              onPressed: saving ? null : () {
+                final result = GeneratedExerciseProposalEngine.generate(
+                  GeneratedExerciseRequest(
+                    name: name.text,
+                    objective: objective.text,
+                    category: category,
+                    targetCapacity: target.text,
+                    ageGroup: _ageGroup,
+                    experienceLevel: level,
+                    wrestlingStyle: _style,
+                    taskDescription: task.text,
+                    availableEquipment: equipment.text,
+                    partnerAvailable: partnerAvailable,
+                    painOrInjuryReported: painReported,
+                    allocatedSeconds: 60,
+                  ),
+                );
+                refresh(() => proposal = result);
+              },
+              child: const Text('إنشاء / تحديث المسودة'),
+            ),
+            if (proposal?.isReadyForCoachReview == true)
+              FilledButton(
+                onPressed: saving ? null : () async {
+                  refresh(() => saving = true);
+                  try {
+                    await GeneratedExerciseDraftRepository.instance.saveDraft(proposal!.exercise!);
+                    if (!mounted) return;
+                    Navigator.pop(dialogContext);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('حُفظت المسودة منفصلة عن مكتبة التدريبات، وبقيت المراجعتان معلقتين.')),
+                    );
+                    await _showGeneratedExerciseDrafts();
+                  } catch (error) {
+                    refresh(() => saving = false);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('تعذر حفظ المسودة: $error')),
+                    );
+                  }
+                },
+                child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ المسودة'),
+              ),
+          ],
+        ),
+      ),
+    );
+    name.dispose();
+    objective.dispose();
+    target.dispose();
+    task.dispose();
+    equipment.dispose();
+  }
+
+  Future<void> _showGeneratedExerciseDrafts() async {
+    List<Map<String, Object?>> drafts = await GeneratedExerciseDraftRepository.instance.getDrafts(
+      ageGroup: _ageGroup,
+      wrestlingStyle: _style,
+    );
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, refresh) => AlertDialog(
+          title: const Text('مسودات التدريبات المولّدة'),
+          content: SizedBox(
+            width: 560,
+            height: 460,
+            child: drafts.isEmpty
+              ? const Center(child: Text('لا توجد مسودات مولّدة لهذه الفئة وهذا الأسلوب.'))
+              : ListView.separated(
+                  itemCount: drafts.length,
+                  separatorBuilder: (_, __) => const Divider(),
+                  itemBuilder: (context, index) {
+                    final row = drafts[index];
+                    final exercise = row['exercise'] as Map<String, Object?>? ?? {};
+                    final id = row['id'] as int;
+                    final scientific = row['scientific_review_status']?.toString() ?? 'pending';
+                    final coach = row['coach_approval_status']?.toString() ?? 'pending';
+                    String statusText(String value) => value == 'approved' ? 'معتمد' : value == 'rejected' ? 'مرفوض' : 'معلق';
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(row['name']?.toString() ?? 'تدريب مولّد', style: const TextStyle(fontWeight: FontWeight.bold)),
+                        Text('${row['age_group']} • ${row['wrestling_style']} • مستوى ${row['experience_level']}'),
+                        Text('المراجعة العلمية: ${statusText(scientific)} | اعتماد المدرب: ${statusText(coach)}',
+                          style: const TextStyle(fontSize: 12, color: Colors.blueGrey)),
+                        Text(exercise['task_description']?.toString() ?? '', style: const TextStyle(fontSize: 12)),
+                        Wrap(
+                          spacing: 6,
+                          children: [
+                            TextButton(
+                              onPressed: () async {
+                                await GeneratedExerciseDraftRepository.instance.updateReview(
+                                  id: id, reviewType: 'scientific', status: 'approved',
+                                  note: 'مراجعة علمية معتمدة من المستخدم المخول.',
+                                );
+                                drafts = await GeneratedExerciseDraftRepository.instance.getDrafts(ageGroup: _ageGroup, wrestlingStyle: _style);
+                                refresh(() {});
+                              },
+                              child: const Text('اعتماد علمي'),
+                            ),
+                            TextButton(
+                              onPressed: () async {
+                                await GeneratedExerciseDraftRepository.instance.updateReview(
+                                  id: id, reviewType: 'scientific', status: 'rejected',
+                                  note: 'مرفوض في المراجعة العلمية.',
+                                );
+                                drafts = await GeneratedExerciseDraftRepository.instance.getDrafts(ageGroup: _ageGroup, wrestlingStyle: _style);
+                                refresh(() {});
+                              },
+                              child: const Text('رفض علمي'),
+                            ),
+                            TextButton(
+                              onPressed: () async {
+                                await GeneratedExerciseDraftRepository.instance.updateReview(
+                                  id: id, reviewType: 'coach', status: 'approved',
+                                  note: 'اعتماد المدرب.',
+                                );
+                                drafts = await GeneratedExerciseDraftRepository.instance.getDrafts(ageGroup: _ageGroup, wrestlingStyle: _style);
+                                refresh(() {});
+                              },
+                              child: const Text('اعتماد المدرب'),
+                            ),
+                            TextButton(
+                              onPressed: () async {
+                                await GeneratedExerciseDraftRepository.instance.updateReview(
+                                  id: id, reviewType: 'coach', status: 'rejected',
+                                  note: 'رفض المدرب.',
+                                );
+                                drafts = await GeneratedExerciseDraftRepository.instance.getDrafts(ageGroup: _ageGroup, wrestlingStyle: _style);
+                                refresh(() {});
+                              },
+                              child: const Text('رفض المدرب'),
+                            ),
+                          ],
+                        ),
+                        if (scientific == 'approved' && coach == 'approved')
+                          const Text('اجتازت حالتي المراجعة؛ لكنها ما زالت مسودة خارج المكتبة وتحتاج خطوة إدراج منفصلة.',
+                            style: TextStyle(fontSize: 11, color: Colors.green)),
+                      ],
+                    );
+                  },
+                ),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إغلاق'))],
+        ),
+      ),
+    );
   }
 
   Future<void> _generate() async {
@@ -1958,6 +2201,17 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             const SizedBox(height: 8),
             Text(_status),
           ],
+          OutlinedButton.icon(
+            onPressed: _busy ? null : _createGeneratedExerciseDraft,
+            icon: const Icon(Icons.add_circle_outline),
+            label: const Text('إنشاء تدريب غير موجود بالمكتبة'),
+          ),
+          TextButton.icon(
+            onPressed: _busy ? null : _showGeneratedExerciseDrafts,
+            icon: const Icon(Icons.fact_check_outlined),
+            label: const Text('عرض ومراجعة مسودات التدريبات المولّدة'),
+          ),
+          const SizedBox(height: 8),
           FilledButton.icon(
             onPressed: _busy ? null : _generate,
             icon: const Icon(Icons.auto_awesome),

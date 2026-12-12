@@ -1796,7 +1796,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                   ? 'تعذر توليد مقترح جرعة ضمن الزمن المتاح؛ يلزم تعديل التوزيع.'
                   : '${dose['sets']} مجموعة؛ ${dose['reps']}؛ عمل ${dose['work_seconds']} ث لكل مجموعة؛ راحة بين المجموعات ${dose['rest_seconds']} ث؛ راحة بين التكرارات ${dose['rest_between_reps_seconds'] ?? 0} ث؛ شدة ${dose['intensity']}؛ مصدر الشدة: ${dose['dose_intensity_source_note'] ?? 'غير محدد'}؛ زمن الجرعة ${dose['total_seconds']} ث؛ متبقٍ من الزمن: ${dose['remaining_schedule_seconds'] ?? 0} ث';
               return '• ${exercise['exercise_name']} — ${section}: زمن مخصص ${allocated} ث — ${detail}';
-            }).join('\\n');
+            }).join('\n');
           }
           final chosenSummary = chosen.map((exercise) {
             final blockPurpose = exercise['_unit_block_purpose']?.toString().trim() ?? '';
@@ -1828,7 +1828,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                 '${(exercise['_population_prerequisites']?.toString().trim().isNotEmpty ?? false) ? ' — اشتراطات الفئة: ${exercise['_population_prerequisites']}' : ''}'
                 '${(exercise['_population_review_reasons']?.toString().trim().isNotEmpty ?? false) ? ' — تنبيه المراجعة: ${exercise['_population_review_reasons']}' : ''}'
                 ' — الدليل: $evidence — الجرعة المقترحة: $doseText — شدة الوحدة: $unitIntensity';
-          }).join('\\n');
+          }).join('\n');
           final templateMain = (unitTemplate?['main_content'] ?? unitTemplate?['main'] ?? '').toString().trim();
           final templateWarmup = (unitTemplate?['warmup_content'] ?? unitTemplate?['warmup'] ?? '').toString().trim();
           final templateCooldown = (unitTemplate?['cooldown_content'] ?? unitTemplate?['cooldown'] ?? '').toString().trim();
@@ -1841,11 +1841,11 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           final warmupSessionText = [
             if (templateWarmup.isNotEmpty) templateWarmup,
             'تسلسل الإحماء المختار: $warmupSequence. يبدأ بتحريك ديناميكي مريح ثم ينتقل إلى حركة الوقفة المصارعية تدريجيًا، دون مقاومة عالية أو ألم.',
-          ].join('\\n');
+          ].join('\n');
           final cooldownSessionText = [
             if (templateCooldown.isNotEmpty) templateCooldown,
             'تسلسل التهدئة المختار: $cooldownSequence. خفض تدريجي لسرعة الحركة، وتنفس هادئ، وحركة مرونة مريحة دون ضغط أو ألم.',
-          ].join('\\n');
+          ].join('\n');
           final content = [
             if (weekFocus.isNotEmpty) 'تركيز الأسبوع ${week + 1}: $weekFocus',
             if (templateMain.isNotEmpty) 'محتوى الجزء الرئيسي وفق نموذج الوحدة المعتمد:\n$templateMain',
@@ -2005,24 +2005,24 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
         final number = index + 1;
         final focus = weeklyFocus.isEmpty ? 'تركيز الأسبوع يحدده المدرب' : weeklyFocus[index % weeklyFocus.length];
         return 'الأسبوع $number — $focus: وحدات ${weeklyUnitCounts[number] ?? 0}، وحدات بلا تدريبات ${weeklyEmptyUnitCounts[number] ?? 0}، أجزاء بلا تدريب مطابق ${weeklyMissingBlocks[number] ?? 0}';
-          }).join('\\n');
+          }).join('\n');
       final weeklyLoadReviewLines = weeklyLoadRecords.entries.toList()
         ..sort((a, b) => a.key.compareTo(b.key));
       final weeklyLoadReview = weeklyLoadReviewLines.map((entry) {
         final review = TrainingWeeklyLoadAnalyzer.analyze(units: entry.value);
         return 'الأسبوع ${entry.key + 1}: ${TrainingWeeklyLoadAnalyzer.format(review)}';
-      }).join('\\n');
+      }).join('\n');
       final totalEmptyUnits = weeklyEmptyUnitCounts.values.fold<int>(0, (sum, value) => sum + value);
       final totalMissingBlocks = weeklyMissingBlocks.values.fold<int>(0, (sum, value) => sum + value);
       final totalSeconds = sectionSeconds.values.fold<int>(0, (sum, value) => sum + value);
-      final sectionReport = sectionSeconds.entries.map((e) => '${e.key}: ${_minutesText(e.value)} دقيقة (${_percentText(e.value, totalSeconds)})').join('\\n');
-      final preparationReport = preparationSeconds.entries.map((e) => '${e.key}: ${_minutesText(e.value)} دقيقة (${_percentText(e.value, totalSeconds)})').join('\\n');
-      final phaseReport = phaseWeeks.keys.map((phase) => '$phase — ${phaseWeeks[phase]} أسبوع: ${_minutesText(phaseSeconds[phase] ?? 0)} دقيقة (${_percentText(phaseSeconds[phase] ?? 0, totalSeconds)})').join('\\n');
+      final sectionReport = sectionSeconds.entries.map((e) => '${e.key}: ${_minutesText(e.value)} دقيقة (${_percentText(e.value, totalSeconds)})').join('\n');
+      final preparationReport = preparationSeconds.entries.map((e) => '${e.key}: ${_minutesText(e.value)} دقيقة (${_percentText(e.value, totalSeconds)})').join('\n');
+      final phaseReport = phaseWeeks.keys.map((phase) => '$phase — ${phaseWeeks[phase]} أسبوع: ${_minutesText(phaseSeconds[phase] ?? 0)} دقيقة (${_percentText(phaseSeconds[phase] ?? 0, totalSeconds)})').join('\n');
       final phaseTypeReport = phaseWeeks.keys.map((phase) {
         final rows = phasePreparationSeconds[phase]!.entries.map((e) =>
-          '  • ${e.key}: ${_minutesText(e.value)} دقيقة (${_percentText(e.value, phaseSeconds[phase] ?? 0)})').join('\\n');
+          '  • ${e.key}: ${_minutesText(e.value)} دقيقة (${_percentText(e.value, phaseSeconds[phase] ?? 0)})').join('\n');
         return '$phase\\n$rows';
-      }).join('\\n');
+      }).join('\n');
       if (sectionSeconds['الإحماء']! + sectionSeconds['الجزء الرئيسي']! + sectionSeconds['التهدئة']! != totalSeconds ||
           preparationSeconds.values.fold<int>(0, (sum, value) => sum + value) != sectionSeconds['الجزء الرئيسي'] ||
           phaseSeconds.values.fold<int>(0, (sum, value) => sum + value) != totalSeconds) {

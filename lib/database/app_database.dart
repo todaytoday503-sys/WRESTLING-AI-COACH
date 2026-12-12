@@ -21,7 +21,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach_hybrid.db');
     _database = await openDatabase(
       dbPath,
-      version: 46,
+      version: 47,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -535,6 +535,43 @@ class AppDatabase {
         FOREIGN KEY(exercise_id) REFERENCES exercise_library(id) ON DELETE RESTRICT,
         UNIQUE(session_id, exercise_id)
       )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS session_task_execution_records(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id INTEGER NOT NULL,
+        session_exercise_id INTEGER NOT NULL,
+        athlete_id INTEGER NOT NULL,
+        task_type TEXT NOT NULL CHECK(task_type IN ('technical_skill','tactical_scenario','live_wrestling')),
+        attempts_planned INTEGER CHECK(attempts_planned IS NULL OR attempts_planned >= 0),
+        attempts_completed INTEGER CHECK(attempts_completed IS NULL OR attempts_completed >= 0),
+        successful_attempts INTEGER CHECK(successful_attempts IS NULL OR successful_attempts >= 0),
+        quality_score REAL CHECK(quality_score IS NULL OR quality_score BETWEEN 0 AND 10),
+        decision_opportunities INTEGER CHECK(decision_opportunities IS NULL OR decision_opportunities >= 0),
+        appropriate_decisions INTEGER CHECK(appropriate_decisions IS NULL OR appropriate_decisions >= 0),
+        successful_actions INTEGER CHECK(successful_actions IS NULL OR successful_actions >= 0),
+        partner_resistance TEXT,
+        task_variability TEXT,
+        constraints_json TEXT,
+        feedback_frequency TEXT,
+        live_bout_duration_seconds INTEGER CHECK(live_bout_duration_seconds IS NULL OR live_bout_duration_seconds >= 0),
+        live_bout_count INTEGER CHECK(live_bout_count IS NULL OR live_bout_count >= 0),
+        live_bout_recovery_seconds INTEGER CHECK(live_bout_recovery_seconds IS NULL OR live_bout_recovery_seconds >= 0),
+        quality_criteria_json TEXT,
+        progression_criteria TEXT,
+        regression_criteria TEXT,
+        coach_notes TEXT,
+        recorded_at TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(session_id) REFERENCES training_sessions(id) ON DELETE CASCADE,
+        FOREIGN KEY(session_exercise_id) REFERENCES session_exercises(id) ON DELETE CASCADE,
+        FOREIGN KEY(athlete_id) REFERENCES athletes(id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_session_task_execution_lookup
+      ON session_task_execution_records(session_id, athlete_id, recorded_at DESC)
     ''');
 
     await db.execute('''

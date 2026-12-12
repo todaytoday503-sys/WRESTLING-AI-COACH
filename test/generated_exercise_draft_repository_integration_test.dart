@@ -20,7 +20,7 @@ void main() {
 
     final originalLibraryCount = sqflite.Sqflite.firstIntValue(
       await db.rawQuery(
-        "SELECT COUNT(*) FROM exercise_library WHERE catalog_key NOT LIKE 'WAC-GEN-DRAFT-%'",
+        "SELECT COUNT(*) FROM exercise_library WHERE COALESCE(catalog_key, '') NOT LIKE 'WAC-GEN-DRAFT-%'",
       ),
     )!;
 
@@ -154,7 +154,7 @@ void main() {
     // generated draft is added.
     final finalOriginalLibraryCount = sqflite.Sqflite.firstIntValue(
       await db.rawQuery(
-        "SELECT COUNT(*) FROM exercise_library WHERE catalog_key NOT LIKE 'WAC-GEN-DRAFT-%'",
+        "SELECT COUNT(*) FROM exercise_library WHERE COALESCE(catalog_key, '') NOT LIKE 'WAC-GEN-DRAFT-%'",
       ),
     )!;
     expect(finalOriginalLibraryCount, originalLibraryCount);

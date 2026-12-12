@@ -305,7 +305,7 @@ class _ReferenceLibraryScreenState extends State<ReferenceLibraryScreen> {
                             thumbVisibility: true,
                             child: ListView.builder(
                             primary: false,
-                            physics: const AlwaysScrollableScrollPhysics(),
+                            physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
                             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                             itemCount: pages.length,
                             itemBuilder: (_, index) {
@@ -515,6 +515,9 @@ class _ReferenceLibraryScreenState extends State<ReferenceLibraryScreen> {
             final rows = snapshot.data ?? [];
             if (rows.isEmpty) return const Center(child: Text('لا توجد مصادر مسجلة.'));
             return ListView.builder(
+              primary: false,
+              physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 90),
               itemCount: rows.length,
               itemBuilder: (_, index) => evidenceSourceCard(rows[index]),
@@ -550,6 +553,9 @@ class _ReferenceLibraryScreenState extends State<ReferenceLibraryScreen> {
             final rows = snapshot.data ?? [];
             if (rows.isEmpty) return const Center(child: Text('لا توجد مراجع مسجلة بعد. أضف المراجع التي تريد مراجعتها.'));
             return ListView.builder(
+              primary: false,
+              physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 90),
               itemCount: rows.length,
               itemBuilder: (context, index) {
@@ -585,7 +591,7 @@ class _ReferenceLibraryScreenState extends State<ReferenceLibraryScreen> {
                         ),
                       ],
                     ),
-                    onTap: () => review(item),
+                    onTap: () => showReferenceContent(item),
                   ),
                 );
               },

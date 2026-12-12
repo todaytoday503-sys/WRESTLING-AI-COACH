@@ -89,6 +89,16 @@ class ExercisePopulationAdaptationEngine {
     // the explicit age/style suitability decision is already "suitable".
     // This is an operational eligibility decision, NOT a claim that the
     // exercise or its dose has been scientifically approved.
+    final requiresCurriculumReview =
+        suitability['evidence_basis']?.toString() == 'curriculum_pending_review';
+    if (requiresCurriculumReview && (!scientificApproved || !coachApproved)) {
+      return const ExercisePopulationDecision(
+        mayAutoGenerate: false,
+        mayCoachReview: true,
+        status: 'awaiting_required_review',
+        reasons: ['هذا التدريب مستخرج من دليل منهجي لا يحدد العمر أو الجنس؛ يلزم اجتياز المراجعة العلمية واعتماد المدرب معًا قبل إدراجه في برنامج آلي.'],
+      );
+    }
     if (!scientificApproved || !coachApproved) {
       reasons.add('متاح للتوليد وفق ضوابط الملاءمة والسلامة؛ المراجعة اليدوية اختيارية ولا تعني اعتماد الجرعة.');
     }

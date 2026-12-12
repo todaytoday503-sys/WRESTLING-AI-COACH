@@ -25,6 +25,7 @@ class GeneratedExerciseDraftRepository {
           CHECK(scientific_review_status IN ('pending','approved','rejected')),
         coach_approval_status TEXT NOT NULL DEFAULT 'pending'
           CHECK(coach_approval_status IN ('pending','approved','rejected')),
+        scientific_review_note TEXT,
         coach_note TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
@@ -58,21 +59,18 @@ class GeneratedExerciseDraftRepository {
     String? wrestlingStyle,
   }) async {
     final db = await _database();
+    final clauses = <String>[
+      if (ageGroup != null) 'age_group = ?',
+      if (wrestlingStyle != null) 'wrestling_style = ?',
+    ];
+    final arguments = <Object?>[
+      if (ageGroup != null) ageGroup,
+      if (wrestlingStyle != null) wrestlingStyle,
+    ];
     final rows = await db.query(
       'generated_exercise_drafts',
-      where: [
-        if (ageGroup != null) 'age_group = ?',
-        if (wrestlingStyle != null) 'wrestling_style = ?',
-      ].join(' AND ').isEmpty
-          ? null
-          : [
-              if (ageGroup != null) 'age_group = ?',
-              if (wrestlingStyle != null) 'wrestling_style = ?',
-            ].join(' AND '),
-      whereArgs: [
-        if (ageGroup != null) ageGroup,
-        if (wrestlingStyle != null) wrestlingStyle,
-      ],
+      where: clauses.isEmpty ? null : clauses.join(' AND '),
+      whereArgs: clauses.isEmpty ? null : arguments,
       orderBy: 'created_at DESC, id DESC',
     );
     return rows.map((row) {
@@ -108,7 +106,7 @@ class GeneratedExerciseDraftRepository {
       'generated_exercise_drafts',
       {
         column: status,
-        'coach_note': note,
+        reviewType == 'scientific' ? 'scientific_review_note' : 'coach_note': note,
         'updated_at': DateTime.now().toIso8601String(),
       },
       where: 'id = ?',

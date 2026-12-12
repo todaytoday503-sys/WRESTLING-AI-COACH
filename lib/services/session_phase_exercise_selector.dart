@@ -33,17 +33,32 @@ class SessionPhaseExerciseSelector {
           .compareTo(b['catalog_key'].toString()));
   }
 
-  static List<Map<String, Object?>> selectWarmup(
+  static List<Map<String, Object?>> selectWarmupMobility(
     List<Map<String, Object?>> eligibleExercises, {
     required int sessionNumber,
   }) {
     final mobility = _available(eligibleExercises, _warmupMobilityKeys);
+    if (mobility.isEmpty) return const [];
+    return [mobility[sessionNumber % mobility.length]];
+  }
+
+  static List<Map<String, Object?>> selectWarmupWrestlingMovement(
+    List<Map<String, Object?>> eligibleExercises, {
+    required int sessionNumber,
+  }) {
     final wrestling = _available(eligibleExercises, _warmupWrestlingKeys);
+    if (wrestling.isEmpty) return const [];
+    return [wrestling[sessionNumber % wrestling.length]];
+  }
+
+  static List<Map<String, Object?>> selectWarmup(
+    List<Map<String, Object?>> eligibleExercises, {
+    required int sessionNumber,
+  }) {
+    final mobility = selectWarmupMobility(eligibleExercises, sessionNumber: sessionNumber);
+    final wrestling = selectWarmupWrestlingMovement(eligibleExercises, sessionNumber: sessionNumber);
     if (mobility.isEmpty || wrestling.isEmpty) return const [];
-    return [
-      mobility[sessionNumber % mobility.length],
-      wrestling[sessionNumber % wrestling.length],
-    ];
+    return [...mobility, ...wrestling];
   }
 
   static List<Map<String, Object?>> selectCooldown(

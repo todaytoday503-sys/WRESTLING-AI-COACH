@@ -45,6 +45,12 @@ class ExerciseExecutionTaskClassifier {
     'WAC-EX-121', // adapt throw direction to partner resistance
   };
 
+  // This task is a short, constrained situational bout to a point, not merely
+  // a decision drill. Keep the mapping explicit rather than inferring from words.
+  static const Set<String> _situationalLiveBouts = {
+    'WAC-EX-242',
+  };
+
   static String? classify(Map<String, Object?> exercise) {
     final section = (exercise['section'] ?? '').toString().trim();
     if (section.contains('إحم') || section.contains('تهد')) return null;
@@ -59,6 +65,7 @@ class ExerciseExecutionTaskClassifier {
       return null;
     }
     if (category == 'تدريبات تكتيكية') {
+      if (_situationalLiveBouts.contains(catalogKey)) return 'live_wrestling';
       final name = (exercise['exercise_name'] ?? '').toString();
       final situation = (exercise['wrestling_situation'] ?? '').toString();
       final liveBout = RegExp(

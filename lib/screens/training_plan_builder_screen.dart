@@ -1080,6 +1080,11 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                           drafts = await GeneratedExerciseDraftRepository.instance.getDrafts(
                             ageGroup: _ageGroup, wrestlingStyle: _style);
                           refresh(() {});
+                          if (context.mounted && drafts.any((item) => item['id'] == id && item['catalog_exercise_id'] is int)) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('اجتاز التدريب المراجعتين وأُضيف إلى مكتبة التدريبات بمعرّف جديد. الجرعة ما زالت غير مثبتة ما لم يُربط بروتوكول جرعة مستقل.')),
+                            );
+                          }
                         } catch (error) {
                           if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
@@ -1104,6 +1109,9 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                         Text('${row['age_group']} • ${row['wrestling_style']} • مستوى ${row['experience_level']}'),
                         Text('مراجعة ملاءمة المهمة والسلامة: ${statusText(scientific)} | اعتماد المدرب: ${statusText(coach)}',
                           style: const TextStyle(fontSize: 12, color: Colors.blueGrey)),
+                        if (row['catalog_exercise_id'] is int)
+                          Text('أُضيف إلى المكتبة — معرّف التدريب: ${row['catalog_exercise_id']}',
+                            style: const TextStyle(fontSize: 12, color: Colors.green)),
                         if ((row['scientific_reviewer_name']?.toString().isNotEmpty ?? false))
                           Text('المراجع العلمي: ${row['scientific_reviewer_name']} • ${row['scientific_reviewed_at'] ?? ''}',
                             style: const TextStyle(fontSize: 11)),
@@ -1115,19 +1123,19 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                           spacing: 6,
                           children: [
                             TextButton(
-                              onPressed: () => collectReview('scientific', 'approved'),
+                              onPressed: row['catalog_exercise_id'] is int ? null : () => collectReview('scientific', 'approved'),
                               child: const Text('مراجعة ملاءمة وسلامة'),
                             ),
                             TextButton(
-                              onPressed: () => collectReview('scientific', 'rejected'),
+                              onPressed: row['catalog_exercise_id'] is int ? null : () => collectReview('scientific', 'rejected'),
                               child: const Text('رفض المراجعة العلمية'),
                             ),
                             TextButton(
-                              onPressed: () => collectReview('coach', 'approved'),
+                              onPressed: row['catalog_exercise_id'] is int ? null : () => collectReview('coach', 'approved'),
                               child: const Text('اعتماد المدرب'),
                             ),
                             TextButton(
-                              onPressed: () => collectReview('coach', 'rejected'),
+                              onPressed: row['catalog_exercise_id'] is int ? null : () => collectReview('coach', 'rejected'),
                               child: const Text('رفض المدرب'),
                             ),
                           ],

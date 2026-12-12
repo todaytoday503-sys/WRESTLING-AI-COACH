@@ -135,7 +135,15 @@ class _ExercisePopulationReviewScreenState
           reviewStatus: status,
           reviewerName: reviewer.text,
           sourceId: sourceId ?? '',
-          sourcePage: RegExp(r'^\\d+(?:[-–]\\d+)?
+          sourcePage: RegExp(r'^\\d+(?:[-–]\\d+)?$').hasMatch(locator.text.trim())
+              ? locator.text.trim()
+              : (locator.text.trim().startsWith('ص ')
+                  ? locator.text.trim().substring(2)
+                  : null),
+          sourceSection: RegExp(r'^\\d+(?:[-–]\\d+)?$').hasMatch(locator.text.trim()) ||
+                  locator.text.trim().startsWith('ص ')
+              ? null
+              : locator.text.trim(),
           notes: notes.text,
         );
         _message('تم حفظ نتيجة المراجعة العلمية وتسجيلها في السجل.');

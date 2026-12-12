@@ -52,6 +52,7 @@ class AppDatabase {
     await ensureReferenceCatalogEntries();
     await ensureLoadRegulationReferenceEntries();
     await ensureWrestlingExerciseSeed();
+    await ensureGrecoCurriculumExerciseSuitabilityV1();
     await ensureYouthResistanceInferenceBatchV1();
     await ensureYouthTrunkAndCarryInferenceBatchV1();
     await ensureYouthPowerSpeedMobilitySuitabilityV1();
@@ -2955,6 +2956,79 @@ class AppDatabase {
     return inserted;
   }
 
+
+  /// Registers the USA Wrestling Level 2 Greco-Roman curriculum source and
+  /// creates pending age-suitability review records for the ten additive drills.
+  /// These records cannot enter automatic generation until BOTH reviews approve.
+  Future<int> ensureGrecoCurriculumExerciseSuitabilityV1() async {
+    final db = await database;
+    const sourceId = 'usawrestling:greco-level2-practice-plans';
+    final now = DateTime.now().toIso8601String();
+    await db.insert('exercise_evidence_sources', {
+      'source_id': sourceId,
+      'title': 'USA Wrestling Core Curriculum: Level 2 Greco-Roman — Practice Plans',
+      'authors': 'USA Wrestling',
+      'year': null,
+      'journal': null,
+      'volume_issue_pages': '19-page practice-plan extract; six-week curriculum',
+      'doi': null,
+      'url': null,
+      'source_type': 'official_coaching_curriculum',
+      'peer_reviewed': 0,
+      'quality_assessment': 'Official coaching curriculum, not a peer-reviewed intervention study. The supplied extract does not identify publication year, participant age, sex, or a tested population. Practice-segment times must not be interpreted as validated single-exercise doses.',
+      'metadata_json': '{"document":"greco2-PracticePlan.pdf","weeks":6,"sessions_per_week":3,"age":"not_reported","sex":"not_reported"}',
+      'created_at': now,
+      'updated_at': now,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    const drills = <Map<String, String>>[
+      {'key':'WAC-EX-233','pages':'8-9'},
+      {'key':'WAC-EX-234','pages':'14-15'},
+      {'key':'WAC-EX-235','pages':'15-17'},
+      {'key':'WAC-EX-236','pages':'17,19'},
+      {'key':'WAC-EX-237','pages':'11,19'},
+      {'key':'WAC-EX-238','pages':'15'},
+      {'key':'WAC-EX-239','pages':'12-13'},
+      {'key':'WAC-EX-240','pages':'13-14'},
+      {'key':'WAC-EX-241','pages':'18-19'},
+      {'key':'WAC-EX-242','pages':'9'},
+    ];
+    var inserted = 0;
+    await db.transaction((txn) async {
+      for (final drill in drills) {
+        final exercises = await txn.query('exercise_library', columns: ['id'],
+          where: 'catalog_key = ?', whereArgs: [drill['key']], limit: 1);
+        if (exercises.isEmpty) continue;
+        final exerciseId = exercises.single['id'] as int;
+        for (final age in const ['براعم', 'ناشئين']) {
+          final key = 'greco_level2:' + drill['key']! + ':' + age + ':suitability:v1';
+          final existing = await txn.query('exercise_population_suitability',
+            columns: ['id'], where: 'suitability_key = ?', whereArgs: [key], limit: 1);
+          if (existing.isNotEmpty) continue;
+          await txn.insert('exercise_population_suitability', {
+            'suitability_key': key,
+            'exercise_id': exerciseId,
+            'age_group': age,
+            'suitability_status': 'مناسب بشروط',
+            'training_level_guidance': 'العمر ومستوى الخبرة غير محددين في الدليل؛ يحدد المستوى بعد مراجعة العمر البيولوجي والخبرة وإتقان المهارة.',
+            'prerequisites': 'مراجعة علمية وقرار مدرب إلزاميان قبل التوليد الآلي؛ إشراف مدرب مصارعة رومانية؛ التحقق من النضج والخبرة والألم والإصابات؛ الالتزام باشتراطات السلامة الخاصة بالتدريب.',
+            'regression_guidance': 'تبسيط المهمة، خفض المقاومة، إبطاء الإشارة، أو أداء الجزء التمهيدي دون شريك/على دمية وفق نوع التدريب.',
+            'progression_guidance': 'لا تدرج قبل اكتمال المراجعتين؛ بعد الاعتماد تزداد واقعية الموقف أو سرعة الإشارة تدريجيًا مع ثبات التقنية.',
+            'rationale': 'المصدر دليل منهجي روماني يورد هذا النوع من المهارات؛ لا يحدد الفئة العمرية أو الجنس ولا يقدم جرعة مفردة. لذلك لا تُستنتج الملاءمة من اسم المستوى وحده.',
+            'evidence_basis': 'curriculum_pending_review',
+            'source_id': sourceId,
+            'source_page': drill['pages'],
+            'source_section': 'USA Wrestling Core Curriculum — Level 2 Greco-Roman practice plan',
+            'review_status': 'pending_scientific_review',
+            'coach_approval_status': 'pending_coach_review',
+            'created_at': now,
+            'updated_at': now,
+          }, conflictAlgorithm: ConflictAlgorithm.ignore);
+          inserted++;
+        }
+      }
+    });
+    return inserted;
+  }
   /// Migrates the already-reviewed Wrestling+ evidence labels into the normalized
   /// source/dose registry. It links only existing catalog keys and never changes
   /// exercise rows or coach-entered dose fields.

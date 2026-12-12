@@ -6598,6 +6598,101 @@ class AppDatabase {
     });
   }
 
+  /// Stores measured execution outcomes for a technical, tactical, or live-wrestling task.
+  /// These are observed values, not generated repetitions or assumed performance.
+  Future<int> saveTaskExecutionRecord({
+    required int sessionId,
+    required int sessionExerciseId,
+    required int athleteId,
+    required String taskType,
+    int? attemptsPlanned,
+    int? attemptsCompleted,
+    int? successfulAttempts,
+    double? qualityScore,
+    int? decisionOpportunities,
+    int? appropriateDecisions,
+    int? successfulActions,
+    String? partnerResistance,
+    String? taskVariability,
+    String? constraintsJson,
+    String? feedbackFrequency,
+    int? liveBoutDurationSeconds,
+    int? liveBoutCount,
+    int? liveBoutRecoverySeconds,
+    String? qualityCriteriaJson,
+    String? progressionCriteria,
+    String? regressionCriteria,
+    String? coachNotes,
+  }) async {
+    const taskTypes = {'technical_skill', 'tactical_scenario', 'live_wrestling'};
+    if (!taskTypes.contains(taskType)) throw ArgumentError('نوع المهمة غير صحيح');
+    for (final value in [attemptsPlanned, attemptsCompleted, successfulAttempts,
+      decisionOpportunities, appropriateDecisions, successfulActions,
+      liveBoutDurationSeconds, liveBoutCount, liveBoutRecoverySeconds]) {
+      if (value != null && value < 0) throw ArgumentError('لا تقبل القياسات أرقامًا سالبة');
+    }
+    if (qualityScore != null && (!qualityScore.isFinite || qualityScore < 0 || qualityScore > 10)) {
+      throw ArgumentError('درجة الجودة يجب أن تكون بين 0 و10');
+    }
+    if (attemptsCompleted != null && attemptsPlanned != null && attemptsCompleted > attemptsPlanned) {
+      throw ArgumentError('المحاولات المكتملة لا تتجاوز المخطط لها');
+    }
+    if (successfulAttempts != null && attemptsCompleted != null && successfulAttempts > attemptsCompleted) {
+      throw ArgumentError('المحاولات الناجحة لا تتجاوز المكتملة');
+    }
+    if (appropriateDecisions != null && decisionOpportunities != null && appropriateDecisions > decisionOpportunities) {
+      throw ArgumentError('القرارات المناسبة لا تتجاوز فرص القرار');
+    }
+    final db = await database;
+    final now = DateTime.now().toIso8601String();
+    return db.transaction((txn) async {
+      final rows = await txn.rawQuery('''
+        SELECT s.completed AS completed,
+          EXISTS(SELECT 1 FROM session_exercises se
+            WHERE se.id = ? AND se.session_id = s.id) AS exercise_belongs,
+          EXISTS(SELECT 1 FROM training_program_athletes pa
+            WHERE pa.program_id = s.program_id AND pa.athlete_id = ?) AS athlete_is_rostered
+        FROM training_sessions s WHERE s.id = ? LIMIT 1
+      ''', [sessionExerciseId, athleteId, sessionId]);
+      if (rows.isEmpty || (rows.first['exercise_belongs'] as int? ?? 0) != 1) {
+        throw StateError('التدريب غير مرتبط بهذه الوحدة');
+      }
+      if ((rows.first['completed'] as int? ?? 0) != 1) {
+        throw StateError('سجل الوحدة كمكتملة بعد التنفيذ أولًا');
+      }
+      if ((rows.first['athlete_is_rostered'] as int? ?? 0) != 1) {
+        throw StateError('المصارع غير مرتبط بالبرنامج');
+      }
+      return txn.insert('session_task_execution_records', {
+        'session_id': sessionId, 'session_exercise_id': sessionExerciseId,
+        'athlete_id': athleteId, 'task_type': taskType,
+        'attempts_planned': attemptsPlanned, 'attempts_completed': attemptsCompleted,
+        'successful_attempts': successfulAttempts, 'quality_score': qualityScore,
+        'decision_opportunities': decisionOpportunities,
+        'appropriate_decisions': appropriateDecisions, 'successful_actions': successfulActions,
+        'partner_resistance': partnerResistance, 'task_variability': taskVariability,
+        'constraints_json': constraintsJson, 'feedback_frequency': feedbackFrequency,
+        'live_bout_duration_seconds': liveBoutDurationSeconds, 'live_bout_count': liveBoutCount,
+        'live_bout_recovery_seconds': liveBoutRecoverySeconds,
+        'quality_criteria_json': qualityCriteriaJson, 'progression_criteria': progressionCriteria,
+        'regression_criteria': regressionCriteria, 'coach_notes': coachNotes,
+        'recorded_at': now, 'created_at': now,
+      });
+    });
+  }
+
+  Future<List<Map<String, Object?>>> getSessionTaskExecutionRecords(int sessionId) async {
+    return (await database).rawQuery('''
+      SELECT r.*, a.name AS athlete_name, el.exercise_name
+      FROM session_task_execution_records r
+      JOIN athletes a ON a.id = r.athlete_id
+      JOIN session_exercises se ON se.id = r.session_exercise_id
+      JOIN exercise_library el ON el.id = se.exercise_id
+      WHERE r.session_id = ?
+      ORDER BY r.recorded_at DESC, a.name COLLATE NOCASE
+    ''', [sessionId]);
+  }
+
   /// Returns the recorded RPE and internal load for every athlete in one unit.
   Future<List<Map<String, Object?>>> getSessionTrainingLoads(int sessionId) async {
     return (await database).rawQuery('''

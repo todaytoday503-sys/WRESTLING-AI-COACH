@@ -44,6 +44,43 @@ class GeneratedExerciseDraftRepository {
         FOREIGN KEY(session_id) REFERENCES training_sessions(id) ON DELETE CASCADE
       )
     ''');
+    final columns = await db.rawQuery("PRAGMA table_info(generated_exercise_drafts)");
+    final existing = columns.map((row) => row['name']?.toString()).toSet();
+    const additions = <String, String>{
+      'scientific_reviewer_name': 'TEXT',
+      'scientific_reviewed_at': 'TEXT',
+      'scientific_review_rationale': 'TEXT',
+      'scientific_source_title': 'TEXT',
+      'scientific_source_author': 'TEXT',
+      'scientific_source_year': 'INTEGER',
+      'scientific_source_page': 'TEXT',
+      'scientific_source_url': 'TEXT',
+      'coach_reviewer_name': 'TEXT',
+      'coach_reviewed_at': 'TEXT',
+    };
+    for (final entry in additions.entries) {
+      if (!existing.contains(entry.key)) {
+        await db.execute('ALTER TABLE generated_exercise_drafts ADD COLUMN ${entry.key} ${entry.value}');
+      }
+    }
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS generated_exercise_draft_review_history(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        draft_id INTEGER NOT NULL,
+        review_stage TEXT NOT NULL CHECK(review_stage IN ('scientific','coach')),
+        reviewer_name TEXT NOT NULL,
+        previous_status TEXT NOT NULL,
+        new_status TEXT NOT NULL,
+        rationale TEXT NOT NULL,
+        source_title TEXT,
+        source_author TEXT,
+        source_year INTEGER,
+        source_page TEXT,
+        source_url TEXT,
+        reviewed_at TEXT NOT NULL,
+        FOREIGN KEY(draft_id) REFERENCES generated_exercise_drafts(id) ON DELETE CASCADE
+      )
+    ''');
     return db;
   }
 
@@ -171,27 +208,99 @@ class GeneratedExerciseDraftRepository {
     required int id,
     required String reviewType,
     required String status,
-    String? note,
+    required String reviewerName,
+    required String rationale,
+    String? sourceTitle,
+    String? sourceAuthor,
+    int? sourceYear,
+    String? sourcePage,
+    String? sourceUrl,
   }) async {
     const statuses = {'pending', 'approved', 'rejected'};
     if (!statuses.contains(status)) {
       throw ArgumentError('حالة المراجعة غير صالحة.');
     }
-    final column = switch (reviewType) {
+    final cleanReviewer = reviewerName.trim();
+    final cleanRationale = rationale.trim();
+    if (cleanReviewer.isEmpty || cleanRationale.isEmpty) {
+      throw ArgumentError('اسم المراجع ومبرر القرار إلزاميان.');
+    }
+    if (reviewType == 'scientific' &&
+        status == 'approved' &&
+        (sourceTitle == null || sourceTitle.trim().isEmpty ||
+         sourcePage == null || sourcePage.trim().isEmpty)) {
+      throw ArgumentError('اعتماد ملاءمة المهمة والسلامة يتطلب عنوان مرجع وموضعًا محددًا (صفحة/قسم).');
+    }
+    final statusColumn = switch (reviewType) {
       'scientific' => 'scientific_review_status',
       'coach' => 'coach_approval_status',
       _ => throw ArgumentError('نوع المراجعة غير صالح.'),
     };
     final db = await _database();
-    await db.update(
+    final current = await db.query(
       'generated_exercise_drafts',
-      {
-        column: status,
-        reviewType == 'scientific' ? 'scientific_review_note' : 'coach_note': note,
-        'updated_at': DateTime.now().toIso8601String(),
-      },
+      columns: [statusColumn],
       where: 'id = ?',
       whereArgs: [id],
+      limit: 1,
+    );
+    if (current.isEmpty) throw StateError('المسودة غير موجودة.');
+    final previousStatus = current.single[statusColumn]?.toString() ?? 'pending';
+    final now = DateTime.now().toIso8601String();
+    final values = <String, Object?>{
+      statusColumn: status,
+      'updated_at': now,
+    };
+    if (reviewType == 'scientific') {
+      values.addAll({
+        'scientific_review_note': cleanRationale,
+        'scientific_reviewer_name': cleanReviewer,
+        'scientific_reviewed_at': now,
+        'scientific_review_rationale': cleanRationale,
+        'scientific_source_title': sourceTitle?.trim(),
+        'scientific_source_author': sourceAuthor?.trim(),
+        'scientific_source_year': sourceYear,
+        'scientific_source_page': sourcePage?.trim(),
+        'scientific_source_url': sourceUrl?.trim(),
+      });
+    } else {
+      values.addAll({
+        'coach_note': cleanRationale,
+        'coach_reviewer_name': cleanReviewer,
+        'coach_reviewed_at': now,
+      });
+    }
+    await db.transaction((txn) async {
+      await txn.update(
+        'generated_exercise_drafts',
+        values,
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      await txn.insert('generated_exercise_draft_review_history', {
+        'draft_id': id,
+        'review_stage': reviewType,
+        'reviewer_name': cleanReviewer,
+        'previous_status': previousStatus,
+        'new_status': status,
+        'rationale': cleanRationale,
+        'source_title': reviewType == 'scientific' ? sourceTitle?.trim() : null,
+        'source_author': reviewType == 'scientific' ? sourceAuthor?.trim() : null,
+        'source_year': reviewType == 'scientific' ? sourceYear : null,
+        'source_page': reviewType == 'scientific' ? sourcePage?.trim() : null,
+        'source_url': reviewType == 'scientific' ? sourceUrl?.trim() : null,
+        'reviewed_at': now,
+      });
+    });
+  }
+
+  Future<List<Map<String, Object?>>> getReviewHistory(int draftId) async {
+    final db = await _database();
+    return db.query(
+      'generated_exercise_draft_review_history',
+      where: 'draft_id = ?',
+      whereArgs: [draftId],
+      orderBy: 'reviewed_at DESC, id DESC',
     );
   }
 }

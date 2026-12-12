@@ -95,4 +95,43 @@ void main() {
     expect(result.warnings.join(' '), contains('البراعم'));
     expect(result.exercise?['evidence_class'], 'experimental_proposed');
   });
+
+  test('missing selection generates a draft in the exact requested category', () {
+    final result = GeneratedExerciseProposalEngine.generateForMissingSelection(
+      category: 'تدريبات تكتيكية',
+      purpose: 'التحول من الدفاع إلى الهجوم',
+      targetCapacity: 'سرعة اتخاذ القرار',
+      objective: 'تحسين الاستجابة التكتيكية',
+      ageGroup: 'ناشئين',
+      experienceLevel: 'متوسط',
+      wrestlingStyle: 'حرة',
+      allocatedSeconds: 60,
+    );
+
+    expect(result.status, 'generated_draft');
+    expect(result.exercise?['category'], 'تدريبات تكتيكية');
+    expect(result.exercise?['target_capacities'], 'سرعة اتخاذ القرار');
+    expect(result.exercise?['generation_origin'], 'ai_generated_draft');
+    expect(result.exercise?['catalog_status'], 'draft_not_in_catalog');
+    expect(result.exercise?['dose_basis'], 'not_established');
+    expect(result.warnings.join(' '), contains('لا يتوفر شريك'));
+  });
+
+  test('missing category proposal respects youth safeguards for advanced experience', () {
+    final result = GeneratedExerciseProposalEngine.generateForMissingSelection(
+      category: 'مهارات فنية',
+      purpose: 'تطوير الحركة الفنية',
+      targetCapacity: 'التحكم الحركي',
+      objective: 'تنمية الأداء الفني',
+      ageGroup: 'براعم',
+      experienceLevel: 'متقدم',
+      wrestlingStyle: 'رومانية',
+      allocatedSeconds: 45,
+    );
+
+    expect(result.status, 'generated_draft');
+    expect(result.warnings.join(' '), contains('البراعم'));
+    expect(result.exercise?['evidence_class'], 'experimental_proposed');
+  });
+
 }

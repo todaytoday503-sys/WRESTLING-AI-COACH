@@ -122,7 +122,25 @@ void main() {
       catalogId,
     );
     await approveScientific(fullyApprovedId);
+    await expectLater(
+      repository.updateReview(
+        id: fullyApprovedId,
+        reviewType: 'coach',
+        status: 'rejected',
+        reviewerName: 'مدرب الاختبار',
+        rationale: 'محاولة سحب الاعتماد بعد الإضافة.',
+      ),
+      throwsStateError,
+    );
     expect(await generatedCatalogCount(), 1);
+    final stillApproved = await db.query(
+      'exercise_library',
+      columns: ['review_status'],
+      where: 'id = ?',
+      whereArgs: [catalogId],
+      limit: 1,
+    );
+    expect(stillApproved.single['review_status'], 'approved');
 
     // Saving the same generated request must return its existing draft.
     expect(

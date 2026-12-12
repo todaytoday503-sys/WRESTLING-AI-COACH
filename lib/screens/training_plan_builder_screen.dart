@@ -1600,7 +1600,10 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             final candidates = categoryCandidates;
             final priorityCandidates = candidates.where((exercise) =>
               _exerciseMatchesTargets(exercise, selectedDevelopmentTargets)).toList();
-            final rawPool = priorityCandidates.isNotEmpty ? priorityCandidates : candidates;
+            // If the coach selected explicit targets, do not silently use a
+            // same-category exercise that does not address any selected target.
+            final rawPool = selectedDevelopmentTargets.isNotEmpty
+                ? priorityCandidates : candidates;
             final candidatePool = WrestlingExerciseSelectionEngine.rankCandidates(
               rawPool,
               intensity: unitIntensity,
@@ -1675,6 +1678,9 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                     [...proposal.missingInformation, ...proposal.warnings].join('؛ '));
               }
             }
+          }
+          if (chosen.isEmpty && generatedMissingDrafts.isNotEmpty) {
+            throw StateError('لم توجد تدريبات معتمدة تطابق الاختيارات المحددة. أنشأ النظام مسودات متوافقة وحفظها للمراجعة: ' + generatedMissingDrafts.join('؛ ') + '. افتح «عرض ومراجعة مسودات التدريبات المولّدة»، ثم أعد إنشاء البرنامج بعد المراجعة والاعتماد. لم يُدرج تدريب غير معتمد في وحدة قابلة للتنفيذ.');
           }
           final missingIndividualTargets = <String>[];
           for (final entry in individualDevelopmentTargets.entries) {

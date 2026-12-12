@@ -21,7 +21,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach_hybrid.db');
     _database = await openDatabase(
       dbPath,
-      version: 47,
+      version: 48,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -43,6 +43,7 @@ class AppDatabase {
         await _ensureApprovalSnapshotColumns(db);
         await _ensureApprovalHistoryTable(db);
         await _ensurePopulationSuitabilityReviewColumns(db);
+        await _ensureSessionTaskExecutionColumns(db);
       },
     );
 
@@ -559,6 +560,13 @@ class AppDatabase {
         live_bout_duration_seconds INTEGER CHECK(live_bout_duration_seconds IS NULL OR live_bout_duration_seconds >= 0),
         live_bout_count INTEGER CHECK(live_bout_count IS NULL OR live_bout_count >= 0),
         live_bout_recovery_seconds INTEGER CHECK(live_bout_recovery_seconds IS NULL OR live_bout_recovery_seconds >= 0),
+        task_openness TEXT,
+        cue_source TEXT,
+        response_latency_ms INTEGER CHECK(response_latency_ms IS NULL OR response_latency_ms >= 0),
+        bout_type TEXT,
+        partner_compatibility TEXT,
+        competitive_pressure_rating INTEGER CHECK(competitive_pressure_rating IS NULL OR competitive_pressure_rating BETWEEN 1 AND 5),
+        tactical_objective TEXT,
         quality_criteria_json TEXT,
         progression_criteria TEXT,
         regression_criteria TEXT,
@@ -1070,6 +1078,26 @@ class AppDatabase {
       'updated_at': DateTime.now().toIso8601String(),
     }, where: 'id = ?', whereArgs: [id]);
     if (count == 0) throw ArgumentError('اقتراح الربط غير موجود');
+  }
+
+  Future<void> _ensureSessionTaskExecutionColumns(DatabaseExecutor db) async {
+    final rows = await db.rawQuery('PRAGMA table_info(session_task_execution_records)');
+    if (rows.isEmpty) return;
+    final columns = rows.map((row) => row['name'] as String).toSet();
+    const additions = <String, String>{
+      'task_openness': 'TEXT',
+      'cue_source': 'TEXT',
+      'response_latency_ms': 'INTEGER',
+      'bout_type': 'TEXT',
+      'partner_compatibility': 'TEXT',
+      'competitive_pressure_rating': 'INTEGER',
+      'tactical_objective': 'TEXT',
+    };
+    for (final entry in additions.entries) {
+      if (!columns.contains(entry.key)) {
+        await db.execute('ALTER TABLE session_task_execution_records ADD COLUMN ${entry.key} ${entry.value}');
+      }
+    }
   }
 
   Future<void> _ensurePopulationSuitabilityReviewColumns(DatabaseExecutor db) async {
@@ -6693,6 +6721,13 @@ class AppDatabase {
     int? liveBoutDurationSeconds,
     int? liveBoutCount,
     int? liveBoutRecoverySeconds,
+    String? taskOpenness,
+    String? cueSource,
+    int? responseLatencyMs,
+    String? boutType,
+    String? partnerCompatibility,
+    int? competitivePressureRating,
+    String? tacticalObjective,
     String? qualityCriteriaJson,
     String? progressionCriteria,
     String? regressionCriteria,
@@ -6702,8 +6737,13 @@ class AppDatabase {
     if (!taskTypes.contains(taskType)) throw ArgumentError('نوع المهمة غير صحيح');
     for (final value in [attemptsPlanned, attemptsCompleted, successfulAttempts,
       decisionOpportunities, appropriateDecisions, successfulActions,
-      liveBoutDurationSeconds, liveBoutCount, liveBoutRecoverySeconds]) {
+      liveBoutDurationSeconds, liveBoutCount, liveBoutRecoverySeconds,
+      responseLatencyMs]) {
       if (value != null && value < 0) throw ArgumentError('لا تقبل القياسات أرقامًا سالبة');
+    }
+    if (competitivePressureRating != null &&
+        (competitivePressureRating < 1 || competitivePressureRating > 5)) {
+      throw ArgumentError('تقدير الضغط التنافسي يجب أن يكون من 1 إلى 5');
     }
     if (qualityScore != null && (!qualityScore.isFinite || qualityScore < 0 || qualityScore > 10)) {
       throw ArgumentError('درجة الجودة يجب أن تكون بين 0 و10');
@@ -6751,6 +6791,11 @@ class AppDatabase {
         'constraints_json': constraintsJson, 'feedback_frequency': feedbackFrequency,
         'live_bout_duration_seconds': liveBoutDurationSeconds, 'live_bout_count': liveBoutCount,
         'live_bout_recovery_seconds': liveBoutRecoverySeconds,
+        'task_openness': taskOpenness, 'cue_source': cueSource,
+        'response_latency_ms': responseLatencyMs, 'bout_type': boutType,
+        'partner_compatibility': partnerCompatibility,
+        'competitive_pressure_rating': competitivePressureRating,
+        'tactical_objective': tacticalObjective,
         'quality_criteria_json': qualityCriteriaJson, 'progression_criteria': progressionCriteria,
         'regression_criteria': regressionCriteria, 'coach_notes': coachNotes,
         'recorded_at': now, 'created_at': now,

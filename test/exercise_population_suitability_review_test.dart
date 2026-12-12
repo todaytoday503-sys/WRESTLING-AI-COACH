@@ -81,6 +81,36 @@ void main() {
       containsAll({'scientific', 'coach'}));
   });
 
+  test('not-recommended suitability remains blocked even after scientific approval', () async {
+    final appDb = AppDatabase.instance;
+    final records = await appDb.getExercisePopulationSuitability();
+    final record = records.firstWhere(
+      (row) => row['suitability_status'] == 'غير موصى به حاليًا',
+    );
+    final sources = await appDb.getExerciseEvidenceSources();
+    final source = sources.firstWhere((row) =>
+      row['title']?.toString().trim().isNotEmpty == true &&
+      row['authors']?.toString().trim().isNotEmpty == true &&
+      row['year'] != null);
+
+    await appDb.reviewExercisePopulationScientifically(
+      suitabilityId: record['id'] as int,
+      reviewStatus: 'scientifically_approved',
+      reviewerName: 'مراجع علمي',
+      sourceId: source['source_id'].toString(),
+      sourcePage: '8',
+    );
+
+    await expectLater(
+      appDb.reviewExercisePopulationByCoach(
+        suitabilityId: record['id'] as int,
+        approvalStatus: 'coach_approved',
+        coachName: 'مدرب الاختبار',
+      ),
+      throwsA(isA<StateError>()),
+    );
+  });
+
   test('population suitability cannot be coach-approved when scientific review rejects it', () async {
     final appDb = AppDatabase.instance;
     final records = await appDb.getExercisePopulationSuitability();

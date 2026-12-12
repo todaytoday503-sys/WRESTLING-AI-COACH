@@ -2,6 +2,7 @@ import 'dart:convert';
 import '../services/exercise_population_adaptation_engine.dart';
 
 import 'package:flutter/material.dart';
+import '../services/generated_exercise_draft_repository.dart';
 import '../models/athlete.dart';
 import '../services/individual_exercise_dose_planner.dart';
 import '../database/app_database.dart';
@@ -263,6 +264,76 @@ class _TrainingScreenState extends State<TrainingScreen> {
     }
     objective.dispose(); minutes.dispose(); warmup.dispose(); main.dispose(); cooldown.dispose(); notes.dispose();
     warmupMinutes.dispose(); mainMinutes.dispose(); cooldownMinutes.dispose(); targetRpe.dispose();
+  }
+
+
+  Future<void> _addGeneratedDraftToSession(Map<String, Object?> unit) async {
+    final drafts = await GeneratedExerciseDraftRepository.instance.getApprovedDrafts();
+    if (drafts.isEmpty) {
+      _message('لا توجد مسودات اجتازت مراجعة ملاءمة المهمة واعتماد المدرب معًا. راجع المسودات أولًا من شاشة بناء البرنامج.');
+      return;
+    }
+    int? selected = drafts.first['id'] as int?;
+    String section = 'الجزء الرئيسي';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, refresh) => AlertDialog(
+          title: const Text('إضافة تدريب مولّد ومراجع إلى الوحدة'),
+          content: SizedBox(
+            width: 480,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<int>(
+                  value: selected,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'التدريب المولّد'),
+                  items: drafts.map((draft) => DropdownMenuItem<int>(
+                    value: draft['id'] as int,
+                    child: Text(draft['name']?.toString() ?? 'تدريب مولّد', overflow: TextOverflow.ellipsis),
+                  )).toList(),
+                  onChanged: (v) => refresh(() => selected = v),
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  value: section,
+                  decoration: const InputDecoration(labelText: 'جزء الوحدة'),
+                  items: const ['الإحماء','الجزء الرئيسي','التهدئة']
+                    .map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+                  onChanged: (v) => refresh(() => section = v ?? section),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'لا يُسمح بالربط إلا بعد مراجعة المهمة/السلامة واعتماد المدرب. هذا الربط لا يعني اعتماد الجرعة؛ الجرعة تظل غير محددة حتى تقنينها بصورة مستقلة.',
+                  style: TextStyle(fontSize: 12, color: Colors.deepOrange),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+            FilledButton(
+              onPressed: selected == null ? null : () => Navigator.pop(ctx, true),
+              child: const Text('ربط بالوحدة'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok == true && selected != null) {
+      try {
+        await GeneratedExerciseDraftRepository.instance.attachApprovedDraft(
+          draftId: selected!,
+          sessionId: unit['id'] as int,
+          section: section,
+        );
+        if (mounted) setState(_load);
+        _message('تم ربط التدريب المولّد بالوحدة. راجع جرعته غير المقننة قبل التنفيذ.');
+      } catch (error) {
+        _message('تعذر ربط التدريب: $error');
+      }
+    }
   }
 
   Future<void> _addExerciseToSession(Map<String,Object?> unit) async {
@@ -1777,7 +1848,44 @@ class _TrainingScreenState extends State<TrainingScreen> {
                     }),
                       ],
                     ),
-                    Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()=>_addExerciseToSession(u),icon:const Icon(Icons.add),label:const Text('إضافة تدريب من مكتبة التدريبات'))),
+                    FutureBuilder<List<Map<String, Object?>>>(
+                      future: GeneratedExerciseDraftRepository.instance.getSessionDraftLinks(u['id'] as int),
+                      builder: (context, snapshot) {
+                        final generated = snapshot.data ?? <Map<String, Object?>>[];
+                        if (generated.isEmpty) return const SizedBox.shrink();
+                        return ExpansionTile(
+                          title: Text('التدريبات المولّدة المرتبطة (${generated.length})'),
+                          subtitle: const Text('مسودات اجتازت مراجعة المهمة واعتماد المدرب؛ الجرعات ليست معتمدة تلقائيًا.'),
+                          children: generated.map((draft) {
+                            final exercise = draft['exercise'] as Map<String, Object?>? ?? {};
+                            return ListTile(
+                              title: Text(draft['name']?.toString() ?? 'تدريب مولّد'),
+                              subtitle: Text(
+                                '${draft['section']} • ${exercise['target_capacities'] ?? 'هدف غير محدد'}\\n'
+                                '${exercise['task_description'] ?? ''}\\n'
+                                'الجرعة: غير مقننة — ${exercise['dose_note'] ?? 'تحتاج مراجعة مستقلة'}',
+                              ),
+                              isThreeLine: true,
+                              trailing: IconButton(
+                                tooltip: 'إزالة من الوحدة',
+                                icon: const Icon(Icons.remove_circle_outline),
+                                onPressed: () async {
+                                  await GeneratedExerciseDraftRepository.instance.removeSessionDraftLink(draft['link_id'] as int);
+                                  if (mounted) setState(_load);
+                                },
+                              ),
+                            );
+                          }).toList(),
+                        );
+                      },
+                    ),
+                    Align(alignment:Alignment.centerRight,child:Wrap(
+                      spacing: 8,
+                      children: [
+                        TextButton.icon(onPressed:()=>_addExerciseToSession(u),icon:const Icon(Icons.add),label:const Text('إضافة تدريب من المكتبة')),
+                        TextButton.icon(onPressed:()=>_addGeneratedDraftToSession(u),icon:const Icon(Icons.auto_awesome),label:const Text('إضافة تدريب مولّد مراجع')),
+                      ],
+                    )),
                   ]));
                 }),
                 Padding(

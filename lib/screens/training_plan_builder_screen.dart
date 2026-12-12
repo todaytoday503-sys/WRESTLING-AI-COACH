@@ -888,7 +888,36 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           actions: [
             TextButton(onPressed: saving ? null : () => Navigator.pop(dialogContext), child: const Text('إغلاق')),
             OutlinedButton(
-              onPressed: saving ? null : () {
+              onPressed: saving ? null : () async {
+                final targetText = target.text.trim().toLowerCase();
+                if (targetText.isNotEmpty) {
+                  final library = await AppDatabase.instance.getExerciseLibrary(approvedOnly: false);
+                  final matches = library.where((exercise) {
+                    final categoryMatches = exercise['category']?.toString() == category;
+                    final style = exercise['wrestling_style']?.toString() ?? 'كلاهما';
+                    final styleMatches = style == 'كلاهما' || style == 'حرة ورومانية' || style == _style;
+                    final age = exercise['age_group']?.toString() ?? 'براعم وناشئون';
+                    final ageMatches = age == 'براعم وناشئون' || age == _ageGroup;
+                    final searchable = [
+                      exercise['exercise_name'], exercise['target_capacities'],
+                      exercise['description'], exercise['technical_focus'],
+                      exercise['wrestling_situation'],
+                    ].whereType<Object>().join(' ').toLowerCase();
+                    return categoryMatches && styleMatches && ageMatches &&
+                        searchable.contains(targetText);
+                  }).toList();
+                  if (matches.isNotEmpty) {
+                    refresh(() => proposal = GeneratedExerciseProposal(
+                      status: 'library_match_found',
+                      exercise: null,
+                      missingInformation: const [],
+                      warnings: matches.take(5).map((item) =>
+                        'تدريب موجود بالمكتبة: ${item['exercise_name']} — حالة المراجعة: ${item['review_status'] ?? 'غير محددة'}. راجع السجل الموجود بدل إنشاء نسخة مكررة.'
+                      ).toList(),
+                    ));
+                    return;
+                  }
+                }
                 final result = GeneratedExerciseProposalEngine.generate(
                   GeneratedExerciseRequest(
                     name: name.text,
@@ -907,7 +936,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                 );
                 refresh(() => proposal = result);
               },
-              child: const Text('إنشاء / تحديث المسودة'),
+              child: const Text('ابحث في المكتبة ثم أنشئ المسودة عند عدم وجود تطابق'),
             ),
             if (proposal?.isReadyForCoachReview == true)
               FilledButton(

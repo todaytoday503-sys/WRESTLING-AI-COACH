@@ -1595,12 +1595,9 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             final purpose = block['purpose'] ?? '';
             final categoryCandidates = eligibleExercises.where((e) =>
               e['category'] == category && !reservedPhaseIds.contains(e['id'])).toList();
-            // Select a small, rotating group of distinct library exercises for each block.
-            // Target matches are preferred; category fallback prevents an empty unit when
-            // the coach-selected target has no exact library tag.
-            final candidates = categoryCandidates.isNotEmpty
-                ? categoryCandidates
-                : eligibleExercises.where((e) => !reservedPhaseIds.contains(e['id'])).toList();
+            // Never substitute a different category for a coach-selected block.
+            // Missing categories are handled as review-only generated proposals below.
+            final candidates = categoryCandidates;
             final priorityCandidates = candidates.where((exercise) =>
               _exerciseMatchesTargets(exercise, selectedDevelopmentTargets)).toList();
             final rawPool = priorityCandidates.isNotEmpty ? priorityCandidates : candidates;
@@ -1653,6 +1650,32 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           final missingBlocks = unitBlocks.where((block) => !sharedChosen.any((exercise) =>
             exercise['_unit_block_category'] == block['category'] &&
             (exercise['_unit_block_purpose']?.toString() ?? '') == (block['purpose'] ?? ''))).toList();
+          final generatedMissingDrafts = <String>[];
+          if (missingBlocks.isNotEmpty) {
+            final levels = selectedAthletes.map((athlete) => athlete.trainingLevel).toSet();
+            // Mixed groups use the least experienced level, never the most advanced one.
+            final conservativeLevel = levels.contains('مبتدئ') ? 'مبتدئ'
+                : (levels.contains('متوسط') || levels.length > 1 || levels.isEmpty)
+                    ? 'متوسط' : levels.first;
+            for (final block in missingBlocks) {
+              final proposal = GeneratedExerciseProposalEngine.generateForMissingSelection(
+                category: block['category'] ?? '',
+                purpose: block['purpose'] ?? '',
+                targetCapacity: selectedDevelopmentTargets.isEmpty
+                    ? (block['purpose'] ?? objective)
+                    : selectedDevelopmentTargets.join('، '),
+                objective: objective, ageGroup: _ageGroup,
+                experienceLevel: conservativeLevel, wrestlingStyle: _style, allocatedSeconds: 60,
+              );
+              if (proposal.isReadyForCoachReview) {
+                final draftId = await GeneratedExerciseDraftRepository.instance.saveDraft(proposal.exercise!);
+                generatedMissingDrafts.add(proposal.exercise!['name'].toString() + ' (مسودة رقم ' + draftId.toString() + ')');
+              } else {
+                generatedMissingDrafts.add('تعذر توليد مسودة للتصنيف ' + block['category'].toString() + ': ' +
+                    [...proposal.missingInformation, ...proposal.warnings].join('؛ '));
+              }
+            }
+          }
           final missingIndividualTargets = <String>[];
           for (final entry in individualDevelopmentTargets.entries) {
             for (final target in entry.value) {
@@ -1855,7 +1878,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             unitCompatibilityText,
             'مقترحات جرعات التهدئة:\n${phaseDoseSummary(cooldownChosen, 'التهدئة')}',
             if (chosen.isEmpty) 'لم يتوفر تدريب مناسب في المكتبة لهذه الوحدة؛ راجع الأهداف أو أضف تدريبات مناسبة.',
-            if (missingBlocks.isNotEmpty) 'أجزاء لم تجد تدريبًا مطابقًا في المكتبة: ${missingBlocks.map((block) => '${block['category']}${(block['purpose'] ?? '').isNotEmpty ? ' — ${block['purpose']}' : ''}').join('، ')}. يلزم استكمال المكتبة أو اختيار التدريب يدويًا.',
+            if (missingBlocks.isNotEmpty) 'لم يُستخدم تصنيف بديل غير مطابق. أُنشئت مسودات جديدة مطابقة للتصنيفات الناقصة، لكنها غير قابلة للتنفيذ حتى المراجعة العلمية واعتماد المدرب: ${generatedMissingDrafts.join('؛ ')}. افتح مسودات التدريبات المولّدة لمراجعتها.',
             if (chosenPrioritySkills.isNotEmpty) 'ارتباط أولي بأولويات مشتركة في التقييم: ${chosenPrioritySkills.join('، ')}. تحقق من ملاءمة هذا الارتباط قبل الاعتماد.',
             if (individualDevelopmentTargets.isNotEmpty) 'التدريبات الفردية المخصصة في هذه الوحدة تظهر بأسماء المصارعين وأهدافهم؛ راجع التخصيص قبل الاعتماد.',
             if (missingIndividualTargets.isNotEmpty) 'لم يتوفر تدريب مطابق للأهداف الفردية التالية: ${missingIndividualTargets.join('، ')}. لم يُنشأ بديل غير موثق؛ استكمل المكتبة أو اختر تدريبًا يدويًا.',

@@ -1064,6 +1064,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
     final successfulActions = TextEditingController(), boutSeconds = TextEditingController(), boutCount = TextEditingController();
     final recoverySeconds = TextEditingController(), resistance = TextEditingController(), variability = TextEditingController();
     final constraints = TextEditingController(), feedback = TextEditingController(), progression = TextEditingController();
+    final qualityCriteria = TextEditingController();
     final regression = TextEditingController(), notes = TextEditingController();
     final saved = await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(
       title: Text('تسجيل تنفيذ: ' + (exercise['exercise_name']?.toString() ?? 'التدريب')),
@@ -1100,6 +1101,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
           DropdownButtonFormField<String>(value: null, decoration: const InputDecoration(labelText: 'تواتر التغذية الراجعة (اختياري)'),
             items: const ['بعد كل محاولة','متقطعة','عند الحاجة','بعد انتهاء المهمة'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
             onChanged: (v) => feedback.text = v ?? ''),
+          TextField(controller: qualityCriteria, maxLines: 3, decoration: const InputDecoration(labelText: 'معايير جودة الأداء المرصودة (اختياري)', helperText: 'اكتب مؤشرات الملاحظة الفنية أو التكتيكية التي استخدمتها للحكم على جودة التنفيذ.')),
           TextField(controller: progression, maxLines: 2, decoration: const InputDecoration(labelText: 'معيار التقدم (اختياري)')),
           TextField(controller: regression, maxLines: 2, decoration: const InputDecoration(labelText: 'معيار التراجع/التبسيط (اختياري)')),
           TextField(controller: notes, maxLines: 2, decoration: const InputDecoration(labelText: 'ملاحظات المدرب')),
@@ -1145,6 +1147,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
           partnerResistance: resistance.text.trim().isEmpty ? null : resistance.text.trim(),
           taskVariability: variability.text.trim().isEmpty ? null : variability.text.trim(),
           constraintsJson: constraints.text.trim().isEmpty ? null : jsonEncode({'description': constraints.text.trim()}),
+          qualityCriteriaJson: qualityCriteria.text.trim().isEmpty ? null : jsonEncode({'criteria': qualityCriteria.text.trim()}),
           feedbackFrequency: feedback.text.trim().isEmpty ? null : feedback.text.trim(),
           progressionCriteria: progression.text.trim().isEmpty ? null : progression.text.trim(),
           regressionCriteria: regression.text.trim().isEmpty ? null : regression.text.trim(),
@@ -1154,7 +1157,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
       } catch (e) { _message('تعذر حفظ قياسات التنفيذ: ' + e.toString()); }
     }
     for (final c in [planned, completed, successful, quality, opportunities, appropriate, successfulActions,
-      boutSeconds, boutCount, recoverySeconds, resistance, variability, constraints, feedback, progression, regression, notes]) {
+      boutSeconds, boutCount, recoverySeconds, resistance, variability, constraints, feedback, qualityCriteria, progression, regression, notes]) {
       c.dispose();
     }
   }

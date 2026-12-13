@@ -1264,6 +1264,18 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       final populationRows = await db.getExercisePopulationSuitability(
         ageGroup: _effectiveAgeGroup,
       );
+      if (_ageGroup == 'فئة مخصصة') {
+        final selectedAges = selectedForLoad
+            .map((athlete) => _ageAtDate(athlete.birthDate, _start))
+            .whereType<int>()
+            .toList();
+        populationRows.removeWhere((row) {
+          final minAge = (row['age_min'] as num?)?.toDouble();
+          final maxAge = (row['age_max'] as num?)?.toDouble();
+          return minAge == null || maxAge == null ||
+              selectedAges.any((age) => age < minAge || age > maxAge);
+        });
+      }
       final suitabilityByExerciseId = <int, Map<String, Object?>>{
         for (final row in populationRows)
           if (row['exercise_id'] is int) (row['exercise_id'] as int): row,

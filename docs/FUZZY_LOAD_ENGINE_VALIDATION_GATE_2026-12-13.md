@@ -1,18 +1,18 @@
 # Fuzzy Load Engine — Validation Gate (2026-12-13)
 
 ## Purpose
-This note defines the validation gate for the provisional Mamdani fuzzy controller in `lib/services/fuzzy_training_load_engine.dart`. It is an engineering review, not evidence that the current membership functions or rules are physiologically validated for youth wrestlers.
+This note defines the validation gate for the provisional Sugeno fuzzy controller in `lib/services/fuzzy_training_load_engine.dart`. It is an engineering review, not evidence that the current membership functions or rules are physiologically validated for youth wrestlers.
 
 ## Current implementation facts
 - Inputs: session RPE, perceived fatigue, perceived recovery/readiness (each normalized to 0–10), plus an independent pain override.
-- Inference: minimum for rule conjunction, maximum aggregation, centroid defuzzification.
+- Inference: product conjunction and weighted-average (zero-order Sugeno) defuzzification. This replaced the earlier max/centroid aggregation after grid probing exposed non-monotonic recommendation reversals.
 - Rule base: 3 × 3 × 3 = 27 combinations of low/medium/high memberships.
-- Consequents are currently generated from an ordinal burden formula using the three input categories.
+- Consequents are generated from an ordinal burden formula using the three input categories. A small numerical epsilon is applied at recommendation thresholds to avoid floating-point boundary flips.
 - Any reported pain is a conservative hold; missing pre-session readiness blocks an increase suggestion.
 - Five-point questionnaire responses are linearly mapped to 0–10 for software compatibility. This is a normalization convention, not a validated clinical or sport-specific scale conversion.
 
 ## Important limitation
-The current tests establish input validation, deterministic output, bounded centroid values, inspectable rule traces, pain overrides, and the missing-readiness guard. They do **not** establish:
+The current tests establish input validation, deterministic output, bounded weighted-average values, inspectable rule traces, pain overrides, the missing-readiness guard, and ordinal recommendation monotonicity on the tested 0.25 lattice. They do **not** establish:
 1. monotonic consistency (higher RPE/fatigue or lower readiness should not make the recommendation more favorable);
 2. calibration against expert-labelled wrestler cases;
 3. predictive validity for injury, maladaptation, or performance;
@@ -36,4 +36,4 @@ Accordingly, the output must remain a provisional decision-support suggestion. I
 - Preserve the existing exercise library and existing records; this validation work does not authorize replacement or deletion.
 
 ## Status
-**Provisional / validation incomplete.** The fuzzy controller is implemented and covered by unit tests, but the above validation gate is not yet satisfied.
+**Provisional / validation incomplete.** The weighted Sugeno controller now has an automated ordinal monotonicity gate on a 0.25 lattice, but the remaining expert review, calibration, and prospective validation requirements are not satisfied.

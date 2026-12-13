@@ -5190,7 +5190,12 @@ class AppDatabase {
       customArgs.add(reviewStatus);
     }
     final customRows = await db.rawQuery('''
-      SELECT p.*, -p.id AS id, p.id AS custom_suitability_id,
+      SELECT -p.id AS id, p.id AS custom_suitability_id,
+             p.suitability_key, p.exercise_id, p.age_group, p.age_min, p.age_max,
+             p.suitability_status, p.training_level_guidance, p.prerequisites,
+             p.regression_guidance, p.progression_guidance, p.rationale,
+             p.evidence_basis, p.source_id, p.source_page, p.source_section,
+             p.review_status, p.coach_approval_status, p.created_at, p.updated_at,
              e.exercise_name, e.catalog_key,
              s.title AS source_title, s.authors AS source_authors,
              s.year AS source_year, s.doi AS source_doi, s.url AS source_url

@@ -36,6 +36,8 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
   final _warmupMinutes = TextEditingController(text: '15');
   final _cooldownMinutes = TextEditingController();
   final _customAgeGroup = TextEditingController();
+  final _customAgeMin = TextEditingController();
+  final _customAgeMax = TextEditingController();
   DateTime _start = DateTime.now();
   String _ageGroup = 'ناشئين';
   String get _effectiveAgeGroup => _ageGroup == 'فئة مخصصة' ? _customAgeGroup.text.trim() : _ageGroup;
@@ -92,7 +94,21 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
     _warmupMinutes.dispose();
     _cooldownMinutes.dispose();
     _customAgeGroup.dispose();
+    _customAgeMin.dispose();
+    _customAgeMax.dispose();
     super.dispose();
+  }
+
+  int? _ageAtDate(String? birthDate, DateTime atDate) {
+    if (birthDate == null || birthDate.trim().isEmpty) return null;
+    final birth = DateTime.tryParse(birthDate.trim());
+    if (birth == null || birth.isAfter(atDate)) return null;
+    var age = atDate.year - birth.year;
+    if (atDate.month < birth.month ||
+        (atDate.month == birth.month && atDate.day < birth.day)) {
+      age--;
+    }
+    return age;
   }
 
   String _date(DateTime value) =>
@@ -1161,6 +1177,21 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
     final selectedForLoad = _athletes
         .where((a) => a.id != null && _selectedAthleteIds.contains(a.id))
         .toList();
+    if (_ageGroup == 'فئة مخصصة') {
+      final minAge = double.tryParse(_customAgeMin.text.trim());
+      final maxAge = double.tryParse(_customAgeMax.text.trim());
+      final ages = selectedForLoad
+          .map((athlete) => _ageAtDate(athlete.birthDate, _start))
+          .toList();
+      if (minAge == null || maxAge == null || minAge < 0 ||
+          maxAge < minAge || ages.any((age) => age == null) ||
+          ages.any((age) => age! < minAge || age > maxAge)) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('للفئة المخصصة أدخل الحد الأدنى والأقصى للعمر، وتأكد من تسجيل تاريخ ميلاد كل لاعب وأن عمره عند بداية البرنامج يقع داخل النطاق.'),
+        ));
+        return;
+      }
+    }
     final allSelectedAreAdvanced = selectedForLoad.isNotEmpty &&
         selectedForLoad.every((athlete) => athlete.trainingLevel == 'متقدم');
     if (_higherIntensity == 'أقصى' &&
@@ -2196,11 +2227,29 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               controller: _customAgeGroup,
               enabled: !_busy,
               decoration: const InputDecoration(
-                labelText: 'اسم الفئة أو النطاق العمري',
-                hintText: 'مثال: 18–20 سنة أو فئة الكبار',
-                helperText: 'تحتاج الفئة المخصصة إلى مطابقة ملاءمة عمرية ومراجعة قبل التوليد التنفيذي.',
+                labelText: 'اسم الفئة العمرية',
+                hintText: 'مثال: فئة 18–20 سنة',
+                helperText: 'يجب تحديد العمر الفعلي لكل لاعب وتسجيل ملاءمة التدريبات لهذا النطاق.',
                 border: OutlineInputBorder(),
               ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(child: TextField(
+                  controller: _customAgeMin,
+                  enabled: !_busy,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'أقل عمر (سنة)'),
+                )),
+                const SizedBox(width: 12),
+                Expanded(child: TextField(
+                  controller: _customAgeMax,
+                  enabled: !_busy,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'أقصى عمر (سنة)'),
+                )),
+              ],
             ),
           ],
           const SizedBox(height: 10),

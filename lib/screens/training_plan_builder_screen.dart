@@ -1286,12 +1286,24 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       var awaitingPopulationReviewCount = 0;
       for (final exercise in exercises) {
         final exerciseId = exercise['id'];
-        final suitability = exerciseId is int
+        Map<String, Object?>? suitability = exerciseId is int
             ? suitabilityByExerciseId[exerciseId]
             : null;
+        var suitabilityWasInferred = false;
         if (suitability == null) {
-          missingPopulationSuitabilityCount++;
-          continue;
+          // Do not discard an existing, explicitly age-scoped youth exercise
+          // solely because its separate suitability row has not been entered.
+          // Keep the inference visible and provisional; custom age bands never
+          // use this shortcut and still require exact reviewed records.
+          suitability = ExercisePopulationAdaptationEngine.inferCatalogSuitability(
+            exercise: exercise,
+            ageGroup: _effectiveAgeGroup,
+          );
+          suitabilityWasInferred = suitability != null;
+          if (suitability == null) {
+            missingPopulationSuitabilityCount++;
+            continue;
+          }
         }
         final populationDecision = ExercisePopulationAdaptationEngine.assess(
           exercise: exercise,
@@ -1312,6 +1324,8 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           '_population_suitability_status': suitability['suitability_status'],
           '_population_review_status': suitability['review_status'],
           '_population_coach_approval_status': suitability['coach_approval_status'],
+          '_population_suitability_inferred': suitabilityWasInferred,
+          '_population_suitability_basis': suitability['evidence_basis'],
           '_population_prerequisites': suitability['prerequisites'],
           '_population_regression': suitability['regression_guidance'],
           '_population_progression': suitability['progression_guidance'],
@@ -1319,8 +1333,11 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
         });
       }
       // Routine generation uses the age/style/safety eligibility decision.
-      // Manual coach review of every catalog entry is optional; this does not
-      // promote the evidence class or turn a proposed dose into a proven dose.
+      // When an explicit youth age scope exists but its separate suitability
+      // row is absent, a provisional catalogue-scope inference keeps the
+      // exercise available while preserving a visible non-scientific status.
+      // Custom age bands still require their own exact approved records.
+      // This does not promote the dose evidence class or claim validation.
       final eligibleExercises = suitableExercises;
       if (eligibleExercises.isEmpty) {
         throw StateError('لا توجد تدريبات اجتازت ضوابط الملاءمة والسلامة للفئة والأسلوب المحددين. المستبعدة لعدم التوصية: $notRecommendedPopulationCount؛ سجلات الملاءمة المفقودة: $missingPopulationSuitabilityCount؛ سجلات الملاءمة غير المكتملة: $awaitingPopulationReviewCount. راجع ضوابط الملاءمة في المكتبة.');

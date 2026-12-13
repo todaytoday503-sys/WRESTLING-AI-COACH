@@ -13,7 +13,7 @@ This note defines the validation gate for the provisional Sugeno fuzzy controlle
 
 ## Important limitation
 The current tests establish input validation, deterministic output, bounded weighted-average values, inspectable rule traces, pain overrides, the missing-readiness guard, and ordinal recommendation monotonicity on the tested 0.25 lattice. They do **not** establish:
-1. monotonic consistency (higher RPE/fatigue or lower readiness should not make the recommendation more favorable);
+1. monotonic consistency over the full continuous input domain; current automated checks cover the tested 0.25 lattice, not every possible input value;
 2. calibration against expert-labelled wrestler cases;
 3. predictive validity for injury, maladaptation, or performance;
 4. validity of the membership boundaries or recommendation thresholds for either براعم or ناشئين;

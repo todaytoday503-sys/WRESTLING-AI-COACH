@@ -22,7 +22,7 @@ class AppDatabase {
     final dbPath = join(await getDatabasesPath(), 'wrestling_ai_coach_hybrid.db');
     _database = await openDatabase(
       dbPath,
-      version: 48,
+      version: 49,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -45,6 +45,7 @@ class AppDatabase {
         await _ensureApprovalHistoryTable(db);
         await _ensurePopulationSuitabilityReviewColumns(db);
         await _ensureSessionTaskExecutionColumns(db);
+        await _ensureCustomAgeSuitabilityTable(db);
       },
     );
 
@@ -73,6 +74,40 @@ class AppDatabase {
     await ensureFullTextStrengthAndSkillSources();
     await ensureRecentProgramLevelEvidenceSources();
     return _database!;
+  }
+
+  Future<void> _ensureCustomAgeSuitabilityTable(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS exercise_population_custom_age_suitability(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        suitability_key TEXT NOT NULL UNIQUE,
+        exercise_id INTEGER NOT NULL,
+        age_group TEXT NOT NULL,
+        age_min REAL NOT NULL,
+        age_max REAL NOT NULL,
+        suitability_status TEXT NOT NULL CHECK(suitability_status IN ('مناسب','مناسب بشروط','غير موصى به حاليًا')),
+        training_level_guidance TEXT NOT NULL,
+        prerequisites TEXT NOT NULL,
+        regression_guidance TEXT NOT NULL,
+        progression_guidance TEXT NOT NULL,
+        rationale TEXT NOT NULL,
+        evidence_basis TEXT NOT NULL DEFAULT 'scientific_principles_inference',
+        source_id TEXT,
+        source_page TEXT,
+        source_section TEXT,
+        review_status TEXT NOT NULL DEFAULT 'pending_scientific_review',
+        coach_approval_status TEXT NOT NULL DEFAULT 'pending_coach_review',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(exercise_id) REFERENCES exercise_library(id) ON DELETE CASCADE,
+        FOREIGN KEY(source_id) REFERENCES exercise_evidence_sources(source_id) ON DELETE RESTRICT,
+        CHECK(age_min >= 0 AND age_max >= age_min)
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_custom_age_suitability_match
+      ON exercise_population_custom_age_suitability(exercise_id, age_group, age_min, age_max)
+    ''');
   }
 
   Future<void> _createCurrentTables(DatabaseExecutor db) async {
@@ -475,6 +510,7 @@ class AppDatabase {
       CREATE INDEX IF NOT EXISTS idx_exercise_population_suitability
       ON exercise_population_suitability(exercise_id, age_group, review_status)
     ''');
+    await _ensureCustomAgeSuitabilityTable(db);
     await db.execute('''
       CREATE TABLE IF NOT EXISTS exercise_population_review_history(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -5087,13 +5123,14 @@ class AppDatabase {
     ''', args);
   }
 
-  /// Returns age/experience suitability guidance without mixing it with dose evidence.
-  /// Pending records remain visible to review screens but must not be treated as approved.
+  /// Returns age/experience suitability from legacy youth rows and flexible age-band rows.
+  /// Legacy records remain untouched; custom bands are additive.
   Future<List<Map<String, Object?>>> getExercisePopulationSuitability({
     int? exerciseId,
     String? ageGroup,
     String? reviewStatus,
   }) async {
+    final db = await database;
     final clauses = <String>[];
     final args = <Object?>[];
     if (exerciseId != null) {
@@ -5108,7 +5145,7 @@ class AppDatabase {
       clauses.add('p.review_status = ?');
       args.add(reviewStatus);
     }
-    return (await database).rawQuery('''
+    final legacyRows = await db.rawQuery('''
       SELECT p.*, e.exercise_name, e.catalog_key,
              s.title AS source_title, s.authors AS source_authors,
              s.year AS source_year, s.doi AS source_doi, s.url AS source_url
@@ -5118,6 +5155,74 @@ class AppDatabase {
       ${clauses.isEmpty ? '' : 'WHERE ${clauses.join(' AND ')}'}
       ORDER BY e.exercise_name COLLATE NOCASE, p.age_group
     ''', args);
+    if (ageGroup == null || ageGroup.isEmpty) return legacyRows;
+    final customClauses = <String>['p.age_group = ?'];
+    final customArgs = <Object?>[ageGroup];
+    if (exerciseId != null) {
+      customClauses.add('p.exercise_id = ?');
+      customArgs.add(exerciseId);
+    }
+    if (reviewStatus != null && reviewStatus.isNotEmpty) {
+      customClauses.add('p.review_status = ?');
+      customArgs.add(reviewStatus);
+    }
+    final customRows = await db.rawQuery('''
+      SELECT p.*, e.exercise_name, e.catalog_key,
+             s.title AS source_title, s.authors AS source_authors,
+             s.year AS source_year, s.doi AS source_doi, s.url AS source_url
+      FROM exercise_population_custom_age_suitability p
+      JOIN exercise_library e ON e.id = p.exercise_id
+      LEFT JOIN exercise_evidence_sources s ON s.source_id = p.source_id
+      WHERE ${customClauses.join(' AND ')}
+      ORDER BY e.exercise_name COLLATE NOCASE, p.age_min, p.age_max
+    ''', customArgs);
+    return [...legacyRows, ...customRows];
+  }
+
+  /// Adds a suitability proposal for a custom age band. It remains pending
+  /// until the existing scientific-review and coach-approval workflow accepts it.
+  Future<int> addCustomAgeExerciseSuitability({
+    required String suitabilityKey,
+    required int exerciseId,
+    required String ageGroup,
+    required double ageMin,
+    required double ageMax,
+    required String suitabilityStatus,
+    required String trainingLevelGuidance,
+    required String prerequisites,
+    required String regressionGuidance,
+    required String progressionGuidance,
+    required String rationale,
+    String evidenceBasis = 'scientific_principles_inference',
+  }) async {
+    if (suitabilityKey.trim().isEmpty || ageGroup.trim().isEmpty ||
+        ageMin < 0 || ageMax < ageMin) {
+      throw ArgumentError('اسم الفئة وحدود العمر غير صحيحة.');
+    }
+    const allowed = {'مناسب','مناسب بشروط','غير موصى به حاليًا'};
+    if (!allowed.contains(suitabilityStatus)) {
+      throw ArgumentError('حالة الملاءمة غير صحيحة.');
+    }
+    final db = await database;
+    final now = DateTime.now().toIso8601String();
+    return db.insert('exercise_population_custom_age_suitability', {
+      'suitability_key': suitabilityKey.trim(),
+      'exercise_id': exerciseId,
+      'age_group': ageGroup.trim(),
+      'age_min': ageMin,
+      'age_max': ageMax,
+      'suitability_status': suitabilityStatus,
+      'training_level_guidance': trainingLevelGuidance,
+      'prerequisites': prerequisites,
+      'regression_guidance': regressionGuidance,
+      'progression_guidance': progressionGuidance,
+      'rationale': rationale,
+      'evidence_basis': evidenceBasis,
+      'review_status': 'pending_scientific_review',
+      'coach_approval_status': 'pending_coach_review',
+      'created_at': now,
+      'updated_at': now,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
   }
 
   /// Scientific review is independent from exercise-library review and coach approval.

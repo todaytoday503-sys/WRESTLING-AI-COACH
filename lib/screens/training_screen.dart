@@ -6,6 +6,7 @@ import '../services/generated_exercise_draft_repository.dart';
 import '../models/athlete.dart';
 import '../services/individual_exercise_dose_planner.dart';
 import '../services/exercise_execution_task_classifier.dart';
+import '../services/exercise_execution_trend_analyzer.dart';
 import '../database/app_database.dart';
 import 'training_plan_builder_screen.dart';
 import '../widgets/training_compatibility_panel.dart';
@@ -1274,14 +1275,81 @@ class _TrainingScreenState extends State<TrainingScreen> {
                                     final history = (historySnap.data ?? [])
                                         .where((record) => latest == null || record['id'] != latest['id'])
                                         .toList();
-                                    if (history.isEmpty) return const SizedBox.shrink();
+                                    final trendRecords = [
+                                      ...history,
+                                      if (latest != null) latest,
+                                    ];
+                                    final trendReport = const ExerciseExecutionTrendAnalyzer()
+                                        .analyze(trendRecords);
+                                    if (history.isEmpty && latest == null) {
+                                      return const SizedBox.shrink();
+                                    }
                                     return Padding(
                                       padding: const EdgeInsetsDirectional.only(start: 12, end: 8, bottom: 8),
                                       child: ExpansionTile(
                                         tilePadding: EdgeInsets.zero,
                                         title: Text('تاريخ أداء التدريب (${history.length} تسجيل سابق)'),
-                                        subtitle: const Text('مقارنة أداء المصارع في الوحدات السابقة'),
+                                        subtitle: const Text('مقارنة الأداء عبر الوحدات السابقة'),
                                         children: [
+                                          if (trendReport.metrics.isNotEmpty)
+                                            Card(
+                                              margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                                              child: Padding(
+                                                padding: const EdgeInsets.all(10),
+                                                child: Column(
+                                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                                  children: [
+                                                    const Text(
+                                                      'قراءة اتجاه الأداء — مساعدة وصفية للمدرب',
+                                                      style: TextStyle(fontWeight: FontWeight.bold),
+                                                    ),
+                                                    const SizedBox(height: 4),
+                                                    Text('عدد التسجيلات المتاحة: ${trendReport.sampleCount} • لا تُستخدم هذه القراءة وحدها لتغيير الجرعة أو الحمل.'),
+                                                    const SizedBox(height: 6),
+                                                    for (final metric in trendReport.metrics)
+                                                      Padding(
+                                                        padding: const EdgeInsets.symmetric(vertical: 3),
+                                                        child: Row(
+                                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                                          children: [
+                                                            Expanded(child: Text(metric.label)),
+                                                            const SizedBox(width: 8),
+                                                            Expanded(
+                                                              flex: 2,
+                                                              child: Text(
+                                                                metric.summary,
+                                                                textAlign: TextAlign.end,
+                                                                style: TextStyle(
+                                                                  color: metric.direction == ExecutionTrendDirection.improving
+                                                                      ? Colors.green.shade700
+                                                                      : metric.direction == ExecutionTrendDirection.declining
+                                                                          ? Colors.deepOrange.shade700
+                                                                          : Colors.blueGrey,
+                                                                ),
+                                                              ),
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      ),
+                                                    const SizedBox(height: 4),
+                                                    const Text(
+                                                      'التصنيف وصفي تجريبي، ويشترط مقارنة المؤشر نفسه في ثلاثة تسجيلات صالحة على الأقل. يعتمد القرار النهائي على المدرب وسياق المصارع.',
+                                                      style: TextStyle(fontSize: 11, color: Colors.blueGrey),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            )
+                                          else
+                                            Padding(
+                                              padding: const EdgeInsets.all(10),
+                                              child: Text(
+                                                trendReport.sampleCount < 3
+                                                    ? 'توجد ${trendReport.sampleCount} تسجيلات متاحة. يلزم ثلاثة تسجيلات صالحة للمؤشر نفسه قبل عرض اتجاه وصفي.'
+                                                    : 'لا تتوافر ثلاثة قياسات صالحة ومتجانسة لأي مؤشر للمقارنة حتى الآن.',
+                                                style: const TextStyle(color: Colors.blueGrey),
+                                              ),
+                                            ),
                                           for (final record in history)
                                             ListTile(
                                               dense: true,

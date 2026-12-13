@@ -85,6 +85,17 @@ class ExercisePopulationAdaptationEngine {
       suitability['coach_approval_status'],
       {'approved', 'coach_approved', 'معتمد من المدرب', 'معتمد'},
     );
+    final isCustomAgeBand = suitability.containsKey('age_min') ||
+        suitability.containsKey('age_max') ||
+        suitability['evidence_basis']?.toString() == 'custom_age_band';
+    if (isCustomAgeBand && (!scientificApproved || !coachApproved)) {
+      return const ExercisePopulationDecision(
+        mayAutoGenerate: false,
+        mayCoachReview: true,
+        status: 'awaiting_required_review',
+        reasons: ['ملاءمة هذا النطاق العمري المخصص تحتاج مراجعة علمية واعتماد المدرب معًا قبل التوليد التنفيذي.'],
+      );
+    }
     // Manual scientific/coach review is optional for routine generation when
     // the explicit age/style suitability decision is already "suitable".
     // This is an operational eligibility decision, NOT a claim that the

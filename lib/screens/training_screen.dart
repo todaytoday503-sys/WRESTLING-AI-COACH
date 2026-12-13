@@ -7,6 +7,8 @@ import '../models/athlete.dart';
 import '../services/individual_exercise_dose_planner.dart';
 import '../services/exercise_execution_task_classifier.dart';
 import '../services/exercise_execution_trend_analyzer.dart';
+import '../services/fuzzy_training_load_assessment_service.dart';
+import '../services/performance_load_alignment.dart';
 import '../database/app_database.dart';
 import 'training_plan_builder_screen.dart';
 import '../widgets/training_compatibility_panel.dart';
@@ -1350,6 +1352,65 @@ class _TrainingScreenState extends State<TrainingScreen> {
                                                 style: const TextStyle(color: Colors.blueGrey),
                                               ),
                                             ),
+                                          FutureBuilder<FuzzyRecordedAssessment?>(
+                                            future: const FuzzyTrainingLoadAssessmentService()
+                                                .assessLatestCompletedSession(athleteId, sessionId: unit['id'] as int),
+                                            builder: (context, loadSnap) {
+                                              if (loadSnap.connectionState != ConnectionState.done || loadSnap.hasError) {
+                                                return const SizedBox.shrink();
+                                              }
+                                              final assessment = loadSnap.data;
+                                              if (assessment == null) {
+                                                return const Card(
+                                                  margin: EdgeInsets.fromLTRB(8, 0, 8, 8),
+                                                  child: Padding(
+                                                    padding: EdgeInsets.all(10),
+                                                    child: Text('الربط المعلوماتي: سجّل RPE والتعب والاستشفاء/الجاهزية بعد الوحدة، مع استكمال بيانات ما قبل الوحدة عند الحاجة، لعرض مقارنة اتجاه الأداء مع توصية Sugeno. لا يغيّر هذا العرض الحمل تلقائيًا.'),
+                                                  ),
+                                                );
+                                              }
+                                              final alignment = PerformanceLoadAlignment.analyze(
+                                                trend: trendReport,
+                                                load: assessment.result,
+                                              );
+                                              final statusLabel = switch (alignment.status) {
+                                                PerformanceLoadAlignmentStatus.aligned => 'متوافق مبدئيًا',
+                                                PerformanceLoadAlignmentStatus.conflicting => 'تعارض يحتاج مراجعة',
+                                                PerformanceLoadAlignmentStatus.mixed => 'مؤشرات متباينة',
+                                                PerformanceLoadAlignmentStatus.insufficientData => 'بيانات الأداء غير كافية',
+                                                PerformanceLoadAlignmentStatus.safetyHold => 'تنبيه أمان — لا زيادة',
+                                              };
+                                              final statusColor = switch (alignment.status) {
+                                                PerformanceLoadAlignmentStatus.aligned => Colors.green.shade700,
+                                                PerformanceLoadAlignmentStatus.conflicting ||
+                                                PerformanceLoadAlignmentStatus.safetyHold => Colors.deepOrange.shade700,
+                                                PerformanceLoadAlignmentStatus.mixed ||
+                                                PerformanceLoadAlignmentStatus.insufficientData => Colors.blueGrey,
+                                              };
+                                              return Card(
+                                                margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                                                child: Padding(
+                                                  padding: const EdgeInsets.all(10),
+                                                  child: Column(
+                                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                                    children: [
+                                                      const Text('القراءة المشتركة: الأداء × توصية Sugeno',
+                                                        style: TextStyle(fontWeight: FontWeight.bold)),
+                                                      const SizedBox(height: 4),
+                                                      Text('توصية الحمل: ${assessment.result.explanation}'),
+                                                      Text('اتجاه الأداء: ${alignment.trendDirection} • اتجاه الحمل: ${alignment.loadDirection}'),
+                                                      Text(statusLabel, style: TextStyle(fontWeight: FontWeight.bold, color: statusColor)),
+                                                      const SizedBox(height: 4),
+                                                      Text(alignment.message),
+                                                      const SizedBox(height: 4),
+                                                      const Text('مقارنة استشارية فقط؛ لا تُعدّل الجرعة أو شدة الوحدة آليًا. عند التعارض، راجع ظروف المهمة والتعب والاستشفاء والألم، ويعتمد المدرب القرار النهائي.',
+                                                        style: TextStyle(fontSize: 11, color: Colors.blueGrey)),
+                                                    ],
+                                                  ),
+                                                ),
+                                              );
+                                            },
+                                          ),
                                           for (final record in history)
                                             ListTile(
                                               dense: true,

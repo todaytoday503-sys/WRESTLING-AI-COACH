@@ -74,5 +74,44 @@ void main() {
       );
       expect(result.single['catalog_key'], 'WAC-EX-231');
     });
+
+    test('new warm-up catalog selects the progressive stages without the cervical bridge', () {
+      final eligible = [
+        for (var i = 1; i <= 30; i++)
+          exercise('WAC-WC-${i.toString().padLeft(3, '0')}'),
+      ];
+      final prep = SessionPhaseExerciseSelector.selectWarmupPreparation(
+        eligible,
+        sessionNumber: 0,
+      );
+      final wrestling = SessionPhaseExerciseSelector.selectWarmupWrestlingMovement(
+        eligible,
+        sessionNumber: 0,
+      );
+      expect(prep, hasLength(4));
+      expect(prep.map((e) => e['catalog_key']), [
+        'WAC-WC-001', 'WAC-WC-007', 'WAC-WC-015', 'WAC-WC-023',
+      ]);
+      expect(wrestling.single['catalog_key'], 'WAC-WC-027');
+      expect(
+        [...prep, ...wrestling].any((e) => e['catalog_key'] == 'WAC-WC-026'),
+        isFalse,
+      );
+    });
+
+    test('new cool-down sequence includes active recovery, stretch, breathing and relaxation', () {
+      final eligible = [
+        for (var i = 31; i <= 50; i++)
+          exercise('WAC-WC-${i.toString().padLeft(3, '0')}'),
+      ];
+      final result = SessionPhaseExerciseSelector.selectCooldown(
+        eligible,
+        cooldownSeconds: 600,
+        sessionNumber: 0,
+      );
+      expect(result.map((e) => e['catalog_key']), [
+        'WAC-WC-031', 'WAC-WC-035', 'WAC-WC-033', 'WAC-WC-049',
+      ]);
+    });
   });
 }

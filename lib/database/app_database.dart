@@ -6,6 +6,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../models/athlete.dart';
 import '../data/wrestling_exercise_seed.dart';
+import '../data/wrestling_warmup_cooldown_seed.dart';
 import '../services/training_compatibility_engine.dart';
 import '../services/backup_import_preflight.dart';
 
@@ -53,6 +54,7 @@ class AppDatabase {
     await ensureReferenceCatalogEntries();
     await ensureLoadRegulationReferenceEntries();
     await ensureWrestlingExerciseSeed();
+    await ensureWrestlingWarmupCooldownSeedV1();
     await ensureGrecoCurriculumExerciseSuitabilityV1();
     await ensureYouthResistanceInferenceBatchV1();
     await ensureYouthTrunkAndCarryInferenceBatchV1();
@@ -2984,6 +2986,113 @@ class AppDatabase {
     return inserted;
   }
 
+
+  /// Additively imports the 50 warm-up/cool-down entries and creates
+  /// separate age-suitability records. Existing exercise rows are never updated.
+  Future<int> ensureWrestlingWarmupCooldownSeedV1() async {
+    final db = await database;
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS warmup_cooldown_seed_registry(
+        seed_version INTEGER PRIMARY KEY,
+        imported_at TEXT NOT NULL,
+        item_count INTEGER NOT NULL
+      )
+    ''');
+    const version = WrestlingWarmupCooldownSeed.catalogVersion;
+    final marker = await db.query(
+      'warmup_cooldown_seed_registry',
+      where: 'seed_version = ?',
+      whereArgs: [version],
+      limit: 1,
+    );
+    if (marker.isNotEmpty) return 0;
+    final now = DateTime.now().toIso8601String();
+    var inserted = 0;
+    await db.transaction((txn) async {
+      final current = await txn.query(
+        'warmup_cooldown_seed_registry',
+        where: 'seed_version = ?',
+        whereArgs: [version],
+        limit: 1,
+      );
+      if (current.isNotEmpty) return;
+      for (final entry in WrestlingWarmupCooldownSeed.entries) {
+        final key = entry['catalog_key']?.toString() ?? '';
+        if (key.isEmpty) continue;
+        var rows = await txn.query(
+          'exercise_library',
+          columns: ['id'],
+          where: 'catalog_key = ?',
+          whereArgs: [key],
+          limit: 1,
+        );
+        int exerciseId;
+        if (rows.isNotEmpty) {
+          exerciseId = rows.first['id'] as int;
+        } else {
+          exerciseId = await txn.insert('exercise_library', {
+            ...entry,
+            'created_at': now,
+            'updated_at': now,
+          }, conflictAlgorithm: ConflictAlgorithm.ignore);
+          if (exerciseId <= 0) {
+            rows = await txn.query('exercise_library', columns: ['id'],
+              where: 'catalog_key = ?', whereArgs: [key], limit: 1);
+            if (rows.isEmpty) continue;
+            exerciseId = rows.first['id'] as int;
+          } else {
+            inserted++;
+          }
+        }
+        for (final age in const ['براعم', 'ناشئين']) {
+          final suitabilityKey = 'warmup_cooldown_v1:$key:$age';
+          final suitabilityRows = await txn.query(
+            'exercise_population_suitability',
+            columns: ['id'],
+            where: 'suitability_key = ?',
+            whereArgs: [suitabilityKey],
+            limit: 1,
+          );
+          if (suitabilityRows.isNotEmpty) continue;
+          final conditional = key == 'WAC-WC-026' ||
+              key == 'WAC-WC-035' || key == 'WAC-WC-048';
+          await txn.insert('exercise_population_suitability', {
+            'suitability_key': suitabilityKey,
+            'exercise_id': exerciseId,
+            'age_group': age,
+            'suitability_status': conditional ? 'مناسب بشروط' : 'مناسب',
+            'training_level_guidance': conditional
+                ? 'يتطلب خبرة مناسبة وتقييمًا فرديًا وإشرافًا مباشرًا.'
+                : 'يُختار وفق القدرة الحركية والعمر التدريبي واستجابة اللاعب.',
+            'prerequisites': conditional
+                ? (key == 'WAC-WC-026'
+                    ? 'للاعب المعتاد على جسر المصارعة فقط وتحت إشراف مباشر؛ يمنع عند ألم الرقبة أو الظهر، ولا يُستخدم بديلًا للإحماء العام.'
+                    : key == 'WAC-WC-035'
+                        ? 'إطالة لطيفة دون سحب الرأس باليد؛ توقف عند الألم أو التنميل أو الدوار.'
+                        : 'ضغط خفيف على الأنسجة العضلية فقط؛ تجنب العمود الفقري والمفاصل ومناطق الإصابة.')
+                : 'تنفيذ متدرج دون ألم؛ إيقاف الأداء عند الدوار أو الألم أو فقد السيطرة.',
+            'regression_guidance': 'تقليل المدى أو الزمن أو اختيار بديل منخفض الشدة مثل المشي والتحريك النشط.',
+            'progression_guidance': 'زيادة المدى أو الإيقاع تدريجيًا مع ثبات جودة الحركة ودون ألم.',
+            'rationale': 'إحماء/تهدئة مقترحة للمصارعة؛ المرجع يدعم المبادئ العامة ولا يثبت هذا التدريب أو جرعته منفردًا.',
+            'evidence_basis': 'scientific_principles_inference',
+            'source_id': null,
+            'source_page': null,
+            'source_section': entry['technical_focus'],
+            'review_status': 'pending_scientific_review',
+            'coach_approval_status': 'pending_coach_review',
+            'created_at': now,
+            'updated_at': now,
+          });
+        }
+      }
+      await txn.insert('warmup_cooldown_seed_registry', {
+        'seed_version': version,
+        'imported_at': now,
+        'item_count': inserted,
+      });
+    });
+    return inserted;
+  }
 
   /// Registers the USA Wrestling Level 2 Greco-Roman curriculum source and
   /// creates pending age-suitability review records for the ten additive drills.

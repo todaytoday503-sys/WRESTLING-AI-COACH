@@ -34,7 +34,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
   final _sessions = TextEditingController(text: '3');
   final _minutes = TextEditingController(text: '90');
   final _warmupMinutes = TextEditingController(text: '15');
-  final _cooldownMinutes = TextEditingController(text: '10');
+  final _cooldownMinutes = TextEditingController();
   DateTime _start = DateTime.now();
   String _ageGroup = 'ناشئين';
   String _style = 'حرة';
@@ -1177,7 +1177,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
         _selectedAthleteIds.isEmpty || months < 1 || months > 12 ||
         sessionsPerWeek < 1 || sessionsPerWeek > 7 ||
         minutes < 20 || minutes > 240 || warmupMinutes < 12 ||
-        warmupMinutes > 20 || cooldownMinutes < 10 || cooldownMinutes > 15 || mainMinutes < 1) {
+        warmupMinutes > 20 || cooldownMinutes < 1 || mainMinutes < 1) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('راجع الاسم والهدف والمصارعين، وتأكد أن زمن الإحماء والجزء الرئيسي والتهدئة أكبر من صفر ومجموعها يساوي زمن الوحدة.')),
       );
@@ -2170,7 +2170,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           const SizedBox(height: 10),
           TextField(controller: _warmupMinutes, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن الإحماء بالدقائق (12–20)', helperText: 'تدرج من رفع الحرارة إلى الحركة الخاصة بالمصارعة.')),
           const SizedBox(height: 10),
-          TextField(controller: _cooldownMinutes, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن التهدئة والختام بالدقائق (10–15)', helperText: 'خفض النشاط ثم إطالة ثابتة وتنفس/استرخاء.')),
+          TextField(controller: _cooldownMinutes, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن التهدئة والختام بالدقائق', helperText: 'يحدد المدرب المدة المناسبة؛ خفض تدريجي للنشاط ثم مرونة مريحة وتنفس/استرخاء.')),
           const SizedBox(height: 6),
           Builder(builder: (context) {
             final total = int.tryParse(_minutes.text) ?? 0;

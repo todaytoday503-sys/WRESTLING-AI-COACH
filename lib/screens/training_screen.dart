@@ -1186,6 +1186,29 @@ class _TrainingScreenState extends State<TrainingScreen> {
     }
   }
 
+  String _taskExecutionRecordSummary(Map<String, Object?> record) {
+    return [
+      if (record['attempts_completed'] != null) 'المحاولات المنفذة: ${record['attempts_completed']}',
+      if (record['successful_attempts'] != null) 'المحاولات الناجحة: ${record['successful_attempts']}',
+      if (record['decision_opportunities'] != null) 'فرص اتخاذ القرار: ${record['decision_opportunities']}',
+      if (record['appropriate_decisions'] != null) 'القرارات المناسبة: ${record['appropriate_decisions']}',
+      if (record['successful_actions'] != null) 'الأفعال الناجحة: ${record['successful_actions']}',
+      if (record['quality_score'] != null) 'جودة الأداء: ${(record['quality_score'] as num).toStringAsFixed(1)}/10',
+      if ((record['tactical_objective']?.toString().trim().isNotEmpty ?? false)) 'الهدف الخططي: ${record['tactical_objective']}',
+      if ((record['task_openness']?.toString().isNotEmpty ?? false)) 'انفتاح المهمة: ${record['task_openness']}',
+      if ((record['cue_source']?.toString().isNotEmpty ?? false)) 'المثير: ${record['cue_source']}',
+      if (record['response_latency_ms'] != null) 'زمن الاستجابة: ${record['response_latency_ms']} مللي ثانية',
+      if ((record['bout_type']?.toString().isNotEmpty ?? false)) 'نوع المنازلة: ${record['bout_type']}',
+      if ((record['partner_compatibility']?.toString().trim().isNotEmpty ?? false)) 'ملاءمة الشريك: ${record['partner_compatibility']}',
+      if ((record['partner_resistance']?.toString().isNotEmpty ?? false)) 'مقاومة الشريك: ${record['partner_resistance']}',
+      if ((record['task_variability']?.toString().isNotEmpty ?? false)) 'تباين المهمة: ${record['task_variability']}',
+      if (record['live_bout_duration_seconds'] != null) 'مدة المنازلة: ${record['live_bout_duration_seconds']} ثانية',
+      if (record['live_bout_count'] != null) 'عدد المنازلات: ${record['live_bout_count']}',
+      if (record['live_bout_recovery_seconds'] != null) 'الاستشفاء بين المنازلات: ${record['live_bout_recovery_seconds']} ثانية',
+      if (record['competitive_pressure_rating'] != null) 'الضغط التنافسي: ${record['competitive_pressure_rating']}/5',
+    ].join(' • ');
+  }
+
   Widget _taskExecutionSection(Map<String, Object?> unit, List<Map<String, Object?>> athletes) {
     final sessionId = unit['id'] as int;
     return FutureBuilder<List<Map<String, Object?>>>(
@@ -1220,34 +1243,48 @@ class _TrainingScreenState extends State<TrainingScreen> {
                             final athleteId = athlete['id'] as int;
                             final previous = taskRecords.where((r) => r['athlete_id'] == athleteId).toList();
                             final latest = previous.isEmpty ? null : previous.first;
-                            return ListTile(
-                              dense: true,
-                              title: Text(athlete['name']?.toString() ?? 'مصارع'),
-                              subtitle: Text(latest == null ? 'لم تسجل قياسات بعد' : [
-                                'آخر تسجيل: ' + (latest['recorded_at']?.toString() ?? '—'),
-                                if (latest['attempts_completed'] != null) 'المحاولات المنفذة: ${latest['attempts_completed']}',
-                                if (latest['successful_attempts'] != null) 'المحاولات الناجحة: ${latest['successful_attempts']}',
-                                if (latest['decision_opportunities'] != null) 'فرص اتخاذ القرار: ${latest['decision_opportunities']}',
-                                if (latest['appropriate_decisions'] != null) 'القرارات المناسبة: ${latest['appropriate_decisions']}',
-                                if (latest['successful_actions'] != null) 'الأفعال الناجحة: ${latest['successful_actions']}',
-                                if (latest['quality_score'] != null) 'جودة الأداء: ${(latest['quality_score'] as num).toStringAsFixed(1)}/10',
-                                if ((latest['tactical_objective']?.toString().trim().isNotEmpty ?? false)) 'الهدف الخططي: ${latest['tactical_objective']}',
-                                if ((latest['task_openness']?.toString().isNotEmpty ?? false)) 'انفتاح المهمة: ${latest['task_openness']}',
-                                if ((latest['cue_source']?.toString().isNotEmpty ?? false)) 'المثير: ${latest['cue_source']}',
-                                if (latest['response_latency_ms'] != null) 'زمن الاستجابة: ${latest['response_latency_ms']} مللي ثانية',
-                                if ((latest['bout_type']?.toString().isNotEmpty ?? false)) 'نوع المنازلة: ${latest['bout_type']}',
-                                if ((latest['partner_compatibility']?.toString().trim().isNotEmpty ?? false)) 'ملاءمة الشريك: ${latest['partner_compatibility']}',
-                                if ((latest['partner_resistance']?.toString().isNotEmpty ?? false)) 'مقاومة الشريك: ${latest['partner_resistance']}',
-                                if ((latest['task_variability']?.toString().isNotEmpty ?? false)) 'تباين المهمة: ${latest['task_variability']}',
-                                if (latest['live_bout_duration_seconds'] != null) 'مدة المنازلة: ${latest['live_bout_duration_seconds']} ثانية',
-                                if (latest['live_bout_count'] != null) 'عدد المنازلات: ${latest['live_bout_count']}',
-                                if (latest['live_bout_recovery_seconds'] != null) 'الاستشفاء بين المنازلات: ${latest['live_bout_recovery_seconds']} ثانية',
-                                if (latest['competitive_pressure_rating'] != null) 'الضغط التنافسي: ${latest['competitive_pressure_rating']}/5',
-                              ].join(' • ')),
-                              trailing: TextButton(
-                                onPressed: () => _recordTaskExecution(unit, athlete, task, type),
-                                child: Text(latest == null ? 'تسجيل' : 'إضافة تسجيل'),
-                              ),
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                ListTile(
+                                  dense: true,
+                                  title: Text(athlete['name']?.toString() ?? 'مصارع'),
+                                  subtitle: Text(latest == null
+                                      ? 'لم تسجل قياسات بعد'
+                                      : [
+                                          'آخر تسجيل: ${latest['recorded_at']?.toString() ?? '—'}',
+                                          _taskExecutionRecordSummary(latest),
+                                        ].where((part) => part.isNotEmpty).join(' • ')),
+                                  trailing: TextButton(
+                                    onPressed: () => _recordTaskExecution(unit, athlete, task, type),
+                                    child: Text(latest == null ? 'تسجيل' : 'إضافة تسجيل'),
+                                  ),
+                                ),
+                                if (previous.length > 1)
+                                  Padding(
+                                    padding: const EdgeInsetsDirectional.only(start: 12, end: 8, bottom: 8),
+                                    child: ExpansionTile(
+                                      tilePadding: EdgeInsets.zero,
+                                      title: Text('مقارنة التسجيلات السابقة (${previous.length - 1})'),
+                                      subtitle: const Text('راجع تغير النتائج بين مرات التسجيل'),
+                                      children: [
+                                        for (final record in previous.skip(1).take(5))
+                                          ListTile(
+                                            dense: true,
+                                            title: Text('تسجيل سابق: ${record['recorded_at']?.toString() ?? '—'}'),
+                                            subtitle: Text(_taskExecutionRecordSummary(record).isEmpty
+                                                ? 'لا توجد مؤشرات رقمية أو وصفية محفوظة لهذا التسجيل.'
+                                                : _taskExecutionRecordSummary(record)),
+                                          ),
+                                        if (previous.length > 6)
+                                          Padding(
+                                            padding: const EdgeInsets.all(8),
+                                            child: Text('يُعرض أحدث خمسة تسجيلات سابقة من أصل ${previous.length - 1}.'),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                              ],
                             );
                           }),
                       ],

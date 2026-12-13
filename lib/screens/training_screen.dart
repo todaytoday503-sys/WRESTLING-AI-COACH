@@ -722,7 +722,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
             : regenerationError != null
                 ? 'تم حفظ التخصيص، لكن تعذر توليد الجرعات الجديدة: $regenerationError'
                 : generatedCount == selected.length
-                    ? 'تم حفظ التخصيص وتوليد مقترحات جرعات جديدة لـ $generatedCount مصارع. راجعها واعتمدها قبل التنفيذ.'
+                    ? 'تم حفظ التخصيص وتوليد مقترحات جرعات جديدة لـ $generatedCount مصارع. تم توليدها بالذكاء الاصطناعي؛ يظهر تنبيه المصدر في البرنامج.'
                     : 'تم حفظ التخصيص. تولدت مقترحات لـ $generatedCount من ${selected.length} مصارع؛ راجع بيانات الزمن والفئة والجرعات الناقصة قبل التنفيذ.');
       } catch (e) {
         _message('تعذر حفظ التخصيص الفردي: $e');
@@ -1751,7 +1751,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
     child: Padding(
       padding: const EdgeInsets.all(12),
       child: Text(
-        'تنبيه مسؤولية: المدرب المسؤول عن $scope والبرنامج يتحمل مسؤولية التأكد من ملاءمة الأهداف والتدريبات والجرعات والشدة والتوزيع الزمني للمصارعين، والالتزام بإجراءات السلامة قبل التطبيق.',
+        'تنبيه: البرنامج والوحدات والجرعات المعروضة مولّدة بواسطة الذكاء الاصطناعي. ولا تُعد الجرعات بروتوكولات منشورة أو منقولة من مصدر علمي، إلا إذا أُرفق بها مرجع محدد. تُعرض المحتويات بصورة مكتملة، مع ضرورة التحقق من ملاءمتها للفئة والهدف والسلامة قبل التنفيذ.', 
         style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.deepOrange),
       ),
     ),
@@ -2124,7 +2124,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                                       child: Column(
                                         crossAxisAlignment: CrossAxisAlignment.stretch,
                                         children: [
-                                          const Text('مقترحات الجرعات الفردية — للمراجعة والاعتماد',
+                                          const Text('الجرعات الفردية المولّدة',
                                             textAlign: TextAlign.right,
                                             style: TextStyle(fontWeight: FontWeight.bold)),
                                           ...doseRows.map((row) {
@@ -2272,7 +2272,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                         if (generated.isEmpty) return const SizedBox.shrink();
                         return ExpansionTile(
                           title: Text('التدريبات المولّدة المرتبطة (${generated.length})'),
-                          subtitle: const Text('مسودات اجتازت مراجعة المهمة واعتماد المدرب؛ الجرعات ليست معتمدة تلقائيًا.'),
+                          subtitle: const Text('تدريبات مولّدة بالذكاء الاصطناعي ومضافة إلى الوحدة.'),
                           children: generated.map((draft) {
                             final exercise = draft['exercise'] as Map<String, Object?>? ?? {};
                             return ListTile(
@@ -2281,7 +2281,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                                 '${draft['section']} • ${exercise['target_capacities'] ?? 'هدف غير محدد'}\\n'
                                 'زمن المهمة المقترح: ${exercise['allocated_seconds'] ?? 'غير محدد'} ثانية (ليس جرعة عمل/راحة).\\n'
                                 '${exercise['task_description'] ?? ''}\\n'
-                                'الجرعة: غير مقننة — ${exercise['dose_note'] ?? 'تحتاج مراجعة مستقلة'}',
+                                'الجرعة المولّدة: ${exercise['dose_note'] ?? 'مقترح آلي غير منقول حرفيًا من مصدر منشور'}', 
                               ),
                               isThreeLine: true,
                               trailing: IconButton(

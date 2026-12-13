@@ -95,6 +95,42 @@ void main() {
       expect(mismatched.status, 'age_group_mismatch');
     });
 
+    test('requires scientific and coach approval for custom age-band suitability', () {
+      final pending = ExercisePopulationAdaptationEngine.assess(
+        exercise: baseExercise,
+        ageGroup: 'فئة 18–20 سنة',
+        wrestlingStyle: 'حرة',
+        suitability: {
+          'age_group': 'فئة 18–20 سنة',
+          'age_min': 18,
+          'age_max': 20,
+          'suitability_status': 'مناسب بشروط',
+          'review_status': 'pending_scientific_review',
+          'coach_approval_status': 'pending_coach_review',
+          'evidence_basis': 'custom_age_band',
+        },
+      );
+      expect(pending.mayAutoGenerate, isFalse);
+      expect(pending.mayCoachReview, isTrue);
+      expect(pending.status, 'awaiting_required_review');
+
+      final approved = ExercisePopulationAdaptationEngine.assess(
+        exercise: baseExercise,
+        ageGroup: 'فئة 18–20 سنة',
+        wrestlingStyle: 'حرة',
+        suitability: {
+          'age_group': 'فئة 18–20 سنة',
+          'age_min': 18,
+          'age_max': 20,
+          'suitability_status': 'مناسب بشروط',
+          'review_status': 'scientifically_approved',
+          'coach_approval_status': 'coach_approved',
+          'evidence_basis': 'custom_age_band',
+        },
+      );
+      expect(approved.mayAutoGenerate, isTrue);
+    });
+
     test('blocks a freestyle-only exercise for Greco-Roman selection', () {
       final result = ExercisePopulationAdaptationEngine.assess(
         exercise: {'wrestling_style': 'حرة'},

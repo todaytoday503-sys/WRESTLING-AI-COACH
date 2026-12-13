@@ -31,6 +31,14 @@ void main() {
     ]));
   });
 
+  test('longitudinal task execution history is empty for an unknown athlete and exercise', () async {
+    final history = await AppDatabase.instance.getAthleteExerciseTaskExecutionHistory(
+      -1,
+      -1,
+    );
+    expect(history, isEmpty);
+  });
+
   test('competitive pressure validation rejects values outside the observed 1–5 scale', () async {
     final appDb = AppDatabase.instance;
     await expectLater(

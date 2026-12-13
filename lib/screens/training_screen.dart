@@ -1312,7 +1312,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                                                         child: Row(
                                                           crossAxisAlignment: CrossAxisAlignment.start,
                                                           children: [
-                                                            Expanded(child: Text(metric.label)),
+                                                            Expanded(child: Text('${metric.label} (n=${metric.samples})')),
                                                             const SizedBox(width: 8),
                                                             Expanded(
                                                               flex: 2,

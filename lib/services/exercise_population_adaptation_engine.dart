@@ -19,6 +19,40 @@ class ExercisePopulationAdaptationEngine {
   static bool _isApproved(Object? value, Set<String> accepted) =>
       accepted.contains(value?.toString().trim().toLowerCase());
 
+  /// Builds a transparent provisional suitability record only for the two
+  /// built-in youth bands when the catalogue itself explicitly declares that
+  /// same band (or both bands). It is not a scientific age-validation claim.
+  /// Custom age ranges still require an exact, reviewed suitability record.
+  static Map<String, Object?>? inferCatalogSuitability({
+    required Map<String, Object?> exercise,
+    required String ageGroup,
+  }) {
+    if (ageGroup != 'براعم' && ageGroup != 'ناشئين') return null;
+    final declaredAge = exercise['age_group']?.toString().trim() ?? '';
+    if (declaredAge != ageGroup && declaredAge != 'براعم وناشئون') {
+      return null;
+    }
+    final notes = <String>[
+      if ((exercise['safety_notes']?.toString().trim() ?? '').isNotEmpty)
+        'السلامة: ${exercise['safety_notes']}',
+      if ((exercise['contraindications']?.toString().trim() ?? '').isNotEmpty)
+        'موانع/قيود: ${exercise['contraindications']}',
+      if ((exercise['regression']?.toString().trim() ?? '').isNotEmpty)
+        'التبسيط: ${exercise['regression']}',
+    ];
+    return <String, Object?>{
+      'age_group': ageGroup,
+      'suitability_status': notes.isEmpty ? 'مناسب' : 'مناسب بشروط',
+      'review_status': 'catalog_scope_inferred_not_scientifically_reviewed',
+      'coach_approval_status': 'catalog_scope_inferred_not_coach_reviewed',
+      'evidence_basis': 'catalog_age_scope_inference',
+      'prerequisites': notes.join('؛ '),
+      'regression_guidance': exercise['regression']?.toString() ?? '',
+      'progression_guidance': exercise['progression']?.toString() ?? '',
+      'rationale': 'استدلال تشغيلي مؤقت من نطاق العمر المسجل في بطاقة التدريب؛ لا يمثل دراسة تحقق عمري أو اعتمادًا علميًا للجرعة.',
+    };
+  }
+
   static ExercisePopulationDecision assess({
     required Map<String, Object?> exercise,
     required String ageGroup,

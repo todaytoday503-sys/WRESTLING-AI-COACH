@@ -276,7 +276,7 @@ class _TrainingLoadScreenState extends State<TrainingLoadScreen> {
                         Text('التعب بعد الوحدة (بعد التحويل): ${assessment.fatigue.toStringAsFixed(1)} / 10'),
                         Text(assessment.readinessWasRecorded
                           ? 'الاستعداد قبل الوحدة (بعد التحويل): ${assessment.recovery.toStringAsFixed(1)} / 10'
-                          : 'الاستعداد قبل الوحدة غير مسجل؛ استُخدمت قيمة وسطية محايدة مؤقتًا (5/10).'),
+                          : 'الاستعداد قبل الوحدة غير مسجل؛ استُخدمت قيمة افتراضية حسابية (5/10) فقط، وليست قياسًا فعليًا. لا يسمح المحرك بزيادة الحمل مع غياب هذا القياس.'),
                         Text('أعلى ألم مسجل قبل/بعد الوحدة: ${assessment.painScore} / 10'),
                         const SizedBox(height: 12),
                         Container(

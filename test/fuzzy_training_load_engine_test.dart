@@ -119,6 +119,50 @@ void main() {
     });
   });
 
+  group('Ordinal monotonicity on the 0.25 input lattice', () {
+    int rank(LoadRecommendation value) => switch (value) {
+      LoadRecommendation.reduceGreatly => 0,
+      LoadRecommendation.reduce => 1,
+      LoadRecommendation.maintain => 2,
+      LoadRecommendation.increaseSlightly => 3,
+    };
+
+    test('higher RPE/fatigue never improves and higher recovery never worsens the suggestion', () {
+      final values = List<double>.generate(41, (i) => i * 0.25);
+      for (final rpe in values) {
+        for (final fatigue in values) {
+          for (final recovery in values) {
+            final current = rank(engine.assess(FuzzyLoadInput(
+              rpe: rpe, fatigue: fatigue, recovery: recovery,
+            )).recommendation);
+
+            if (rpe < 10) {
+              final higherRpe = rank(engine.assess(FuzzyLoadInput(
+                rpe: rpe + 0.25, fatigue: fatigue, recovery: recovery,
+              )).recommendation);
+              expect(higherRpe, lessThanOrEqualTo(current),
+                  reason: 'RPE increase reversed at $rpe/$fatigue/$recovery');
+            }
+            if (fatigue < 10) {
+              final higherFatigue = rank(engine.assess(FuzzyLoadInput(
+                rpe: rpe, fatigue: fatigue + 0.25, recovery: recovery,
+              )).recommendation);
+              expect(higherFatigue, lessThanOrEqualTo(current),
+                  reason: 'Fatigue increase reversed at $rpe/$fatigue/$recovery');
+            }
+            if (recovery < 10) {
+              final higherRecovery = rank(engine.assess(FuzzyLoadInput(
+                rpe: rpe, fatigue: fatigue, recovery: recovery + 0.25,
+              )).recommendation);
+              expect(higherRecovery, greaterThanOrEqualTo(current),
+                  reason: 'Recovery increase worsened at $rpe/$fatigue/$recovery');
+            }
+          }
+        }
+      }
+    });
+  });
+
   group('Pain safety override', () {
     test('any reported pain prevents an increase recommendation', () {
       for (final pain in PainLevel.values.where((p) => p != PainLevel.none)) {

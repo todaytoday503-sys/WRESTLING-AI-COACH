@@ -1177,7 +1177,8 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
     final cooldownMinutes = int.tryParse(_cooldownMinutes.text.trim()) ?? 0;
     final mainMinutes = minutes - warmupMinutes - cooldownMinutes;
     if (_name.text.trim().isEmpty || _objective.text.trim().isEmpty ||
-        _selectedAthleteIds.isEmpty || months < 1 || months > 12 ||
+        _effectiveAgeGroup.trim().isEmpty || _selectedAthleteIds.isEmpty ||
+        months < 1 || months > 12 ||
         sessionsPerWeek < 1 || sessionsPerWeek > 7 ||
         minutes < 20 || minutes > 240 || warmupMinutes < 12 ||
         warmupMinutes > 20 || cooldownMinutes < 1 || mainMinutes < 1) {

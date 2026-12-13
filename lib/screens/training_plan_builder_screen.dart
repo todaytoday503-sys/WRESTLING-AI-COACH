@@ -35,8 +35,10 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
   final _minutes = TextEditingController(text: '90');
   final _warmupMinutes = TextEditingController(text: '15');
   final _cooldownMinutes = TextEditingController();
+  final _customAgeGroup = TextEditingController();
   DateTime _start = DateTime.now();
   String _ageGroup = 'ناشئين';
+  String get _effectiveAgeGroup => _ageGroup == 'فئة مخصصة' ? _customAgeGroup.text.trim() : _ageGroup;
   String _style = 'حرة';
   String _higherIntensity = 'أقل من الأقصى';
   String _intensityMode = 'تلقائي ذكي';
@@ -89,6 +91,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
     _minutes.dispose();
     _warmupMinutes.dispose();
     _cooldownMinutes.dispose();
+    _customAgeGroup.dispose();
     super.dispose();
   }
 
@@ -733,7 +736,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                             items: const [
                               'أقصى', 'أقل من الأقصى', 'متوسط', 'خفيف', 'راحة إيجابية',
                             ].where((value) => value != 'أقصى' ||
-                                ((_ageGroup == 'ناشئين') &&
+                                ((_effectiveAgeGroup == 'ناشئين') &&
                                  _athletes.where((a) => a.id != null && _selectedAthleteIds.contains(a.id)).isNotEmpty &&
                                  _athletes.where((a) => a.id != null && _selectedAthleteIds.contains(a.id)).every((a) => a.trainingLevel == 'متقدم') &&
                                  week >= (totalWeeks * 2 / 3).ceil()) || pattern[day] == 'أقصى').map((value) => DropdownMenuItem(
@@ -902,7 +905,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                     final style = exercise['wrestling_style']?.toString() ?? 'كلاهما';
                     final styleMatches = style == 'كلاهما' || style == 'حرة ورومانية' || style == _style;
                     final age = exercise['age_group']?.toString() ?? 'براعم وناشئون';
-                    final ageMatches = age == 'براعم وناشئون' || age == _ageGroup;
+                    final ageMatches = age == 'براعم وناشئون' || age == _effectiveAgeGroup;
                     final searchable = [
                       exercise['exercise_name'], exercise['target_capacities'],
                       exercise['description'], exercise['technical_focus'],
@@ -929,7 +932,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                     objective: objective.text,
                     category: category,
                     targetCapacity: target.text,
-                    ageGroup: _ageGroup,
+                    ageGroup: _effectiveAgeGroup,
                     experienceLevel: level,
                     wrestlingStyle: _style,
                     taskDescription: task.text,
@@ -978,7 +981,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
 
   Future<void> _showGeneratedExerciseDrafts() async {
     List<Map<String, Object?>> drafts = await GeneratedExerciseDraftRepository.instance.getDrafts(
-      ageGroup: _ageGroup,
+      ageGroup: _effectiveAgeGroup,
       wrestlingStyle: _style,
     );
     if (!mounted) return;
@@ -1078,7 +1081,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                             sourceUrl: sourceUrl.text,
                           );
                           drafts = await GeneratedExerciseDraftRepository.instance.getDrafts(
-                            ageGroup: _ageGroup, wrestlingStyle: _style);
+                            ageGroup: _effectiveAgeGroup, wrestlingStyle: _style);
                           refresh(() {});
                           if (context.mounted && drafts.any((item) => item['id'] == id && item['catalog_exercise_id'] is int)) {
                             ScaffoldMessenger.of(context).showSnackBar(
@@ -1161,7 +1164,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
     final allSelectedAreAdvanced = selectedForLoad.isNotEmpty &&
         selectedForLoad.every((athlete) => athlete.trainingLevel == 'متقدم');
     if (_higherIntensity == 'أقصى' &&
-        (_ageGroup != 'ناشئين' || !allSelectedAreAdvanced)) {
+        (_effectiveAgeGroup != 'ناشئين' || !allSelectedAreAdvanced)) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content: Text('لإدراج الحمل الأقصى اختر فئة الناشئين، وحدد جميع المصارعين المختارين بمستوى «متقدم» في ملفاتهم، ثم راجع جاهزيتهم قبل الاعتماد.'),
       ));
@@ -1209,7 +1212,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
     });
     if ((_intensityMode == 'يدوي' && manualMaximumRequested) ||
         (_intensityMode == 'يدوي' && _manualIntensityOverrides.values.contains('أقصى') &&
-         (_ageGroup != 'ناشئين' || !allSelectedAreAdvanced))) {
+         (_effectiveAgeGroup != 'ناشئين' || !allSelectedAreAdvanced))) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content: Text('الحمل الأقصى في النمط اليدوي لا يُتاح إلا في الثلث الأخير، لفئة الناشئين، وعندما يكون جميع المصارعين المختارين بمستوى متقدم.'),
       ));
@@ -1221,13 +1224,13 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       final exercises = await db.getExerciseLibrary(
         approvedOnly: false,
         wrestlingStyle: _style,
-        ageGroup: _ageGroup,
+        ageGroup: _effectiveAgeGroup,
       );
       // Load age-specific suitability separately from exercise/source approval.
       // A not-recommended entry cannot enter the automatic candidate pool,
       // even if its sets, repetitions or intensity could be reduced.
       final populationRows = await db.getExercisePopulationSuitability(
-        ageGroup: _ageGroup,
+        ageGroup: _effectiveAgeGroup,
       );
       final suitabilityByExerciseId = <int, Map<String, Object?>>{
         for (final row in populationRows)
@@ -1248,7 +1251,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
         }
         final populationDecision = ExercisePopulationAdaptationEngine.assess(
           exercise: exercise,
-          ageGroup: _ageGroup,
+          ageGroup: _effectiveAgeGroup,
           wrestlingStyle: _style,
           suitability: suitability,
         );
@@ -1280,7 +1283,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       }
       final rules = await db.getKnowledgeRules(
         reviewStatus: 'approved',
-        ageGroup: _ageGroup,
+        ageGroup: _effectiveAgeGroup,
         wrestlingStyle: _style,
       );
       // Read the live, coach-editable target catalogue on every generation.
@@ -1288,7 +1291,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       final applicableCapacities = allCapacityDefinitions.where((item) {
         final age = item['age_group']?.toString() ?? 'براعم وناشئون';
         final style = item['wrestling_style']?.toString() ?? 'كلاهما';
-        return (age == 'براعم وناشئون' || age == _ageGroup) &&
+        return (age == 'براعم وناشئون' || age == _effectiveAgeGroup) &&
             (style == 'كلاهما' || style == _style);
       }).toList();
       final programTemplates = await db.getMethodologyTemplates(templateType: 'program');
@@ -1520,12 +1523,12 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
         final athlete = selectedAthletes.firstWhere((item) => item.id == entry.key);
         return '${athlete.name}: ${entry.value.join('، ')}';
       }).join('\n');
-      final programObjective = '${_objective.text.trim()}\nزمن الوحدة الموحد لكل الوحدات: $minutes دقيقة (إحماء $warmupMinutes، رئيسي $mainMinutes، تهدئة وختام $cooldownMinutes).\nالفئة: $_ageGroup • الأسلوب: $_style\n$methodologyNote\n$timingNote\n$unitMethodologyNote\n$intensityModeNote\n\nعناصر التطوير التي اختارها المدرب للبرنامج المشترك:\n${selectedDevelopmentTargets.join('، ')}\n\nالأهداف الفردية التي اختارها المدرب:\n${individualObjectiveSummary.isEmpty ? 'لم تُحدد أهداف فردية إضافية.' : individualObjectiveSummary}\n\nتحليل بيانات المصارعين المختارين (عدد السجلات وأحدث نتائج الاختبارات والتقييمات المهارية؛ للاطلاع والمراجعة دون تصنيف معياري):\n$assessmentContext\n\nملاحظة تحليلية: هذه البيانات تصف القياسات المسجلة فقط؛ لا تستنتج مستوى معياريًا أو نضجًا بيولوجيًا، ولا تُستخدم وحدها لتحديد الشدة أو الجرعات. يُستخدم ربط الاختبار بعنصر التطوير فقط عند وجود ربط علمي معتمد واحد متوافق مع الوحدة والفئة والأسلوب؛ ولا ينتج ذلك ترشيحًا آليًا للضعف أو جرعات تدريبية. مسودة تخطيط أولية قابلة للتعديل وليست وصفة تدريبية معتمدة.';
+      final programObjective = '${_objective.text.trim()}\nزمن الوحدة الموحد لكل الوحدات: $minutes دقيقة (إحماء $warmupMinutes، رئيسي $mainMinutes، تهدئة وختام $cooldownMinutes).\nالفئة: $_effectiveAgeGroup • الأسلوب: $_style\n$methodologyNote\n$timingNote\n$unitMethodologyNote\n$intensityModeNote\n\nعناصر التطوير التي اختارها المدرب للبرنامج المشترك:\n${selectedDevelopmentTargets.join('، ')}\n\nالأهداف الفردية التي اختارها المدرب:\n${individualObjectiveSummary.isEmpty ? 'لم تُحدد أهداف فردية إضافية.' : individualObjectiveSummary}\n\nتحليل بيانات المصارعين المختارين (عدد السجلات وأحدث نتائج الاختبارات والتقييمات المهارية؛ للاطلاع والمراجعة دون تصنيف معياري):\n$assessmentContext\n\nملاحظة تحليلية: هذه البيانات تصف القياسات المسجلة فقط؛ لا تستنتج مستوى معياريًا أو نضجًا بيولوجيًا، ولا تُستخدم وحدها لتحديد الشدة أو الجرعات. يُستخدم ربط الاختبار بعنصر التطوير فقط عند وجود ربط علمي معتمد واحد متوافق مع الوحدة والفئة والأسلوب؛ ولا ينتج ذلك ترشيحًا آليًا للضعف أو جرعات تدريبية. مسودة تخطيط أولية قابلة للتعديل وليست وصفة تدريبية معتمدة.';
       final programId = await db.addTrainingProgram(
         name: _name.text.trim(),
         startDate: _start.toIso8601String(),
         endDate: endDate.toIso8601String(),
-        season: 'خطة ${_months.text} شهر - $_ageGroup - $_style',
+        season: 'خطة ${_months.text} شهر - $_effectiveAgeGroup - $_style',
         objective: programObjective,
       );
       await db.setTrainingProgramAthletes(programId, selectedAthletes.map((a) => a.id!).toList());
@@ -1596,7 +1599,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               targetCapacity: missingPhase.contains('تهدئة') ? 'خفض تدريجي للجهد والاستعادة'
                   : missingPhase.contains('تحريك') ? 'التهيئة الحركية للمفاصل'
                   : 'التهيئة التدريجية لحركة المصارعة',
-              ageGroup: _ageGroup, experienceLevel: phaseLevel, wrestlingStyle: _style,
+              ageGroup: _effectiveAgeGroup, experienceLevel: phaseLevel, wrestlingStyle: _style,
               allocatedSeconds: (missingPhase.contains('تهدئة') ? cooldownMinutes
                   : warmupMinutes) * 60,
             );
@@ -1701,7 +1704,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                 targetCapacity: selectedDevelopmentTargets.isEmpty
                     ? (block['purpose'] ?? objective)
                     : selectedDevelopmentTargets.join('، '),
-                objective: objective, ageGroup: _ageGroup,
+                objective: objective, ageGroup: _effectiveAgeGroup,
                 experienceLevel: conservativeLevel, wrestlingStyle: _style, allocatedSeconds: 60,
               );
               if (proposal.isReadyForCoachReview) {
@@ -1803,7 +1806,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             if (exerciseId is! int) continue;
             final proposal = WrestlingLoadDosageEngine.generate(
               exercise: exercise,
-              ageGroup: _ageGroup,
+              ageGroup: _effectiveAgeGroup,
               unitIntensity: unitIntensity,
               section: target.value,
               timeBudgetSeconds: (exercise['allocated_seconds'] as int?) ?? 0,
@@ -2022,7 +2025,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                   exercise: exercise,
                   athletes: selectedAthletes,
                   objectivesByAthlete: assignments,
-                  ageGroup: _ageGroup,
+                  ageGroup: _effectiveAgeGroup,
                   unitIntensity: unitIntensity,
                   section: 'الجزء الرئيسي',
                   timeBudgetSeconds: (exercise['allocated_seconds'] as int?) ?? 0,
@@ -2100,7 +2103,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           '\\n\\nمراجعة تموج الأحمال الأسبوعي المرتبطة بجرعات الوحدات:\\n$weeklyLoadReview';
       await db.updateTrainingProgram(programId,
         name: _name.text.trim(),
-        season: 'خطة ${_months.text} شهر - $_ageGroup - $_style',
+        season: 'خطة ${_months.text} شهر - $_effectiveAgeGroup - $_style',
         startDate: _start.toIso8601String(),
         endDate: endDate.toIso8601String(),
         objective: '$programObjective$timeSummary');
@@ -2183,9 +2186,22 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           DropdownButtonFormField<String>(
             value: _ageGroup,
             decoration: const InputDecoration(labelText: 'الفئة العمرية المستهدفة'),
-            items: const ['براعم', 'ناشئين'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+            items: const ['براعم', 'ناشئين', 'فئة مخصصة'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
             onChanged: _busy ? null : (v) => setState(() => _ageGroup = v ?? _ageGroup),
           ),
+          if (_ageGroup == 'فئة مخصصة') ...[
+            const SizedBox(height: 8),
+            TextField(
+              controller: _customAgeGroup,
+              enabled: !_busy,
+              decoration: const InputDecoration(
+                labelText: 'اسم الفئة أو النطاق العمري',
+                hintText: 'مثال: 18–20 سنة أو فئة الكبار',
+                helperText: 'تحتاج الفئة المخصصة إلى مطابقة ملاءمة عمرية ومراجعة قبل التوليد التنفيذي.',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
           const SizedBox(height: 10),
           DropdownButtonFormField<String>(
             value: _style,

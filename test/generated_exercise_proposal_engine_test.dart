@@ -36,7 +36,7 @@ void main() {
       objective: 'هدف',
       category: 'مهارات فنية',
       targetCapacity: 'سرعة',
-      ageGroup: 'متقدم',
+      ageGroup: '',
       experienceLevel: 'متوسط',
       wrestlingStyle: 'حرة',
       taskDescription: '',
@@ -50,6 +50,29 @@ void main() {
     expect(result.status, 'needs_information');
     expect(result.exercise, isNull);
     expect(result.missingInformation, isNotEmpty);
+  });
+
+  test('accepts a coach-defined age band but flags it for explicit suitability review', () {
+    final request = GeneratedExerciseRequest(
+      name: 'مهمة حركية',
+      objective: 'تحسين التحكم الحركي',
+      category: 'تدريبات وظيفية',
+      targetCapacity: 'التحكم الحركي',
+      ageGroup: 'فئة 18–20 سنة',
+      experienceLevel: 'متقدم',
+      wrestlingStyle: 'حرة',
+      taskDescription: 'تنفيذ انتقال حركي مضبوط دون مقاومة خارجية.',
+      availableEquipment: 'بساط المصارعة',
+      partnerAvailable: false,
+      painOrInjuryReported: false,
+      allocatedSeconds: 60,
+    );
+    final result = GeneratedExerciseProposalEngine.generate(request);
+    expect(result.status, 'generated_draft');
+    expect(result.exercise?['age_group'], 'فئة 18–20 سنة');
+    expect(result.warnings.join(' '), contains('فئة/شريحة عمرية مخصصة'));
+    expect(result.exercise?['scientific_review_status'], 'pending');
+    expect(result.exercise?['coach_approval_status'], 'pending');
   });
 
   test('blocks automatic generation when pain or injury is reported', () {

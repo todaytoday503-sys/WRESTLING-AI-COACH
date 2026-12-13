@@ -27,4 +27,32 @@ void main() {
     ]);
     expect(report.metrics.where((m)=>m.label=='نسبة نجاح المحاولات'),isEmpty);
   });
+  test('identifies a descriptive decline and a stable metric independently', () {
+    final report = analyzer.analyze([
+      {'task_type':'technical_skill','recorded_at':'2026-02-03','quality_score':6.0,'response_latency_ms':500},
+      {'task_type':'technical_skill','recorded_at':'2026-02-02','quality_score':7.0,'response_latency_ms':505},
+      {'task_type':'technical_skill','recorded_at':'2026-02-01','quality_score':8.0,'response_latency_ms':510},
+    ]);
+    expect(
+      report.metrics.firstWhere((m)=>m.label=='جودة الأداء').direction,
+      ExecutionTrendDirection.declining,
+    );
+    expect(
+      report.metrics.firstWhere((m)=>m.label=='زمن الاستجابة').direction,
+      ExecutionTrendDirection.stable,
+    );
+  });
+
+  test('calculates tactical decision rate only from valid opportunities', () {
+    final report = analyzer.analyze([
+      {'task_type':'tactical_scenario','recorded_at':'2026-03-03','decision_opportunities':10,'appropriate_decisions':9},
+      {'task_type':'tactical_scenario','recorded_at':'2026-03-02','decision_opportunities':10,'appropriate_decisions':7},
+      {'task_type':'tactical_scenario','recorded_at':'2026-03-01','decision_opportunities':10,'appropriate_decisions':6},
+    ]);
+    final metric = report.metrics.singleWhere((m)=>m.label=='نسبة القرارات المناسبة');
+    expect(metric.direction,ExecutionTrendDirection.improving);
+    expect(metric.samples,3);
+    expect(metric.change,closeTo(30,0.001));
+  });
+
 }

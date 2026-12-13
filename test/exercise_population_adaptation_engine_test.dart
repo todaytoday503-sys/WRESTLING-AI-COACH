@@ -8,6 +8,47 @@ void main() {
       'wrestling_style': 'كلاهما',
     };
 
+    test('infers provisional suitability only from an explicit built-in youth age scope', () {
+      final inferred = ExercisePopulationAdaptationEngine.inferCatalogSuitability(
+        exercise: {
+          'age_group': 'براعم وناشئون',
+          'safety_notes': 'إشراف مباشر.',
+          'regression': 'خفض مدى الحركة.',
+          'progression': 'زيادة تعقيد المهمة تدريجيًا.',
+        },
+        ageGroup: 'براعم',
+      );
+      expect(inferred, isNotNull);
+      expect(inferred!['age_group'], 'براعم');
+      expect(inferred['suitability_status'], 'مناسب بشروط');
+      expect(inferred['evidence_basis'], 'catalog_age_scope_inference');
+      expect(inferred['review_status'], contains('not_scientifically_reviewed'));
+
+      final decision = ExercisePopulationAdaptationEngine.assess(
+        exercise: {'wrestling_style': 'كلاهما'},
+        ageGroup: 'براعم',
+        wrestlingStyle: 'حرة',
+        suitability: inferred,
+      );
+      expect(decision.mayAutoGenerate, isTrue);
+      expect(decision.status, 'auto_eligible_conditional');
+
+      expect(
+        ExercisePopulationAdaptationEngine.inferCatalogSuitability(
+          exercise: {'age_group': 'ناشئين'},
+          ageGroup: 'براعم',
+        ),
+        isNull,
+      );
+      expect(
+        ExercisePopulationAdaptationEngine.inferCatalogSuitability(
+          exercise: {'age_group': 'براعم وناشئون'},
+          ageGroup: 'فئة 18–20 سنة',
+        ),
+        isNull,
+      );
+    });
+
     test('does not let dose reduction bypass a not-recommended exercise', () {
       final result = ExercisePopulationAdaptationEngine.assess(
         exercise: baseExercise,

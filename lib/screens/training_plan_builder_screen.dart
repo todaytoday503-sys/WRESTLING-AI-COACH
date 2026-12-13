@@ -34,7 +34,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
   final _sessions = TextEditingController(text: '3');
   final _minutes = TextEditingController(text: '90');
   final _warmupMinutes = TextEditingController(text: '15');
-  final _cooldownMinutes = TextEditingController(text: '5');
+  final _cooldownMinutes = TextEditingController(text: '10');
   DateTime _start = DateTime.now();
   String _ageGroup = 'ناشئين';
   String _style = 'حرة';
@@ -1176,8 +1176,8 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
     if (_name.text.trim().isEmpty || _objective.text.trim().isEmpty ||
         _selectedAthleteIds.isEmpty || months < 1 || months > 12 ||
         sessionsPerWeek < 1 || sessionsPerWeek > 7 ||
-        minutes < 20 || minutes > 240 || warmupMinutes < 1 ||
-        cooldownMinutes < 1 || mainMinutes < 1) {
+        minutes < 20 || minutes > 240 || warmupMinutes < 12 ||
+        warmupMinutes > 20 || cooldownMinutes < 10 || cooldownMinutes > 15 || mainMinutes < 1) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('راجع الاسم والهدف والمصارعين، وتأكد أن زمن الإحماء والجزء الرئيسي والتهدئة أكبر من صفر ومجموعها يساوي زمن الوحدة.')),
       );
@@ -1573,19 +1573,20 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           // Select phase drills by stable catalog keys and their reviewed age/style
           // eligibility, not by display names that may be edited or translated.
           // Warm-up is progressive: dynamic mobility, then wrestling stance movement.
-          final warmupMobilityPool = SessionPhaseExerciseSelector.selectWarmupMobility(
+          final warmupPreparationPool = SessionPhaseExerciseSelector.selectWarmupPreparation(
             eligibleExercises, sessionNumber: sessionNumber);
           final warmupWrestlingPool = SessionPhaseExerciseSelector.selectWarmupWrestlingMovement(
             eligibleExercises, sessionNumber: sessionNumber);
           final cooldownPool = SessionPhaseExerciseSelector.selectCooldown(
-            eligibleExercises, cooldownSeconds: cooldownMinutes * 60);
+            eligibleExercises, cooldownSeconds: cooldownMinutes * 60,
+            sessionNumber: sessionNumber);
           final phaseDrafts = <String>[];
           final athleteLevelsForPhase = selectedAthletes.map((athlete) => athlete.trainingLevel).toSet();
           final phaseLevel = athleteLevelsForPhase.contains('مبتدئ') ? 'مبتدئ'
               : (athleteLevelsForPhase.contains('متوسط') || athleteLevelsForPhase.length > 1 || athleteLevelsForPhase.isEmpty)
                   ? 'متوسط' : athleteLevelsForPhase.first;
           final missingPhases = <String>[
-            if (warmupMobilityPool.isEmpty) 'إحماء — تحريك ديناميكي',
+            if (warmupPreparationPool.isEmpty) 'إحماء — رفع الحرارة والتحريك والتنشيط',
             if (warmupWrestlingPool.isEmpty) 'إحماء — حركة مصارعية تدريجية',
             if (cooldownPool.isEmpty) 'تهدئة واستعادة',
           ];
@@ -1612,7 +1613,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               'أنشأ النظام مسودات مطابقة للمراحل الناقصة: ' + phaseDrafts.join('؛ ') +
               '. راجعها علميًا واعتمدها كمدرب قبل إعادة إنشاء البرنامج. لم تُدرج المسودات في وحدة تنفيذية.');
           }
-          final warmupPool = [...warmupMobilityPool, ...warmupWrestlingPool];
+          final warmupPool = [...warmupPreparationPool, ...warmupWrestlingPool];
           final warmupChosen = _allocatePhaseTime(
             warmupPool, warmupMinutes * 60);
           final cooldownChosen = _allocatePhaseTime(
@@ -2167,9 +2168,9 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           const SizedBox(height: 10),
           TextField(controller: _minutes, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن الوحدة بالدقائق (20–240)')),
           const SizedBox(height: 10),
-          TextField(controller: _warmupMinutes, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن الإحماء بالدقائق — يطبق على جميع الوحدات')),
+          TextField(controller: _warmupMinutes, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن الإحماء بالدقائق (12–20)', helperText: 'تدرج من رفع الحرارة إلى الحركة الخاصة بالمصارعة.')),
           const SizedBox(height: 10),
-          TextField(controller: _cooldownMinutes, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن التهدئة والختام بالدقائق — يطبق على جميع الوحدات')),
+          TextField(controller: _cooldownMinutes, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن التهدئة والختام بالدقائق (10–15)', helperText: 'خفض النشاط ثم إطالة ثابتة وتنفس/استرخاء.')),
           const SizedBox(height: 6),
           Builder(builder: (context) {
             final total = int.tryParse(_minutes.text) ?? 0;

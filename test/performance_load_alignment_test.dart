@@ -24,12 +24,15 @@ void main() {
         ],
       );
 
+  FuzzyLoadResult load(double rpe, double fatigue, double recovery) =>
+      const FuzzyTrainingLoadEngine().assess(
+        FuzzyLoadInput(rpe: rpe, fatigue: fatigue, recovery: recovery),
+      );
+
   test('flags improving performance with slight load increase as aligned', () {
     final result = PerformanceLoadAlignment.analyze(
       trend: report(ExecutionTrendDirection.improving),
-      load: const FuzzyTrainingLoadEngine().assess(
-        const FuzzyLoadInput(rpe: 3, fatigue: 2, recovery: 9),
-      ),
+      load: load(3, 2, 9),
     );
     expect(result.status, PerformanceLoadAlignmentStatus.aligned);
   });
@@ -37,11 +40,33 @@ void main() {
   test('flags declining performance with slight load increase as conflict', () {
     final result = PerformanceLoadAlignment.analyze(
       trend: report(ExecutionTrendDirection.declining),
-      load: const FuzzyTrainingLoadEngine().assess(
-        const FuzzyLoadInput(rpe: 3, fatigue: 2, recovery: 9),
-      ),
+      load: load(3, 2, 9),
     );
     expect(result.status, PerformanceLoadAlignmentStatus.conflicting);
+  });
+
+  test('flags declining performance with load reduction as aligned', () {
+    final result = PerformanceLoadAlignment.analyze(
+      trend: report(ExecutionTrendDirection.declining),
+      load: load(10, 10, 0),
+    );
+    expect(result.status, PerformanceLoadAlignmentStatus.aligned);
+  });
+
+  test('flags stable performance with maintained load as aligned', () {
+    final result = PerformanceLoadAlignment.analyze(
+      trend: report(ExecutionTrendDirection.stable),
+      load: load(5, 5, 5),
+    );
+    expect(result.status, PerformanceLoadAlignmentStatus.aligned);
+  });
+
+  test('does not label improving performance with maintained load as conflict', () {
+    final result = PerformanceLoadAlignment.analyze(
+      trend: report(ExecutionTrendDirection.improving),
+      load: load(5, 5, 5),
+    );
+    expect(result.status, PerformanceLoadAlignmentStatus.mixed);
   });
 
   test('safety hold takes precedence over apparent performance improvement', () {
@@ -66,9 +91,7 @@ void main() {
     );
     final result = PerformanceLoadAlignment.analyze(
       trend: mixed,
-      load: const FuzzyTrainingLoadEngine().assess(
-        const FuzzyLoadInput(rpe: 5, fatigue: 5, recovery: 5),
-      ),
+      load: load(5, 5, 5),
     );
     expect(result.status, PerformanceLoadAlignmentStatus.mixed);
   });
@@ -78,9 +101,7 @@ void main() {
       trend: analyzer.analyze([
         {'task_type': 'technical_skill', 'recorded_at': '2026-01-01', 'quality_score': 6},
       ]),
-      load: const FuzzyTrainingLoadEngine().assess(
-        const FuzzyLoadInput(rpe: 5, fatigue: 5, recovery: 5),
-      ),
+      load: load(5, 5, 5),
     );
     expect(result.status, PerformanceLoadAlignmentStatus.insufficientData);
   });

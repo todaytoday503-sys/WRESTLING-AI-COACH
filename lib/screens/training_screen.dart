@@ -1260,30 +1260,44 @@ class _TrainingScreenState extends State<TrainingScreen> {
                                     child: Text(latest == null ? 'تسجيل' : 'إضافة تسجيل'),
                                   ),
                                 ),
-                                if (previous.length > 1)
-                                  Padding(
-                                    padding: const EdgeInsetsDirectional.only(start: 12, end: 8, bottom: 8),
-                                    child: ExpansionTile(
-                                      tilePadding: EdgeInsets.zero,
-                                      title: Text('مقارنة التسجيلات السابقة (${previous.length - 1})'),
-                                      subtitle: const Text('راجع تغير النتائج بين مرات التسجيل'),
-                                      children: [
-                                        for (final record in previous.skip(1).take(5))
-                                          ListTile(
-                                            dense: true,
-                                            title: Text('تسجيل سابق: ${record['recorded_at']?.toString() ?? '—'}'),
-                                            subtitle: Text(_taskExecutionRecordSummary(record).isEmpty
-                                                ? 'لا توجد مؤشرات رقمية أو وصفية محفوظة لهذا التسجيل.'
-                                                : _taskExecutionRecordSummary(record)),
-                                          ),
-                                        if (previous.length > 6)
-                                          Padding(
-                                            padding: const EdgeInsets.all(8),
-                                            child: Text('يُعرض أحدث خمسة تسجيلات سابقة من أصل ${previous.length - 1}.'),
-                                          ),
-                                      ],
-                                    ),
+                                FutureBuilder<List<Map<String, Object?>>>(
+                                  future: AppDatabase.instance.getAthleteExerciseTaskExecutionHistory(
+                                    athleteId,
+                                    task['exercise_id'] as int,
+                                    limit: 10,
                                   ),
+                                  builder: (context, historySnap) {
+                                    if (historySnap.connectionState != ConnectionState.done ||
+                                        historySnap.hasError) {
+                                      return const SizedBox.shrink();
+                                    }
+                                    final history = (historySnap.data ?? [])
+                                        .where((record) => latest == null || record['id'] != latest['id'])
+                                        .toList();
+                                    if (history.isEmpty) return const SizedBox.shrink();
+                                    return Padding(
+                                      padding: const EdgeInsetsDirectional.only(start: 12, end: 8, bottom: 8),
+                                      child: ExpansionTile(
+                                        tilePadding: EdgeInsets.zero,
+                                        title: Text('تاريخ أداء التدريب (${history.length} تسجيل سابق)'),
+                                        subtitle: const Text('مقارنة أداء المصارع في الوحدات السابقة'),
+                                        children: [
+                                          for (final record in history)
+                                            ListTile(
+                                              dense: true,
+                                              title: Text(
+                                                '${record['session_date']?.toString() ?? record['recorded_at']?.toString() ?? 'تاريخ غير محدد'}'
+                                                '${(record['phase']?.toString().trim().isNotEmpty ?? false) ? ' • ${record['phase']}' : ''}',
+                                              ),
+                                              subtitle: Text(_taskExecutionRecordSummary(record).isEmpty
+                                                  ? 'لا توجد مؤشرات محفوظة لهذا التسجيل.'
+                                                  : _taskExecutionRecordSummary(record)),
+                                            ),
+                                        ],
+                                      ),
+                                    );
+                                  },
+                                ),
                               ],
                             );
                           }),

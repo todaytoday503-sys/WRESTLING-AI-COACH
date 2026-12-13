@@ -60,8 +60,8 @@ void main() {
     });
   });
 
-  group('Mamdani inference output', () {
-    test('returns a finite centroid within the defined output universe', () {
+  group('Zero-order Sugeno inference output', () {
+    test('returns a finite weighted-average output within the defined range', () {
       for (var rpe = 0.0; rpe <= 10; rpe += 1) {
         for (var fatigue = 0.0; fatigue <= 10; fatigue += 1) {
           for (var recovery = 0.0; recovery <= 10; recovery += 1) {

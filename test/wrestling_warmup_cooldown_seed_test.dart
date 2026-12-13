@@ -27,7 +27,7 @@ void main() {
       final bridge = WrestlingWarmupCooldownSeed.entries.singleWhere(
         (entry) => entry['catalog_key'] == 'WAC-WC-026',
       );
-      expect(bridge['safety_notes'].toString(), contains('المعتادين فقط'));
+      expect(bridge['safety_notes'].toString(), contains('للمعتادين فقط'));
     });
   });
 }

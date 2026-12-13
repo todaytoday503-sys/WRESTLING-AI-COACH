@@ -4,7 +4,16 @@ import '../lib/data/wrestling_exercise_seed.dart';
 void main() {
   test('wrestling seed catalog has more than 200 distinct, evidence-labelled exercises', () {
     final entries = WrestlingExerciseSeed.entries;
-    expect(entries.length, greaterThan(200));
+    // The hybrid catalog is additive: protect the current 242 entries from
+    // accidental replacement or deletion during future enrichment.
+    expect(entries.length, 242);
+    final ageGroups = entries.map((entry) => entry['age_group']).toSet();
+    expect(ageGroups, containsAll(['براعم وناشئون', 'ناشئين']));
+    expect(ageGroups, everyElement(isIn(['براعم وناشئون', 'ناشئين'])));
+    expect(ageGroups, isNot(contains('متقدم')));
+    expect(entries.where((entry) => entry['age_group'] == 'براعم وناشئون').length, 228);
+    expect(entries.where((entry) => entry['age_group'] == 'ناشئين').length, 14);
+    expect(entries.every((entry) => (entry['dose_basis']?.toString().isNotEmpty ?? false)), isTrue);
     final keys = entries.map((entry) => entry['catalog_key']).toSet();
     final names = entries.map((entry) => entry['exercise_name']).toSet();
     expect(keys.length, entries.length);

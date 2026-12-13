@@ -1,4 +1,4 @@
-/// Provisional Mamdani fuzzy controller. Boundaries/rules require expert
+/// Provisional zero-order Sugeno fuzzy controller. Boundaries/rules require expert
 /// review and empirical validation before operational coaching use.
 enum FuzzyLevel { low, medium, high }
 enum LoadRecommendation { reduceGreatly, reduce, maintain, increaseSlightly }
@@ -131,11 +131,6 @@ class FuzzyTrainingLoadEngine {
     if (x<b) return b==a ? 1 : (x-a)/(b-a);
     return d==c ? 1 : (d-x)/(d-c);
   }
-  static double _outMf(double x, double center) {
-    final d=(x-center).abs(); return d>=1 ? 0 : 1-d;
-  }
-  static double _min(double a,double b)=>a<b?a:b;
-  static double _min3(double a,double b,double c)=>_min(_min(a,b),c);
   static String _explain(LoadRecommendation r)=>switch(r) {
     LoadRecommendation.reduceGreatly=>'توصية أولية بخفض كبير للحمل التالي.',
     LoadRecommendation.reduce=>'توصية أولية بخفض الحمل التالي.',

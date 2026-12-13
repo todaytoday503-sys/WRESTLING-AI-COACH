@@ -21,6 +21,14 @@ The current tests establish input validation, deterministic output, bounded weig
 
 Accordingly, the output must remain a provisional decision-support suggestion. It must not autonomously prescribe a percentage, number of sets, repetitions, minutes, or intensity step.
 
+
+## Longitudinal task-execution trend display (engineering status)
+A separate descriptive analyzer now compares records for the same catalog exercise and the same task type. It reports quality score, valid attempt-success rate, valid appropriate-decision rate, and response latency only when at least three valid values exist for that metric. It does not combine these different metrics into one score. The UI shows the sample count per metric and keeps the historical records available for coach inspection.
+
+The current directional thresholds (0.5 quality-score points, 5 percentage points for rates, and a 5% relative change for latency) are provisional software display heuristics only. They are not minimal clinically important differences, validated wrestling-performance thresholds, or evidence of a true adaptation. A "stable" label means only that the observed change did not cross the current display threshold. Differences in task constraints, opponent, partner resistance, recording quality, or measurement conditions can still confound the comparison.
+
+This trend display is intentionally **not wired as an automatic input to the fuzzy load engine**. It cannot change the suggested load category, exercise dose, unit intensity, or training plan. The coach must inspect the raw records and context. Before any future decision-support integration, the metrics and thresholds require expert review and field validation, including inter-rater reliability and sensitivity to task-context differences.
+
 ## Required validation before operational reliance
 1. Add a dense-grid property test over the complete 0–10 input domain for monotonic consistency, including boundary and overlap regions.
 2. If any counterexamples occur, revise the membership functions/rule table and rerun the full grid; do not hide the issue with a post-hoc numeric dose adjustment.

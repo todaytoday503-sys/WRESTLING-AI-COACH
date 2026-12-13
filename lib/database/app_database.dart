@@ -6821,7 +6821,7 @@ class AppDatabase {
     int exerciseId, {
     int limit = 10,
   }) async {
-    final safeLimit = limit.clamp(1, 50);
+    final safeLimit = limit.clamp(1, 50).toInt();
     return (await database).rawQuery('''
       SELECT r.*, s.session_date, s.phase, s.objective,
              p.name AS program_name

@@ -1,0 +1,39 @@
+# Fuzzy Load Engine — Validation Gate (2026-12-13)
+
+## Purpose
+This note defines the validation gate for the provisional Mamdani fuzzy controller in `lib/services/fuzzy_training_load_engine.dart`. It is an engineering review, not evidence that the current membership functions or rules are physiologically validated for youth wrestlers.
+
+## Current implementation facts
+- Inputs: session RPE, perceived fatigue, perceived recovery/readiness (each normalized to 0–10), plus an independent pain override.
+- Inference: minimum for rule conjunction, maximum aggregation, centroid defuzzification.
+- Rule base: 3 × 3 × 3 = 27 combinations of low/medium/high memberships.
+- Consequents are currently generated from an ordinal burden formula using the three input categories.
+- Any reported pain is a conservative hold; missing pre-session readiness blocks an increase suggestion.
+- Five-point questionnaire responses are linearly mapped to 0–10 for software compatibility. This is a normalization convention, not a validated clinical or sport-specific scale conversion.
+
+## Important limitation
+The current tests establish input validation, deterministic output, bounded centroid values, inspectable rule traces, pain overrides, and the missing-readiness guard. They do **not** establish:
+1. monotonic consistency (higher RPE/fatigue or lower readiness should not make the recommendation more favorable);
+2. calibration against expert-labelled wrestler cases;
+3. predictive validity for injury, maladaptation, or performance;
+4. validity of the membership boundaries or recommendation thresholds for either براعم or ناشئين;
+5. that the output should be converted directly into a numerical change in training dose.
+
+Accordingly, the output must remain a provisional decision-support suggestion. It must not autonomously prescribe a percentage, number of sets, repetitions, minutes, or intensity step.
+
+## Required validation before operational reliance
+1. Add a dense-grid property test over the complete 0–10 input domain for monotonic consistency, including boundary and overlap regions.
+2. If any counterexamples occur, revise the membership functions/rule table and rerun the full grid; do not hide the issue with a post-hoc numeric dose adjustment.
+3. Build a reviewed expert-case dataset, stratified by age category (براعم / ناشئين), experience level (مبتدئ / متوسط / متقدم), wrestling style, training phase, and session objective. Experience level is not an age category.
+4. Have qualified wrestling and sports-science experts label the appropriate response (reduce / maintain / cautiously increase / hold for review) with reasons and uncertainty.
+5. Report agreement, confusion matrix, sensitivity to pain/readiness omissions, and stability across input perturbations. Keep a record of membership/rule versions.
+6. Only after prospective field validation should the fuzzy result be considered for integration into the load-generation engine. Coach approval remains mandatory.
+
+## Safety and evidence policy
+- Pain remains an independent safety flag and must never be averaged away by the fuzzy score.
+- Missing readiness is missing information, not a neutral athlete state.
+- A fuzzy output is not a scientific dose protocol. Exercise-specific doses still require a traceable direct protocol or a clearly labelled coach adaptation / experimental proposal.
+- Preserve the existing exercise library and existing records; this validation work does not authorize replacement or deletion.
+
+## Status
+**Provisional / validation incomplete.** The fuzzy controller is implemented and covered by unit tests, but the above validation gate is not yet satisfied.

@@ -361,7 +361,7 @@ class GeneratedExerciseDraftRepository {
     final category = exercise['category']?.toString().trim() ?? '';
     final target = exercise['target_capacities']?.toString().trim() ?? '';
     final name = exercise['name']?.toString().trim() ?? '';
-    if (!{'براعم', 'ناشئين'}.contains(ageGroup) ||
+    if (ageGroup.trim().isEmpty ||
         style.isEmpty || category.isEmpty || target.isEmpty || name.isEmpty) {
       throw StateError('بيانات التدريب المولّد غير مكتملة ولا يمكن إضافته للمكتبة.');
     }

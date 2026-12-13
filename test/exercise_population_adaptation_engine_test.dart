@@ -64,6 +64,37 @@ void main() {
       expect(result.reasons.join(' '), isNot(contains('المراجعة اليدوية اختيارية')));
     });
 
+    test('allows a custom age band only with an exact matching suitability record', () {
+      final matching = ExercisePopulationAdaptationEngine.assess(
+        exercise: baseExercise,
+        ageGroup: 'فئة 18–20 سنة',
+        wrestlingStyle: 'حرة',
+        suitability: {
+          'age_group': 'فئة 18–20 سنة',
+          'suitability_status': 'مناسب بشروط',
+          'review_status': 'pending_scientific_review',
+          'coach_approval_status': 'pending_coach_review',
+          'prerequisites': 'تقييم فردي ومراجعة المدرب.',
+        },
+      );
+      expect(matching.mayAutoGenerate, isTrue);
+      expect(matching.status, 'auto_eligible_conditional');
+
+      final mismatched = ExercisePopulationAdaptationEngine.assess(
+        exercise: baseExercise,
+        ageGroup: 'فئة 18–20 سنة',
+        wrestlingStyle: 'حرة',
+        suitability: {
+          'age_group': 'ناشئين',
+          'suitability_status': 'مناسب',
+          'review_status': 'approved',
+          'coach_approval_status': 'approved',
+        },
+      );
+      expect(mismatched.mayAutoGenerate, isFalse);
+      expect(mismatched.status, 'age_group_mismatch');
+    });
+
     test('blocks a freestyle-only exercise for Greco-Roman selection', () {
       final result = ExercisePopulationAdaptationEngine.assess(
         exercise: {'wrestling_style': 'حرة'},

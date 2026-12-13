@@ -51,7 +51,6 @@ class GeneratedExerciseProposal {
 }
 
 class GeneratedExerciseProposalEngine {
-  static const _allowedAgeGroups = {'براعم', 'ناشئين'};
   static const _allowedLevels = {'مبتدئ', 'متوسط', 'متقدم'};
   static const _allowedStyles = {'حرة', 'رومانية', 'حرة ورومانية'};
 
@@ -139,8 +138,8 @@ class GeneratedExerciseProposalEngine {
     final missing = <String>[];
     final warnings = <String>[];
 
-    if (!_allowedAgeGroups.contains(request.ageGroup)) {
-      missing.add('حدد الفئة العمرية: براعم أو ناشئين.');
+    if (request.ageGroup.trim().isEmpty) {
+      missing.add('حدد الفئة العمرية أو النطاق العمري المطلوب.');
     }
     if (!_allowedLevels.contains(request.experienceLevel)) {
       missing.add('حدد مستوى الخبرة: مبتدئ أو متوسط أو متقدم.');
@@ -171,6 +170,9 @@ class GeneratedExerciseProposalEngine {
       );
     }
 
+    if (request.ageGroup != 'براعم' && request.ageGroup != 'ناشئين') {
+      warnings.add('هذه فئة/شريحة عمرية مخصصة؛ لا تُستخدم التدريبات معها تلقائيًا قبل تسجيل ملاءمة عمرية مطابقة ومراجعة السلامة.');
+    }
     if (request.ageGroup == 'براعم' && request.experienceLevel == 'متقدم') {
       warnings.add('مستوى الخبرة لا يلغي ضوابط فئة البراعم؛ لا تُمنح شدة قصوى أو مهام عالية الخطورة تلقائيًا.');
     }

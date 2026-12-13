@@ -26,12 +26,12 @@ class ExercisePopulationAdaptationEngine {
     required Map<String, Object?>? suitability,
   }) {
     final reasons = <String>[];
-    if (ageGroup != 'براعم' && ageGroup != 'ناشئين') {
+    if (ageGroup.trim().isEmpty) {
       return const ExercisePopulationDecision(
         mayAutoGenerate: false,
-        mayCoachReview: false,
-        status: 'invalid_age_group',
-        reasons: ['الفئة العمرية يجب أن تكون براعم أو ناشئين.'],
+        mayCoachReview: true,
+        status: 'missing_age_group',
+        reasons: ['حدد الفئة أو النطاق العمري بدقة قبل تقييم ملاءمة التدريب.'],
       );
     }
     final exerciseStyle = (exercise['wrestling_style'] ?? 'غير محدد').toString().trim();

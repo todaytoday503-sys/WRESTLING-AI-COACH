@@ -150,4 +150,5 @@ class SessionPhaseExerciseSelector {
       return [breathing, mobility];
     }
     return [breathing];
-  }}
+  }
+}

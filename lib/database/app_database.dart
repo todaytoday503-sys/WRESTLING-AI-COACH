@@ -6815,6 +6815,26 @@ class AppDatabase {
     ''', [sessionId]);
   }
 
+  /// Returns longitudinal execution history for one athlete and catalog exercise.
+  Future<List<Map<String, Object?>>> getAthleteExerciseTaskExecutionHistory(
+    int athleteId,
+    int exerciseId, {
+    int limit = 10,
+  }) async {
+    final safeLimit = limit.clamp(1, 50);
+    return (await database).rawQuery('''
+      SELECT r.*, s.session_date, s.phase, s.objective,
+             p.name AS program_name
+      FROM session_task_execution_records r
+      JOIN session_exercises se ON se.id = r.session_exercise_id
+      JOIN training_sessions s ON s.id = r.session_id
+      JOIN training_programs p ON p.id = s.program_id
+      WHERE r.athlete_id = ? AND se.exercise_id = ?
+      ORDER BY s.session_date DESC, r.recorded_at DESC, r.id DESC
+      LIMIT ?
+    ''', [athleteId, exerciseId, safeLimit]);
+  }
+
   /// Returns the recorded RPE and internal load for every athlete in one unit.
   Future<List<Map<String, Object?>>> getSessionTrainingLoads(int sessionId) async {
     return (await database).rawQuery('''

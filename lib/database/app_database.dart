@@ -108,6 +108,29 @@ class AppDatabase {
       CREATE INDEX IF NOT EXISTS idx_custom_age_suitability_match
       ON exercise_population_custom_age_suitability(exercise_id, age_group, age_min, age_max)
     ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS exercise_population_custom_age_review_history(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        custom_suitability_id INTEGER NOT NULL,
+        exercise_id INTEGER NOT NULL,
+        age_group TEXT NOT NULL,
+        review_stage TEXT NOT NULL CHECK(review_stage IN ('scientific','coach')),
+        reviewer_name TEXT NOT NULL,
+        previous_status TEXT NOT NULL,
+        new_status TEXT NOT NULL,
+        source_id TEXT,
+        source_page TEXT,
+        source_section TEXT,
+        notes TEXT,
+        reviewed_at TEXT NOT NULL,
+        FOREIGN KEY(custom_suitability_id)
+          REFERENCES exercise_population_custom_age_suitability(id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_custom_age_review_history
+      ON exercise_population_custom_age_review_history(custom_suitability_id, reviewed_at DESC, id DESC)
+    ''');
   }
 
   Future<void> _createCurrentTables(DatabaseExecutor db) async {
@@ -5167,7 +5190,8 @@ class AppDatabase {
       customArgs.add(reviewStatus);
     }
     final customRows = await db.rawQuery('''
-      SELECT p.*, e.exercise_name, e.catalog_key,
+      SELECT p.*, -p.id AS id, p.id AS custom_suitability_id,
+             e.exercise_name, e.catalog_key,
              s.title AS source_title, s.authors AS source_authors,
              s.year AS source_year, s.doi AS source_doi, s.url AS source_url
       FROM exercise_population_custom_age_suitability p
@@ -5245,9 +5269,18 @@ class AppDatabase {
       throw ArgumentError('رقم الصفحة أو القسم المحدد في المصدر مطلوب');
     }
     final db = await database;
+    final isCustom = suitabilityId < 0;
+    final targetId = suitabilityId.abs();
+    final table = isCustom
+        ? 'exercise_population_custom_age_suitability'
+        : 'exercise_population_suitability';
+    final historyTable = isCustom
+        ? 'exercise_population_custom_age_review_history'
+        : 'exercise_population_review_history';
+    final idColumn = isCustom ? 'custom_suitability_id' : 'suitability_id';
     return db.transaction((txn) async {
-      final rows = await txn.query('exercise_population_suitability',
-        where: 'id = ?', whereArgs: [suitabilityId], limit: 1);
+      final rows = await txn.query(table,
+        where: 'id = ?', whereArgs: [targetId], limit: 1);
       if (rows.isEmpty) throw StateError('سجل الملاءمة العمرية غير موجود');
       final record = rows.first;
       final sourceRows = await txn.query('exercise_evidence_sources',
@@ -5261,17 +5294,17 @@ class AppDatabase {
       }
       final now = DateTime.now().toIso8601String();
       final previous = record['review_status']?.toString() ?? 'pending_scientific_review';
-      final changed = await txn.update('exercise_population_suitability', {
+      final changed = await txn.update(table, {
         'review_status': reviewStatus,
         'coach_approval_status': 'pending_coach_review',
         'source_id': sourceId.trim(),
         'source_page': sourcePage?.trim(),
         'source_section': sourceSection?.trim(),
         'updated_at': now,
-      }, where: 'id = ?', whereArgs: [suitabilityId]);
+      }, where: 'id = ?', whereArgs: [targetId]);
       if (changed > 0) {
-        await txn.insert('exercise_population_review_history', {
-          'suitability_id': suitabilityId,
+        await txn.insert(historyTable, {
+          idColumn: targetId,
           'exercise_id': record['exercise_id'],
           'age_group': record['age_group'],
           'review_stage': 'scientific',
@@ -5300,9 +5333,18 @@ class AppDatabase {
     if (!allowed.contains(approvalStatus)) throw ArgumentError('حالة اعتماد المدرب غير صحيحة');
     if (coachName.trim().isEmpty) throw ArgumentError('اسم المدرب مطلوب');
     final db = await database;
+    final isCustom = suitabilityId < 0;
+    final targetId = suitabilityId.abs();
+    final table = isCustom
+        ? 'exercise_population_custom_age_suitability'
+        : 'exercise_population_suitability';
+    final historyTable = isCustom
+        ? 'exercise_population_custom_age_review_history'
+        : 'exercise_population_review_history';
+    final idColumn = isCustom ? 'custom_suitability_id' : 'suitability_id';
     return db.transaction((txn) async {
-      final rows = await txn.query('exercise_population_suitability',
-        where: 'id = ?', whereArgs: [suitabilityId], limit: 1);
+      final rows = await txn.query(table,
+        where: 'id = ?', whereArgs: [targetId], limit: 1);
       if (rows.isEmpty) throw StateError('سجل الملاءمة العمرية غير موجود');
       final record = rows.first;
       if (record['review_status'] != 'scientifically_approved') {
@@ -5319,13 +5361,13 @@ class AppDatabase {
       }
       final now = DateTime.now().toIso8601String();
       final previous = record['coach_approval_status']?.toString() ?? 'pending_coach_review';
-      final changed = await txn.update('exercise_population_suitability', {
+      final changed = await txn.update(table, {
         'coach_approval_status': approvalStatus,
         'updated_at': now,
-      }, where: 'id = ?', whereArgs: [suitabilityId]);
+      }, where: 'id = ?', whereArgs: [targetId]);
       if (changed > 0) {
-        await txn.insert('exercise_population_review_history', {
-          'suitability_id': suitabilityId,
+        await txn.insert(historyTable, {
+          idColumn: targetId,
           'exercise_id': record['exercise_id'],
           'age_group': record['age_group'],
           'review_stage': 'coach',
@@ -5344,7 +5386,16 @@ class AppDatabase {
   }
 
   Future<List<Map<String, Object?>>> getExercisePopulationReviewHistory(int suitabilityId) async {
-    return (await database).query(
+    final db = await database;
+    if (suitabilityId < 0) {
+      return db.query(
+        'exercise_population_custom_age_review_history',
+        where: 'custom_suitability_id = ?',
+        whereArgs: [suitabilityId.abs()],
+        orderBy: 'reviewed_at DESC, id DESC',
+      );
+    }
+    return db.query(
       'exercise_population_review_history',
       where: 'suitability_id = ?',
       whereArgs: [suitabilityId],

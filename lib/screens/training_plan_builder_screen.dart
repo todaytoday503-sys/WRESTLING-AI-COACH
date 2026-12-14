@@ -1369,8 +1369,8 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
       // Custom age bands still require their own exact approved records.
       // This does not promote the dose evidence class or claim validation.
       final eligibleExercises = suitableExercises;
-      if (eligibleExercises.isEmpty) {
-        throw StateError('لا توجد تدريبات اجتازت ضوابط الملاءمة والسلامة للفئة والأسلوب المحددين. المستبعدة لعدم التوصية: $notRecommendedPopulationCount؛ سجلات الملاءمة المفقودة: $missingPopulationSuitabilityCount؛ سجلات الملاءمة غير المكتملة: $awaitingPopulationReviewCount. راجع ضوابط الملاءمة في المكتبة.');
+      if (eligibleExercises.isEmpty && coachDoseFallbackExercises.isEmpty) {
+        throw StateError('لم توجد تدريبات يمكن عرضها تلقائيًا أو للمراجعة لهذه الفئة والأسلوب. المستبعدة لعدم التوصية: $notRecommendedPopulationCount؛ سجلات الملاءمة المفقودة: $missingPopulationSuitabilityCount؛ سجلات الملاءمة غير المكتملة: $awaitingPopulationReviewCount. لا يجوز تجاوز موانع السلامة.');
       }
       final rules = await db.getKnowledgeRules(
         reviewStatus: 'approved',
@@ -2211,7 +2211,9 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               restSeconds: (generatedDoses[exercise['id']]?['rest_seconds'] as num?)?.toInt(),
               allocatedSeconds: exercise['allocated_seconds'] as int,
               intensity: generatedDoses[exercise['id']]?['intensity']?.toString() ?? 'منخفضة جدًا',
-              coachNotes: generatedDoses[exercise['id']] == null
+              coachNotes: exercise['_requires_manual_coach_dose'] == true
+                  ? 'جرعة التهدئة معلقة: يراجع المدرب ملاءمة التدريب ويحدد الشدة والحجم والكثافة (العمل والراحة) ويعتمدها قبل التنفيذ. الزمن المخصص: ${exercise['allocated_seconds']} ثانية.'
+                  : generatedDoses[exercise['id']] == null
                   ? 'تعذر توليد مقترح جرعة للتهدئة ضمن الزمن المخصص؛ يلزم مراجعة المدرب.'
                   : 'مقترح تهدئة واستعادة منخفضة جدًا. الجرعة الفعلية منفصلة عن زمن التنظيم والانتقال. الأساس: rule_based_generated_proposal؛ يراجع المدرب ملاءمتها.',
             );
@@ -2270,8 +2272,8 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           content: Text(
             'تم إنشاء البرنامج «${_name.text.trim()}» مع $createdUnits وحدة تدريبية.\n'
             'التدريبات المرتبطة من مكتبة المصارعة: $attachedExercises.\n'
-            'التدريبات المتاحة للتوليد بعد فحص الملاءمة والسلامة: ${eligibleExercises.length}.\n'
-            'لا يلزم اعتماد يدوي لكل تدريب؛ ويمكن للمدرب مراجعة أي تدريب من المكتبة وقت الحاجة.\n'
+            'التدريبات المتاحة للتوليد الآلي بعد فحص الملاءمة والسلامة: ${eligibleExercises.length}.\n'
+            'تدريبات معلقة لتقنين المدرب: ${coachDoseFallbackExercises.length}؛ لا تُنفذ قبل مراجعة الملاءمة وإدخال الشدة والحجم والكثافة واعتمادها.\n'
             'القواعد العلمية المعتمدة المتاحة: ${rules.length}.\n'
             'عناصر التطوير النشطة المطابقة للفئة والأسلوب: ${applicableCapacities.length}.\n'
             '$methodologyNote\n$weeklyMethodologyNote\n$timingNote\n$unitMethodologyNote\n\n'

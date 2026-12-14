@@ -11,6 +11,8 @@ class Athlete {
   final String wrestlingStyle;
   final String trainingLevel;
   final String? teamName;
+  /// Optional athlete sex; null preserves compatibility with existing profiles.
+  final String? sex;
 
   const Athlete({
     this.id,
@@ -25,6 +27,7 @@ class Athlete {
     this.wrestlingStyle = 'حرة',
     this.trainingLevel = 'متوسط',
     this.teamName,
+    this.sex,
   });
 
   Map<String, Object?> toMap() => {
@@ -39,6 +42,7 @@ class Athlete {
     'team_id': teamId,
     'wrestling_style': wrestlingStyle,
     'training_level': trainingLevel,
+    'sex': sex,
   };
 
   factory Athlete.fromMap(Map<String, Object?> map) => Athlete(
@@ -54,5 +58,6 @@ class Athlete {
     wrestlingStyle: (map['wrestling_style'] as String?) ?? 'حرة',
     trainingLevel: (map['training_level'] as String?) ?? 'متوسط',
     teamName: map['team_name'] as String?,
+    sex: map['sex'] as String?,
   );
 }

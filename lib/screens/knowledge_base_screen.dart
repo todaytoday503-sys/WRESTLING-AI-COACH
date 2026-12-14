@@ -308,7 +308,11 @@ class _KnowledgeBaseScreenState extends State<KnowledgeBaseScreen> {
         if(snap.hasError)return Center(child:Text('تعذر تحميل القواعد: ${snap.error}'));
         final items=snap.data??[];
         if(items.isEmpty)return const Center(child:Text('لا توجد قواعد علمية مسجلة بعد'));
-        return ListView.builder(itemCount:items.length,itemBuilder:(ctx,i){
+        return ListView.builder(
+           primary:false,
+           physics:const AlwaysScrollableScrollPhysics(parent:BouncingScrollPhysics()),
+           keyboardDismissBehavior:ScrollViewKeyboardDismissBehavior.onDrag,
+           itemCount:items.length,itemBuilder:(ctx,i){
           final item=items[i]; final state=item['review_status']?.toString()??'draft';
           return Card(child:ListTile(
             leading:const Icon(Icons.rule),

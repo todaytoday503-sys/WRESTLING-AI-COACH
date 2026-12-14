@@ -15,6 +15,7 @@ on:
       - feature/wac-hybrid-independent-app
       - feature/wac-hybrid-phase2-identity
       - feature/wac-hybrid-undulating-load-book-2025
+      - feature/wac-hybrid-next-guided-scientific-engine
   pull_request:
     branches:
       - main
@@ -77,7 +78,7 @@ jobs:
             rm test/widget_test.dart
           fi
       - name: Run Flutter tests
-        run: flutter test
+        run: flutter test --concurrency=1
       - name: Build release APK
         run: |
           for attempt in 1 2 3 4 5; do

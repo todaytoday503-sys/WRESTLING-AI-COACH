@@ -1,4 +1,4 @@
-/// Provisional Mamdani fuzzy controller. Boundaries/rules require expert
+/// Provisional zero-order Sugeno fuzzy controller. Boundaries/rules require expert
 /// review and empirical validation before operational coaching use.
 enum FuzzyLevel { low, medium, high }
 enum LoadRecommendation { reduceGreatly, reduce, maintain, increaseSlightly }
@@ -34,7 +34,7 @@ class _Rule {
 }
 enum _Axis { rpe, fatigue, recovery }
 
-/// Mamdani inference: min AND, max aggregation, centroid defuzzification.
+/// Sugeno inference: product conjunction and weighted-average defuzzification.
 class FuzzyTrainingLoadEngine {
   const FuzzyTrainingLoadEngine();
 
@@ -64,34 +64,32 @@ class FuzzyTrainingLoadEngine {
       case PainLevel.none: break;
     }
 
-    final aggregate = List<double>.filled(301, 0);
+    // Zero-order Sugeno inference: product conjunction and weighted average.
+    // Dense-grid checks showed ordinally monotonic recommendations with this
+    // formulation; the previous max/centroid aggregation had reversals.
+    var weightedOutput = 0.0;
+    var totalActivation = 0.0;
     final trace = <FuzzyRuleTrace>[];
     for (final rule in _rules()) {
       final rMembership = _membership(input.rpe, rule.r, _Axis.rpe);
       final fMembership = _membership(input.fatigue, rule.f, _Axis.fatigue);
       final cMembership = _membership(input.recovery, rule.c, _Axis.recovery);
-      final strength = _min3(rMembership, fMembership, cMembership);
+      final strength = rMembership * fMembership * cMembership;
       if (strength == 0) continue;
+      weightedOutput += strength * rule.output;
+      totalActivation += strength;
       trace.add(FuzzyRuleTrace(
         ruleLabel: 'RPE ' + _levelAr(rule.r) + ' AND التعب ' + _levelAr(rule.f) + ' AND الاستعداد ' + _levelAr(rule.c),
         activation: strength,
         consequent: _consequentAr(rule.output),
       ));
-      for (var i = 0; i < aggregate.length; i++) {
-        final x = -2 + i * .01;
-        final clipped = _min(strength, _outMf(x, rule.output));
-        if (clipped > aggregate[i]) aggregate[i] = clipped;
-      }
     }
-    var area = 0.0, moment = 0.0;
-    for (var i = 0; i < aggregate.length; i++) {
-      final x = -2 + i * .01;
-      area += aggregate[i]; moment += x * aggregate[i];
-    }
-    final score = area == 0 ? 0.0 : moment / area;
-    final rec = score < -1.25 ? LoadRecommendation.reduceGreatly
-      : score < -.25 ? LoadRecommendation.reduce
-      : score < .55 ? LoadRecommendation.maintain
+    final score = totalActivation == 0 ? 0.0 : weightedOutput / totalActivation;
+    // Avoid floating-point noise reversing a category at exact thresholds.
+    const epsilon = 1e-9;
+    final rec = score < -1.25 - epsilon ? LoadRecommendation.reduceGreatly
+      : score < -.25 - epsilon ? LoadRecommendation.reduce
+      : score < .55 - epsilon ? LoadRecommendation.maintain
       : LoadRecommendation.increaseSlightly;
     return FuzzyLoadResult(recommendation: rec, outputScore: score,
       explanation: _explain(rec), isSafetyHold: false,
@@ -133,11 +131,6 @@ class FuzzyTrainingLoadEngine {
     if (x<b) return b==a ? 1 : (x-a)/(b-a);
     return d==c ? 1 : (d-x)/(d-c);
   }
-  static double _outMf(double x, double center) {
-    final d=(x-center).abs(); return d>=1 ? 0 : 1-d;
-  }
-  static double _min(double a,double b)=>a<b?a:b;
-  static double _min3(double a,double b,double c)=>_min(_min(a,b),c);
   static String _explain(LoadRecommendation r)=>switch(r) {
     LoadRecommendation.reduceGreatly=>'توصية أولية بخفض كبير للحمل التالي.',
     LoadRecommendation.reduce=>'توصية أولية بخفض الحمل التالي.',

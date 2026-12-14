@@ -2217,7 +2217,8 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               workSeconds: (generatedDoses[exercise['id']]?['work_seconds'] as num?)?.toInt(),
               restSeconds: (generatedDoses[exercise['id']]?['rest_seconds'] as num?)?.toInt(),
               allocatedSeconds: exercise['allocated_seconds'] as int,
-              intensity: generatedDoses[exercise['id']]?['intensity']?.toString() ?? 'منخفضة جدًا',
+              intensity: exercise['_requires_manual_coach_dose'] == true
+                  ? 'يحددها المدرب' : generatedDoses[exercise['id']]?['intensity']?.toString() ?? 'منخفضة جدًا',
               coachNotes: exercise['_requires_manual_coach_dose'] == true
                   ? 'جرعة التهدئة معلقة: يراجع المدرب ملاءمة التدريب ويحدد الشدة والحجم والكثافة (العمل والراحة) ويعتمدها قبل التنفيذ. الزمن المخصص: ${exercise['allocated_seconds']} ثانية.'
                   : generatedDoses[exercise['id']] == null

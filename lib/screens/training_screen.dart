@@ -436,11 +436,21 @@ class _TrainingScreenState extends State<TrainingScreen> {
           DropdownButtonFormField<String>(value: intensity, decoration: const InputDecoration(labelText: 'شدة التدريب *'),
             items: const ['اختر الشدة','منخفض','متوسط','عالي','أقصى'].map((v) => DropdownMenuItem(value:v, child:Text(v))).toList(),
             onChanged: (v) => setDialog(() => intensity = v ?? intensity)),
+          if (exercise['intensity']?.toString() == 'يحددها المدرب' ||
+              exercise['sets'] == null || exercise['work_seconds'] == null ||
+              exercise['rest_seconds'] == null)
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text(
+                'هذا التدريب معلق للمراجعة والتقنين. تحقق من ملاءمته للمصارع واشتراطاته أولًا، ثم أدخل الشدة والحجم والكثافة (العمل والراحة). حفظ الجرعة هنا يعني اعتمادك لها قبل التنفيذ.',
+                style: TextStyle(color: Colors.deepOrange, fontWeight: FontWeight.w600),
+              ),
+            ),
           TextField(controller: notes, maxLines: 2, decoration: const InputDecoration(labelText: 'ملاحظات المدرب')),
         ])),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, (int.tryParse(sets.text.trim()) ?? 0) > 0 && reps.text.trim().isNotEmpty && (int.tryParse(work.text.trim()) ?? 0) > 0 && (int.tryParse(rest.text.trim()) ?? -1) >= 0 && intensity != 'اختر الشدة'), child: const Text('حفظ الجرعة')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, (int.tryParse(sets.text.trim()) ?? 0) > 0 && reps.text.trim().isNotEmpty && (int.tryParse(work.text.trim()) ?? 0) > 0 && (int.tryParse(rest.text.trim()) ?? -1) >= 0 && intensity != 'اختر الشدة'), child: const Text('حفظ الجرعة واعتمادها')),
         ],
       )),
     );

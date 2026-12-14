@@ -431,7 +431,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
           TextField(controller: sets, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'المجموعات')),
           TextField(controller: reps, decoration: const InputDecoration(labelText: 'التكرارات / المسافة')),
           TextField(controller: work, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'زمن العمل لكل مجموعة بالثواني *')),
-          TextField(controller: rest, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الراحة بالثواني')),
+          TextField(controller: rest, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الكثافة: الراحة بين المجموعات بالثواني')),
           DropdownButtonFormField<String>(value: intensity, decoration: const InputDecoration(labelText: 'شدة التدريب *'),
             items: const ['اختر الشدة','منخفض','متوسط','عالي','أقصى'].map((v) => DropdownMenuItem(value:v, child:Text(v))).toList(),
             onChanged: (v) => setDialog(() => intensity = v ?? intensity)),

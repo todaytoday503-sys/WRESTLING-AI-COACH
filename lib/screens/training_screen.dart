@@ -417,7 +417,8 @@ class _TrainingScreenState extends State<TrainingScreen> {
     final work = TextEditingController(text: exercise['work_seconds']?.toString() ?? '');
     final rest = TextEditingController(text: exercise['rest_seconds']?.toString() ?? '');
     final notes = TextEditingController(text: exercise['coach_notes']?.toString() ?? '');
-    String intensity = exercise['intensity'] == null ? 'اختر الشدة' : _canonicalIntensity(exercise['intensity']?.toString());
+    String intensity = exercise['intensity'] == null || exercise['intensity']?.toString() == 'يحددها المدرب'
+        ? 'اختر الشدة' : _canonicalIntensity(exercise['intensity']?.toString());
     String section = exercise['section']?.toString() ?? 'الجزء الرئيسي';
     final ok = await showDialog<bool>(context: context, builder: (ctx) =>
       StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
@@ -464,8 +465,12 @@ class _TrainingScreenState extends State<TrainingScreen> {
         final doseWasChanged =
             adjustedDose['coach_adjustments'] is Map &&
             (adjustedDose['coach_adjustments'] as Map).isNotEmpty;
+        final coachReviewNote = notes.text.trim()
+            .replaceAll('جرعة معلقة لاعتماد المدرب', 'تم تقنين الجرعة واعتمادها بواسطة المدرب')
+            .replaceAll('جرعة التهدئة معلقة', 'تم تقنين جرعة التهدئة واعتمادها بواسطة المدرب')
+            .replaceAll('جرعة معلقة:', 'تم تقنين الجرعة واعتمادها بواسطة المدرب:');
         final recordedCoachNotes = [
-          notes.text.trim(),
+          coachReviewNote,
           if (doseWasChanged)
             'تعديل جرعة بواسطة المدرب: ${adjustedDose['sets']} مجموعات؛ ${adjustedDose['reps']}؛ عمل ${adjustedDose['work_seconds']} ث؛ راحة ${adjustedDose['rest_between_sets_seconds']} ث؛ شدة ${adjustedDose['intensity']}؛ الزمن المحسوب ${adjustedDose['total_seconds']} ث. هذا التعديل لا يغير تصنيف الدليل ولا يحول الجرعة إلى بروتوكول منشور.',
         ].where((value) => value.isNotEmpty).join('\n');

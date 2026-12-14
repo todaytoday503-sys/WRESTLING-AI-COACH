@@ -1677,11 +1677,15 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           // If a phase has no auto-eligible library entry, expose a matching
           // existing entry for coach review/manual dosing rather than silently
           // omitting the requested phase. Hard-stop records are excluded above.
+          final fallbackWarmupPreparationPool =
+              SessionPhaseExerciseSelector.selectWarmupPreparation(
+                coachDoseFallbackExercises, sessionNumber: sessionNumber);
+          final fallbackWarmupWrestlingPool =
+              SessionPhaseExerciseSelector.selectWarmupWrestlingMovement(
+                coachDoseFallbackExercises, sessionNumber: sessionNumber);
           final fallbackWarmupPool = <Map<String, Object?>>[
-            ...SessionPhaseExerciseSelector.selectWarmupPreparation(
-              coachDoseFallbackExercises, sessionNumber: sessionNumber),
-            ...SessionPhaseExerciseSelector.selectWarmupWrestlingMovement(
-              coachDoseFallbackExercises, sessionNumber: sessionNumber),
+            ...fallbackWarmupPreparationPool,
+            ...fallbackWarmupWrestlingPool,
           ];
           final fallbackCooldownPool = SessionPhaseExerciseSelector.selectCooldown(
             coachDoseFallbackExercises, cooldownSeconds: cooldownMinutes * 60,
@@ -1692,8 +1696,8 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               : (athleteLevelsForPhase.contains('متوسط') || athleteLevelsForPhase.length > 1 || athleteLevelsForPhase.isEmpty)
                   ? 'متوسط' : athleteLevelsForPhase.first;
           final missingPhases = <String>[
-            if (warmupPreparationPool.isEmpty && fallbackWarmupPool.isEmpty) 'إحماء — رفع الحرارة والتحريك والتنشيط',
-            if (warmupWrestlingPool.isEmpty && fallbackWarmupPool.isEmpty) 'إحماء — حركة مصارعية تدريجية',
+            if (warmupPreparationPool.isEmpty && fallbackWarmupPreparationPool.isEmpty) 'إحماء — رفع الحرارة والتحريك والتنشيط',
+            if (warmupWrestlingPool.isEmpty && fallbackWarmupWrestlingPool.isEmpty) 'إحماء — حركة مصارعية تدريجية',
             if (cooldownPool.isEmpty && fallbackCooldownPool.isEmpty) 'تهدئة واستعادة',
           ];
           for (final missingPhase in missingPhases) {
@@ -1719,9 +1723,12 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               'أنشأ النظام مسودات مطابقة للمراحل الناقصة: ' + phaseDrafts.join('؛ ') +
               '. راجعها علميًا واعتمدها كمدرب قبل إعادة إنشاء البرنامج. لم تُدرج المسودات في وحدة تنفيذية.');
           }
-          final warmupPool = warmupPreparationPool.isNotEmpty || warmupWrestlingPool.isNotEmpty
-              ? [...warmupPreparationPool, ...warmupWrestlingPool]
-              : fallbackWarmupPool;
+          final warmupPool = <Map<String, Object?>>[
+            ...warmupPreparationPool,
+            if (warmupPreparationPool.isEmpty) ...fallbackWarmupPreparationPool,
+            ...warmupWrestlingPool,
+            if (warmupWrestlingPool.isEmpty) ...fallbackWarmupWrestlingPool,
+          ];
           final cooldownSelectionPool = cooldownPool.isNotEmpty ? cooldownPool : fallbackCooldownPool;
           final warmupChosen = _allocatePhaseTime(
             warmupPool, warmupMinutes * 60);

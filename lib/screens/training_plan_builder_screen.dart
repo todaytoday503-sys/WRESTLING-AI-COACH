@@ -1946,6 +1946,12 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             );
             if (proposal != null) {
               generatedDoses[exerciseId] = proposal;
+            } else {
+              exercise['_requires_manual_coach_dose'] = true;
+              exercise['_manual_dose_reason'] =
+                  'تعذر توليد جرعة آلية موثوقة لهذا التدريب ضمن البيانات والزمن المتاحين؛ يحدد المدرب الشدة والحجم والكثافة.';
+              exercise['_manual_dose_fields'] = 'الشدة؛ الحجم؛ الكثافة (العمل والراحة)';
+              exercise['_coach_approval_required'] = true;
             }
           }
           bool phaseDoseMatchesExactly(List<Map<String, Object?>> exercises) {
@@ -1963,8 +1969,9 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               prescribedTotal += WrestlingLoadDosageEngine.totalSeconds(dose);
               allocatedTotal += (exercise['allocated_seconds'] as int?) ?? 0;
             }
-            final manualCount = exercises.where((e) => e['_requires_manual_coach_dose'] == true).length;
-            if (manualCount > 0) return true;
+            // Validate the automatically prescribed portion exactly. Manual
+            // entries reserve their allocated time but remain pending until
+            // the coach supplies work/rest and the editor validates the total.
             return prescribedTotal == allocatedTotal;
           }
           if (!phaseDoseMatchesExactly(warmupChosen) ||

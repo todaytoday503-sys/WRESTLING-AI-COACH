@@ -1,5 +1,6 @@
 import 'dart:convert';
 import '../services/exercise_population_adaptation_engine.dart';
+import '../services/exercise_fallback_policy.dart';
 
 import 'package:flutter/material.dart';
 import '../database/app_database.dart';
@@ -1281,6 +1282,11 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           if (row['exercise_id'] is int) (row['exercise_id'] as int): row,
       };
       final suitableExercises = <Map<String, Object?>>[];
+      // Unknown or awaiting-review records remain visible as coach-controlled
+      // fallbacks when no automatically eligible alternative matches a block.
+      // Explicit not-recommended records are never placed in this pool.
+      final coachDoseFallbackExercises = <Map<String, Object?>>[];
+      const fallbackPolicy = ExerciseFallbackPolicy();
       var missingPopulationSuitabilityCount = 0;
       var notRecommendedPopulationCount = 0;
       var awaitingPopulationReviewCount = 0;
@@ -1302,6 +1308,16 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           suitabilityWasInferred = suitability != null;
           if (suitability == null) {
             missingPopulationSuitabilityCount++;
+            coachDoseFallbackExercises.add({
+              ...exercise,
+              '_population_suitability_status': 'غير محددة — مراجعة المدرب مطلوبة',
+              '_population_review_status': 'missing',
+              '_population_coach_approval_status': 'pending',
+              '_population_suitability_inferred': false,
+              '_population_review_reasons': 'لا يوجد سجل ملاءمة مطابق؛ لا يُفترض أن التدريب آمن تلقائيًا.',
+              '_requires_manual_coach_dose': true,
+              '_manual_dose_reason': 'بيانات الملاءمة أو الجرعة غير مكتملة؛ يلزم فحص المدرب واعتماده.',
+            });
             continue;
           }
         }
@@ -1316,6 +1332,20 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             notRecommendedPopulationCount++;
           } else {
             awaitingPopulationReviewCount++;
+            coachDoseFallbackExercises.add({
+              ...exercise,
+              '_population_suitability_status': suitability['suitability_status'],
+              '_population_review_status': suitability['review_status'],
+              '_population_coach_approval_status': suitability['coach_approval_status'],
+              '_population_suitability_inferred': suitabilityWasInferred,
+              '_population_suitability_basis': suitability['evidence_basis'],
+              '_population_prerequisites': suitability['prerequisites'],
+              '_population_regression': suitability['regression_guidance'],
+              '_population_progression': suitability['progression_guidance'],
+              '_population_review_reasons': populationDecision.reasons.join('؛ '),
+              '_requires_manual_coach_dose': true,
+              '_manual_dose_reason': 'سجل الملاءمة يحتاج مراجعة أو اعتمادًا؛ لا تُولد جرعة آلية قبل مراجعة المدرب.',
+            });
           }
           continue;
         }
@@ -1644,15 +1674,27 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           final cooldownPool = SessionPhaseExerciseSelector.selectCooldown(
             eligibleExercises, cooldownSeconds: cooldownMinutes * 60,
             sessionNumber: sessionNumber);
+          // If a phase has no auto-eligible library entry, expose a matching
+          // existing entry for coach review/manual dosing rather than silently
+          // omitting the requested phase. Hard-stop records are excluded above.
+          final fallbackWarmupPool = <Map<String, Object?>>[
+            ...SessionPhaseExerciseSelector.selectWarmupPreparation(
+              coachDoseFallbackExercises, sessionNumber: sessionNumber),
+            ...SessionPhaseExerciseSelector.selectWarmupWrestlingMovement(
+              coachDoseFallbackExercises, sessionNumber: sessionNumber),
+          ];
+          final fallbackCooldownPool = SessionPhaseExerciseSelector.selectCooldown(
+            coachDoseFallbackExercises, cooldownSeconds: cooldownMinutes * 60,
+            sessionNumber: sessionNumber);
           final phaseDrafts = <String>[];
           final athleteLevelsForPhase = selectedAthletes.map((athlete) => athlete.trainingLevel).toSet();
           final phaseLevel = athleteLevelsForPhase.contains('مبتدئ') ? 'مبتدئ'
               : (athleteLevelsForPhase.contains('متوسط') || athleteLevelsForPhase.length > 1 || athleteLevelsForPhase.isEmpty)
                   ? 'متوسط' : athleteLevelsForPhase.first;
           final missingPhases = <String>[
-            if (warmupPreparationPool.isEmpty) 'إحماء — رفع الحرارة والتحريك والتنشيط',
-            if (warmupWrestlingPool.isEmpty) 'إحماء — حركة مصارعية تدريجية',
-            if (cooldownPool.isEmpty) 'تهدئة واستعادة',
+            if (warmupPreparationPool.isEmpty && fallbackWarmupPool.isEmpty) 'إحماء — رفع الحرارة والتحريك والتنشيط',
+            if (warmupWrestlingPool.isEmpty && fallbackWarmupPool.isEmpty) 'إحماء — حركة مصارعية تدريجية',
+            if (cooldownPool.isEmpty && fallbackCooldownPool.isEmpty) 'تهدئة واستعادة',
           ];
           for (final missingPhase in missingPhases) {
             final proposal = GeneratedExerciseProposalEngine.generateForMissingPhase(
@@ -1677,11 +1719,19 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               'أنشأ النظام مسودات مطابقة للمراحل الناقصة: ' + phaseDrafts.join('؛ ') +
               '. راجعها علميًا واعتمدها كمدرب قبل إعادة إنشاء البرنامج. لم تُدرج المسودات في وحدة تنفيذية.');
           }
-          final warmupPool = [...warmupPreparationPool, ...warmupWrestlingPool];
+          final warmupPool = warmupPreparationPool.isNotEmpty || warmupWrestlingPool.isNotEmpty
+              ? [...warmupPreparationPool, ...warmupWrestlingPool]
+              : fallbackWarmupPool;
+          final cooldownSelectionPool = cooldownPool.isNotEmpty ? cooldownPool : fallbackCooldownPool;
           final warmupChosen = _allocatePhaseTime(
             warmupPool, warmupMinutes * 60);
           final cooldownChosen = _allocatePhaseTime(
-            cooldownPool, cooldownMinutes * 60);
+            cooldownSelectionPool, cooldownMinutes * 60);
+          for (final exercise in [...warmupChosen, ...cooldownChosen]) {
+            if (exercise['_requires_manual_coach_dose'] == true) {
+              exercise['_manual_dose_reason'] = 'لا يوجد تدريب مطابق اجتاز الفحص الآلي لهذه المرحلة؛ يتطلب هذا الاختيار مراجعة المدرب وتحديد الجرعة يدويًا.';
+            }
+          }
           final reservedPhaseIds = <int>{
             ...warmupChosen.map((item) => item['id'] as int),
             ...cooldownChosen.map((item) => item['id'] as int),
@@ -1702,8 +1752,15 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             // same-category exercise that does not address any selected target.
             final rawPool = selectedDevelopmentTargets.isNotEmpty
                 ? priorityCandidates : candidates;
+            final fallbackCandidates = coachDoseFallbackExercises.where((exercise) =>
+              exercise['category'] == category &&
+              !reservedPhaseIds.contains(exercise['id']) &&
+              (selectedDevelopmentTargets.isEmpty ||
+                _exerciseMatchesTargets(exercise, selectedDevelopmentTargets))).toList();
+            final useCoachFallback = rawPool.isEmpty && fallbackCandidates.isNotEmpty;
+            final candidateSource = useCoachFallback ? fallbackCandidates : rawPool;
             final candidatePool = WrestlingExerciseSelectionEngine.rankCandidates(
-              rawPool,
+              candidateSource,
               intensity: unitIntensity,
               trainingMethod: _trainingMethod,
               phase: phase,
@@ -1716,6 +1773,16 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               final candidate = Map<String, Object?>.from(candidatePool[index])
                 ..['_unit_block_category'] = category
                 ..['_unit_block_purpose'] = purpose;
+              if (candidate['_requires_manual_coach_dose'] == true) {
+                final decision = fallbackPolicy.decide(
+                  safeAlternativeFound: false,
+                  safety: ExerciseFallbackSafety.unknown,
+                  doseIsCompleteAndContextMatched: false,
+                );
+                candidate['_manual_dose_reason'] = decision.message;
+                candidate['_manual_dose_fields'] = 'الشدة؛ الحجم؛ الكثافة';
+                candidate['_coach_approval_required'] = decision.requiresCoachApproval;
+              }
               candidate['_preparation_type'] = _preparationTypeFor(candidate, phase);
               if (!chosen.any((x) => x['id'] == candidate['id'])) chosen.add(candidate);
             }
@@ -1864,7 +1931,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
           for (final target in doseTargets) {
             final exercise = target.key;
             final exerciseId = exercise['id'];
-            if (exerciseId is! int) continue;
+            if (exerciseId is! int || exercise['_requires_manual_coach_dose'] == true) continue;
             final proposal = WrestlingLoadDosageEngine.generate(
               exercise: exercise,
               ageGroup: _effectiveAgeGroup,
@@ -1886,11 +1953,18 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             var prescribedTotal = 0;
             var allocatedTotal = 0;
             for (final exercise in exercises) {
+              if (exercise['_requires_manual_coach_dose'] == true) {
+                // The section remains pending until the coach enters all dose
+                // fields and the editor validates its exact time allocation.
+                continue;
+              }
               final dose = generatedDoses[exercise['id']];
               if (dose == null) return false;
               prescribedTotal += WrestlingLoadDosageEngine.totalSeconds(dose);
               allocatedTotal += (exercise['allocated_seconds'] as int?) ?? 0;
             }
+            final manualCount = exercises.where((e) => e['_requires_manual_coach_dose'] == true).length;
+            if (manualCount > 0) return true;
             return prescribedTotal == allocatedTotal;
           }
           if (!phaseDoseMatchesExactly(warmupChosen) ||
@@ -1898,14 +1972,15 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               !phaseDoseMatchesExactly(cooldownChosen)) {
             throw StateError('تعذر بناء جرعات تستهلك الزمن المحدد بالكامل مع احتساب العمل والراحة بين المجموعات والتكرارات؛ لم تُنشأ الوحدة بجرعات غير مكتملة. راجع عدد التدريبات أو الزمن المتاح.');
           }
+          final autoDosedChosen = chosen.where((e) => e['_requires_manual_coach_dose'] != true).toList();
           final unitLoadProfile = TrainingUnitLoadAnalyzer.analyze(
-            exercises: chosen,
+            exercises: autoDosedChosen,
             doses: generatedDoses,
           );
           final unitLoadProfileText = TrainingUnitLoadAnalyzer.format(unitLoadProfile);
           final unitCompatibility = TrainingUnitLoadCompatibility.assess(
             targetIntensity: unitIntensity,
-            exercises: chosen,
+            exercises: autoDosedChosen,
             doses: generatedDoses,
           );
           final unitCompatibilityText = TrainingUnitLoadCompatibility.format(unitCompatibility);
@@ -1918,7 +1993,9 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             return exercises.map((exercise) {
               final dose = generatedDoses[exercise['id']];
               final allocated = (exercise['allocated_seconds'] as int?) ?? 0;
-              final detail = dose == null
+              final detail = exercise['_requires_manual_coach_dose'] == true
+                  ? 'جرعة معلقة لاعتماد المدرب: الشدة والحجم والكثافة يحددها المدرب؛ السبب: ${exercise['_manual_dose_reason'] ?? 'مراجعة مطلوبة'}.'
+                  : dose == null
                   ? 'تعذر توليد مقترح جرعة ضمن الزمن المتاح؛ يلزم تعديل التوزيع.'
                   : '${dose['sets']} مجموعة؛ ${dose['reps']}؛ عمل ${dose['work_seconds']} ث لكل مجموعة؛ راحة بين المجموعات ${dose['rest_seconds']} ث؛ راحة بين التكرارات ${dose['rest_between_reps_seconds'] ?? 0} ث؛ شدة ${dose['intensity']}؛ مصدر الشدة: ${dose['dose_intensity_source_note'] ?? 'غير محدد'}؛ زمن الجرعة ${dose['total_seconds']} ث؛ متبقٍ من الزمن: ${dose['remaining_schedule_seconds'] ?? 0} ث';
               return '• ${exercise['exercise_name']} — ${section}: زمن مخصص ${allocated} ث — ${detail}';
@@ -1938,7 +2015,9 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
             final evidence = exercise['evidence_class']?.toString() ?? 'غير محدد';
             final dose = generatedDoses[exercise['id']];
             final allocatedSeconds = (exercise['allocated_seconds'] as int?) ?? 0;
-            final doseText = dose == null
+            final doseText = exercise['_requires_manual_coach_dose'] == true
+                ? 'الجرعة غير مولدة آليًا — الشدة والحجم والكثافة من اختصاص المدرب — السبب: ${exercise['_manual_dose_reason'] ?? 'مراجعة مطلوبة'}'
+                : dose == null
                 ? 'تعذر توليد جرعة ضمن الحصة الزمنية المتاحة؛ يلزم تعديل عدد التدريبات أو الزمن.'
                 : '${dose['sets']} مجموعات × ${dose['reps']}؛ عمل ${dose['work_seconds']} ث لكل مجموعة؛ راحة بين المجموعات ${dose['rest_seconds']} ث؛ راحة بين التكرارات ${dose['rest_between_reps_seconds'] ?? 0} ث؛ شدة ${dose['intensity']}؛ مصدر الشدة: ${dose['dose_intensity_source_note'] ?? 'غير محدد'}؛ كثافة ${dose['density']}؛ زمن الجرعة الفعلي ${dose['total_seconds']} ث (مقترح آلي قائم على قواعد، غير مرجعي)';
             return '• ${exercise['exercise_name'] ?? 'تدريب'} — تصنيف الإعداد: ${exercise['_preparation_type'] ?? 'الإعداد المهاري'} — جزء الوحدة: $blockCategory'
@@ -1949,6 +2028,7 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
                 ' — المستهدف: ${exercise['target_capacities'] ?? 'غير محدد'}'
                 ' — الزمن المخصص داخل الجزء الرئيسي: $allocatedSeconds ثانية'
                 ' — ملاءمة الفئة: ${exercise['_population_suitability_status'] ?? 'غير محدد'}'
+                '${exercise['_requires_manual_coach_dose'] == true ? ' — حالة الجرعة: معلقة لاعتماد المدرب (الشدة والحجم والكثافة)' : ''}'
                 ' — حالة المراجعة العلمية: ${exercise['_population_review_status'] ?? 'غير متاحة'}'
                 ' — حالة اعتماد المدرب للملاءمة: ${exercise['_population_coach_approval_status'] ?? 'غير متاحة'}'
                 '${(exercise['_population_prerequisites']?.toString().trim().isNotEmpty ?? false) ? ' — اشتراطات الفئة: ${exercise['_population_prerequisites']}' : ''}'
@@ -2024,8 +2104,11 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               workSeconds: (generatedDoses[exercise['id']]?['work_seconds'] as num?)?.toInt(),
               restSeconds: (generatedDoses[exercise['id']]?['rest_seconds'] as num?)?.toInt(),
               allocatedSeconds: exercise['allocated_seconds'] as int,
-              intensity: generatedDoses[exercise['id']]?['intensity']?.toString() ?? 'منخفضة',
-              coachNotes: generatedDoses[exercise['id']] == null
+              intensity: exercise['_requires_manual_coach_dose'] == true
+                  ? 'يحددها المدرب' : generatedDoses[exercise['id']]?['intensity']?.toString() ?? 'منخفضة',
+              coachNotes: exercise['_requires_manual_coach_dose'] == true
+                  ? 'جرعة معلقة: يجب على المدرب مراجعة الملاءمة وتحديد الشدة والحجم والكثافة واعتمادها قبل التنفيذ. الزمن المخصص: ${exercise['allocated_seconds']} ثانية.'
+                  : generatedDoses[exercise['id']] == null
                   ? 'تعذر توليد مقترح جرعة للإحماء ضمن الزمن المخصص؛ يلزم مراجعة المدرب.'
                   : 'مقترح إحماء منخفض الشدة. الجرعة الفعلية منفصلة عن زمن التنظيم والانتقال. الأساس: rule_based_generated_proposal؛ يراجع المدرب ملاءمتها.',
             );
@@ -2051,8 +2134,11 @@ class _TrainingPlanBuilderScreenState extends State<TrainingPlanBuilderScreen> {
               workSeconds: (generatedDoses[exercise['id']]?['work_seconds'] as num?)?.toInt(),
               restSeconds: (generatedDoses[exercise['id']]?['rest_seconds'] as num?)?.toInt(),
               allocatedSeconds: exercise['allocated_seconds'] as int?,
-              intensity: generatedDoses[exercise['id']]?['intensity']?.toString() ?? unitIntensity,
+              intensity: exercise['_requires_manual_coach_dose'] == true
+                  ? 'يحددها المدرب' : generatedDoses[exercise['id']]?['intensity']?.toString() ?? unitIntensity,
               coachNotes: [
+                if (exercise['_requires_manual_coach_dose'] == true)
+                  'جرعة معلقة لاعتماد المدرب: يجب إدخال الشدة والحجم والكثافة ومراجعة الملاءمة قبل التنفيذ. السبب: ${exercise['_manual_dose_reason'] ?? 'مراجعة مطلوبة'}. الزمن المخصص: ${exercise['allocated_seconds']} ثانية.',
                 'اختيار من مكتبة التدريبات؛ راجع ارتباط التدريب بهدف الوحدة والموقف المصارعي.',
                 if (generatedDoses[exercise['id']] != null)
                   'مقترح جرعة آلي قائم على قواعد تصنيفية داخل التطبيق، وليس نموذج تعلم آلي/لغوي ولا جرعة منشورة أو مثبتة علميًا. الأساس: ${generatedDoses[exercise['id']]!['dose_basis']}. الكثافة: ${generatedDoses[exercise['id']]!['density']}. إجمالي الزمن المحسوب: ${generatedDoses[exercise['id']]!['total_seconds']} ثانية. مصدر الشدة: ${generatedDoses[exercise['id']]!['dose_intensity_source_note']}. ${generatedDoses[exercise['id']]!['assessment_context']} يعتمد التنفيذ النهائي على مراجعة المدرب.',
